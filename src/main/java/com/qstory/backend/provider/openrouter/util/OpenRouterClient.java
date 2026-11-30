@@ -115,12 +115,23 @@ public class OpenRouterClient {
             /** 질문 초대의 시도 장면(replyKind TRY_FAIL) 스위치·상한과 내레이터 - 질문 초대에서만 쓰인다. */
             AttemptPolicy attemptPolicy,
             /** 이 질문 지점에서 실시간 새 분기를 만들 수 있는지(켜져 있고 상한 미만) - NEW_BRANCH 답을 허용한다. */
-            boolean liveBranchAvailable) {
+            boolean liveBranchAvailable,
+            /** 서버 카탈로그의 공개 표지 URL. 독서 전 활동에서만 사용하며 클라이언트 URL은 받지 않는다. */
+            String coverImageUrl) {
 
         public CompanionRequest {
             dialogue = dialogue == null ? com.qstory.backend.companionchat.DialogueInput.empty() : dialogue;
             terms = terms == null ? ChildFacingTerms.none() : terms;
             attemptPolicy = attemptPolicy == null ? AttemptPolicy.OFF : attemptPolicy;
+        }
+
+        public CompanionRequest(
+                String transcript, String promptVersion, String storyTitle, String primarySpeakerId,
+                List<String> allowedSpeakerIds, List<String> forbiddenKnowledge, CompanionPersona persona,
+                com.qstory.backend.companionchat.DialogueInput dialogue, com.qstory.backend.story.Anchor inviteAnchor,
+                ChildFacingTerms terms, AttemptPolicy attemptPolicy, boolean liveBranchAvailable) {
+            this(transcript, promptVersion, storyTitle, primarySpeakerId, allowedSpeakerIds, forbiddenKnowledge,
+                    persona, dialogue, inviteAnchor, terms, attemptPolicy, liveBranchAvailable, null);
         }
 
         public CompanionRequest(
@@ -326,6 +337,7 @@ public class OpenRouterClient {
      * 하겠다고 약속하는 답을 막는 지시를 더했다. V2_2: 되묻는 질문은 두 번에 한 번쯤, 아이가 쓰는 쉬운 말로.
      */
     public static final String COMPANION_PROMPT_VERSION = "GRETEL_DIALOGUE_V2_2";
+    public static final String PRE_READING_PROMPT_VERSION = "QDORI_PRE_READING_V1";
 
     /**
      * V2 + 질문 초대의 시도 장면(TRY_FAIL·ATTEMPT_END) 지시. 스위치(QSTORY_TRY_AND_FAIL_ENABLED)를 끄면 V2_1이다.
@@ -787,7 +799,14 @@ public class OpenRouterClient {
         ObjectNode userMessage = messages.addObject();
         userMessage.put("role", "user");
         // 장면 대사(캐스트 이름)·금지 지식 문구에 남은 "노파"가 AI에 닿지 않게 보내는 글도 거른다.
-        userMessage.put("content", request.terms().apply(companionUserPayload(request).toString()));
+        String text = request.terms().apply(companionUserPayload(request).toString());
+        if (request.dialogue().preReading() && request.coverImageUrl() != null && !request.coverImageUrl().isBlank()) {
+            ArrayNode content = userMessage.putArray("content");
+            content.addObject().put("type", "text").put("text", text);
+            content.addObject().put("type", "image_url").putObject("image_url").put("url", request.coverImageUrl());
+        } else {
+            userMessage.put("content", text);
+        }
 
         ObjectNode responseFormat = root.putObject("response_format");
         responseFormat.put("type", "json_schema");
@@ -811,6 +830,11 @@ public class OpenRouterClient {
     ObjectNode companionUserPayload(CompanionRequest request) {
         ObjectNode payload = objectMapper.createObjectNode();
         payload.put("childMessage", request.transcript());
+        if (request.dialogue().preReading()) {
+            payload.put("activity", "PRE_READING");
+            payload.put("bookTitle", request.storyTitle());
+            payload.put("coverProvided", request.coverImageUrl() != null && !request.coverImageUrl().isBlank());
+        }
         payload.put("primarySpeakerId", request.primarySpeakerId());
         ArrayNode allowedSpeakerIds = payload.putArray("allowedSpeakerIds");
         request.allowedSpeakerIds().forEach(allowedSpeakerIds::add);
@@ -994,6 +1018,7 @@ public class OpenRouterClient {
      */
     String companionSystemPrompt(CompanionRequest request) {
         String safetyFragment = routePromptService.requireCompanionSafetyFragment(request.promptVersion());
+        if (request.dialogue().preReading()) return preReadingSystemPrompt(safetyFragment);
         String storyTitle = request.storyTitle() == null || request.storyTitle().isBlank()
                 ? "이 동화" : "'" + request.storyTitle() + "'";
         List<String> lines = new ArrayList<>();
@@ -1092,6 +1117,31 @@ public class OpenRouterClient {
         String prompt = request.terms().apply(String.join(" ", lines));
         String namingRule = request.terms().promptRule();
         return namingRule == null ? prompt : prompt + " " + namingRule;
+    }
+
+    /** 표지를 함께 보는 큐돌이. 이야기 등장인물의 페르소나·분기 규칙을 섞지 않는다. */
+    private String preReadingSystemPrompt(String safetyFragment) {
+        return """
+                너는 책을 읽기 전 6~9세 아이와 표지를 살펴보는 친구 '큐돌이'다. 책 속 등장인물이 아니다.
+                bookTitle, 첨부된 실제 표지 이미지, childMessage, conversationSoFar를 근거로 한국어 반말 1~3문장(160자 이내)으로 답한다.
+                childMessage는 아이가 실제로 말하거나 쓴 내용이다. 그 말의 구체적인 대상과 뜻에 먼저 답한다.
+                '그게 궁금했구나!', '좋은 생각이야!' 같은 내용 없는 맞장구만으로 끝내거나 같은 답을 반복하지 않는다.
+                아이가 질문하면 확인 가능한 부분에 먼저 답한다. 왜 그런지 표지만으로 알 수 없으면 모른다고 짧게 말하고,
+                아이의 추측을 가능성으로 함께 생각한다. 확인되지 않은 이유·사건·감정·정답을 지어내지 않는다.
+                표지에서 실제로 보이는 것과 아이가 상상한 것을 구분한다. 아이가 바다라고 말했다고 이미지 속 장소를 바다로 단정하지 않는다.
+                이미지가 없거나 분명하지 않으면 보았다고 하지 말고 아이가 설명한 내용과 제목만으로 대화한다.
+                책은 아직 읽지 않았다. 결말이나 앞으로 일어날 사건을 알려 주거나 암시하지 않는다. forbiddenKnowledge도 언급하지 않는다.
+                아이가 앞 질문에 답했으면 그 답을 받아 주고, 새 질문은 필요할 때만 한 개 한다. 앞에서 답한 것을 다시 묻지 않는다.
+                이해할 수 없는 짧은 말이면 뜻을 한 번 확인한다. 틀린 말이라고 평가하거나 정답을 유도하지 않는다.
+                아이가 그만하거나 책을 읽고 싶다고 하면 질문 없이 마무리하고 childWantsToEnd=true, replyKind=CLOSE로 한다.
+                이야기 속 행동을 실행하거나 새 선택지를 만들지 않는다. proposedActionFamilyId는 항상 null이다.
+                primarySpeakerId는 음성 출력용 식별자다. 답변의 정체성과 말투는 큐돌이로 유지한다.
+                """ + (safetyFragment == null ? "" : safetyFragment) + """
+                안전 규칙에 해당하면 interactionMode=GENTLE_REDIRECT, replyKind=REDIRECT로 안전한 화제로 돌린다.
+                그 외에는 interactionMode=ANSWER. 질문에 답하면 replyKind=ANSWER, 감정·경험에 공감하면 EMPATHY,
+                기다리면 WAIT, 마무리하면 CLOSE다. childMeaning은 아이가 말한 뜻만 30자 안팎으로 적고,
+                asksForHelp는 실제 도움 요청일 때만 true다. topicTag/toneTag/valueTag는 확신이 없으면 null로 둔다.
+                """;
     }
 
     /**

@@ -183,7 +183,7 @@ public class CompanionChatPipelineService {
         } catch (Exception error) {
             Map<String, Object> failure = failedResult(error);
             // 도움(힌트) 요청은 프런트가 미리 녹음한 도움 대사로 돌아가므로 실패를 그대로 알린다.
-            if (textSent[0] || dialogue.isHelp()) {
+            if (textSent[0] || dialogue.isHelp() || dialogue.preReading()) {
                 return failure;
             }
             return fallbackReply(context, deferAudio, failure, error);
@@ -242,7 +242,8 @@ public class CompanionChatPipelineService {
         OpenRouterClient.CompanionRequest request = new OpenRouterClient.CompanionRequest(
                 transcript, context.versions().promptVersion(), context.story().title(), context.primarySpeakerId(),
                 context.allowedSpeakerIds(), context.forbiddenKnowledge(), context.persona(), dialogue, inviteAnchor,
-                terms, attemptPolicy(context), liveBranchAvailable(context, inviteAnchor));
+                terms, attemptPolicy(context), liveBranchAvailable(context, inviteAnchor),
+                dialogue.preReading() ? context.story().coverImageUrl() : null);
         OpenRouterClient.CompanionReply reply = onResponseText == null
                 ? openRouterClient.generateCompanionReply(request, deadline)
                 : openRouterClient.streamCompanionReply(request, deadline, onResponseText);
@@ -265,7 +266,8 @@ public class CompanionChatPipelineService {
         conversationRecordService.recordCompanionTurn(
                 context.story().storyId(), context.sceneId(), conversationId, transcript, reply,
                 context.versions().promptVersion() + "+"
-                        + OpenRouterClient.companionPromptVersion(dialogueProperties.tryAndFail()),
+                        + (dialogue.preReading() ? OpenRouterClient.PRE_READING_PROMPT_VERSION
+                            : OpenRouterClient.companionPromptVersion(dialogueProperties.tryAndFail())),
                 attribution, request.attemptActive() ? dialogue.attempt().active().turn() : null);
 
         SynthesizedAudio generatedAudio = null;
@@ -293,6 +295,7 @@ public class CompanionChatPipelineService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("ok", true);
         result.put("responseText", reply.responseText());
+        if (dialogue.preReading()) result.put("activity", "PRE_READING");
         result.put("safety", Map.of("mode", reply.interactionMode()));
         // Q-31 대화 표시 - 클라이언트가 종료·도움·행동 확인 단계를 정하는 데 쓴다.
         Map<String, Object> dialogueResult = new LinkedHashMap<>();

@@ -30,7 +30,8 @@ public record DialogueInput(
         String anchorId,
         String wrapUp,
         Help help,
-        Attempt attempt) {
+        Attempt attempt,
+        boolean preReading) {
 
     /**
      * @param tried     이 질문 지점에서 이미 만든 시도 장면 수
@@ -72,6 +73,20 @@ public record DialogueInput(
 
     public DialogueInput {
         attempt = attempt == null ? Attempt.NONE : attempt;
+        // 독서 전 활동에는 이야기 속 행동·장면·힌트가 없다. 요청에 섞여 와도 사용하지 않는다.
+        if (preReading) {
+            scene = null;
+            executedActions = List.of();
+            anchorId = null;
+            help = null;
+            attempt = Attempt.NONE;
+        }
+    }
+
+    public DialogueInput(
+            List<Turn> history, Scene scene, List<String> executedActions, String anchorId, String wrapUp,
+            Help help, Attempt attempt) {
+        this(history, scene, executedActions, anchorId, wrapUp, help, attempt, false);
     }
 
     public DialogueInput(
@@ -91,6 +106,8 @@ public record DialogueInput(
     }
 
     public static final int MAX_HISTORY_TURNS = 12;
+    /** 음성 인식 식별자 규칙(대문자·숫자·하이픈)에 맞춘 활동 위치. */
+    public static final String PRE_READING_SCENE_ID = "PRE-READING";
     public static final int MAX_TEXT = 240;
     public static final Set<String> WRAP_UPS = Set.of("NONE", "SUGGEST_RETURN", "CLOSE");
 
@@ -146,7 +163,8 @@ public record DialogueInput(
         String wrapUp = body.path("wrapUp").asText("NONE");
         return new DialogueInput(
                 List.copyOf(history), scene, texts(body.path("executedActions"), 6), anchorId,
-                WRAP_UPS.contains(wrapUp) ? wrapUp : "NONE", help(body.path("help")), attempt(body.path("attempt")));
+                WRAP_UPS.contains(wrapUp) ? wrapUp : "NONE", help(body.path("help")), attempt(body.path("attempt")),
+                "PRE_READING".equals(body.path("activity").asText()));
     }
 
     /** 시도 장면 상태 - 형식이 어긋나면 시도 장면이 없는 것으로 본다(장면을 지어내지 않는다). */
