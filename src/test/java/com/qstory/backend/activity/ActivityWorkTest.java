@@ -22,7 +22,7 @@ import org.junit.jupiter.api.Test;
 class ActivityWorkTest {
     private final ObjectMapper mapper = new ObjectMapper();
     private StoryManifest story() {
-        return new StoryManifest("SLEEP", "sleep", "나 대신 좀 자 줘!", "v1", "INTERNAL", "p1", "r1", "n1", Map.of(), "c1", Map.of(), false,
+        return new StoryManifest("SLEEP", "sleep", "나 대신 좀 자 줘!", "v1", "INTERNAL", "p1", "r1", "n1", Map.of(), "c1", Map.of("DUDU", new CastEntry("SLEEP-SPK-DUDU", "character", "두두", "voice", "profile", "direction", null)), false,
                 null, null, null, new StoryCatalogExtras(null, List.of(), List.of("PRE_READING", "REPORTER", "AUTHOR", "ROBOT"), List.of()));
     }
     @Test void workshopIgnoresClientStoryFactsAndBranchCommands() throws Exception {
@@ -107,5 +107,22 @@ class ActivityWorkTest {
             new ActivityWorkController.QuestionRequest("PRE_READING", "", null, List.of(), List.of("가".repeat(241)))))
             assertThatThrownBy(() -> controller.question("SLEEP", input)).isInstanceOf(ApiException.class);
         verifyNoInteractions(ai);
+    }
+
+    @Test void reporterSelectionUsesPublicSpeakerIdInsteadOfInternalCastTag() {
+        var registry = mock(StoryRegistryService.class); var context = mock(ActivityContextService.class);
+        var ai = mock(OpenRouterClient.class); var config = mock(AppProperties.class);
+        when(config.requestTimeoutMs()).thenReturn(40_000L);
+        when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
+            .thenReturn(new StoryRegistryService.ResolvedCompanionContext(story(), "REPORTER", "SLEEP-SPK-DUDU", List.of(), List.of(), List.of(), null, null));
+        when(context.facts(any())).thenReturn("등록된 대본");
+        when(ai.generateActivityQuestion(any(), any())).thenReturn("두두에게 무엇을 더 알고 싶어?");
+        var controller = new ActivityWorkController(registry, context, mock(CurrentUserResolver.class), ai, mock(RealtimeImageService.class), config);
+        assertThat(controller.question("SLEEP", new ActivityWorkController.QuestionRequest("REPORTER", "조작된 이름", "SLEEP-SPK-DUDU", List.of(), List.of())))
+            .containsEntry("question", "두두에게 무엇을 더 알고 싶어?");
+        verify(ai).generateActivityQuestion(argThat(input -> input.topic().equals("두두 인터뷰") && input.facts().equals("등록된 대본")), any());
+        assertThatThrownBy(() -> controller.question("SLEEP", new ActivityWorkController.QuestionRequest("REPORTER", "", "OTHER-SPK", List.of(), List.of())))
+            .isInstanceOf(ApiException.class);
+        verifyNoMoreInteractions(ai);
     }
 }
