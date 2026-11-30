@@ -51,6 +51,10 @@ class AccountErasureServiceTest {
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final PasswordResetTokenRepository resetTokens = mock(PasswordResetTokenRepository.class);
     private final BookmarkRepository bookmarks = mock(BookmarkRepository.class);
+    private final com.qstory.backend.childstory.repository.ChildReadingProgressRepository readingProgress =
+            mock(com.qstory.backend.childstory.repository.ChildReadingProgressRepository.class);
+    private final com.qstory.backend.childstory.repository.ChildStoryActivityRepository storyActivities =
+            mock(com.qstory.backend.childstory.repository.ChildStoryActivityRepository.class);
     private final NotificationRepository notifications = mock(NotificationRepository.class);
     private final NotificationSettingsRepository notificationSettings = mock(NotificationSettingsRepository.class);
     private final ImprovementFeedbackRepository improvementFeedback = mock(ImprovementFeedbackRepository.class);
@@ -78,7 +82,7 @@ class AccountErasureServiceTest {
             users, resetTokens, bookmarks, notifications, notificationSettings, improvementFeedback,
             conversationRecords, completions, children, students, lessons, classGroups, homeroomHistory,
             orgTutors, orgTutorService, storage, deletionRetry, config, recordingConsent, interactions, pushTokens,
-            jdbc, tokenVersions);
+            jdbc, tokenVersions, readingProgress, storyActivities);
 
     private AppUser user(Role role) {
         return AppUser.builder()
@@ -191,6 +195,9 @@ class AccountErasureServiceTest {
         verify(completions).clearParentAccessOf(id);
         verify(completions, never()).deletePersonalSessionsOfTutor(any());
         verify(children).maskAllOfParent(eq(id), eq("삭제됨"), eq("fox"), any(Instant.class));
+        // 105: 아이별 읽기 진행과 활동 기록도 남기지 않는다.
+        verify(readingProgress).deleteAllOfParent(id);
+        verify(storyActivities).deleteAllOfParent(id);
         // 반 명단 연결은 기존처럼 해제한다.
         assertNull(linked.getLinkedParentUser());
         assertNull(linked.getChild());
