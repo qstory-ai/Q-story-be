@@ -31,7 +31,22 @@ public record DialogueInput(
         String wrapUp,
         Help help,
         Attempt attempt,
-        boolean preReading) {
+        boolean preReading,
+        Robot robot) {
+
+    /** 아이가 확인한 설계 노트와 현재 질문. 이야기 속 장면/분기와 분리한다. */
+    public record Robot(String topic, List<String> notes) {}
+    public static final Set<String> ROBOT_TOPICS = Set.of("APPEARANCE", "JOB", "REASON");
+    public static final String ROBOT_SCENE_ID = "ROBOT";
+
+    public String activity() { return preReading ? "PRE_READING" : robot != null ? "ROBOT" : null; }
+    public boolean isActivity() { return activity() != null; }
+    public String activitySceneId() { return preReading ? PRE_READING_SCENE_ID : ROBOT_SCENE_ID; }
+
+    public DialogueInput(List<Turn> history, Scene scene, List<String> executedActions, String anchorId,
+            String wrapUp, Help help, Attempt attempt, boolean preReading) {
+        this(history, scene, executedActions, anchorId, wrapUp, help, attempt, preReading, null);
+    }
 
     /**
      * @param tried     이 질문 지점에서 이미 만든 시도 장면 수
@@ -74,7 +89,7 @@ public record DialogueInput(
     public DialogueInput {
         attempt = attempt == null ? Attempt.NONE : attempt;
         // 독서 전 활동에는 이야기 속 행동·장면·힌트가 없다. 요청에 섞여 와도 사용하지 않는다.
-        if (preReading) {
+        if (preReading || robot != null) {
             scene = null;
             executedActions = List.of();
             anchorId = null;
@@ -164,7 +179,17 @@ public record DialogueInput(
         return new DialogueInput(
                 List.copyOf(history), scene, texts(body.path("executedActions"), 6), anchorId,
                 WRAP_UPS.contains(wrapUp) ? wrapUp : "NONE", help(body.path("help")), attempt(body.path("attempt")),
-                "PRE_READING".equals(body.path("activity").asText()));
+                "PRE_READING".equals(body.path("activity").asText()), robot(body));
+    }
+
+    private static Robot robot(JsonNode body) {
+        if (!"ROBOT".equals(body.path("activity").asText())) return null;
+        JsonNode node = body.path("robot");
+        List<String> notes = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            notes.add(clip(node.path("notes").path(i).asText(""), 722));
+        }
+        return new Robot(node.path("topic").asText(""), List.copyOf(notes));
     }
 
     /** 시도 장면 상태 - 형식이 어긋나면 시도 장면이 없는 것으로 본다(장면을 지어내지 않는다). */

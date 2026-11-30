@@ -97,7 +97,7 @@ public class CompanionChatController {
                     content = @Content(schema = @Schema(implementation = FailureBody.class)))
     })
     @io.swagger.v3.oas.annotations.parameters.RequestBody(
-            description = "{storyId, sceneId, conversationId, transcript, activity?: PRE_READING, speakerId?, childId?, tutorStudentId?, lessonId?, inputMode?, "
+            description = "{storyId, sceneId, conversationId, transcript, activity?: PRE_READING|ROBOT, robot?: {topic: APPEARANCE|JOB|REASON, notes: [appearance, job, reason]}, speakerId?, childId?, tutorStudentId?, lessonId?, inputMode?, "
                     + "history?: [{role: CHILD|CHARACTER, text}], scene?: {title, storySoFar[], recentLines[], visual}, "
                     + "executedActions?: [], anchorId? (question invite), wrapUp?: NONE|SUGGEST_RETURN|CLOSE, "
                     + "help?: {step, total, hint} (help button inside a question invite - reply follows the hint in context), "
@@ -109,13 +109,16 @@ public class CompanionChatController {
         JsonNode body = HttpBodyReader.readJsonBody(request, objectMapper);
         String storyId = requireText(body, "storyId");
         DialogueInput dialogue = DialogueInput.fromBody(body);
-        String sceneId = dialogue.preReading() ? DialogueInput.PRE_READING_SCENE_ID : requireText(body, "sceneId");
+        String sceneId = dialogue.isActivity() ? dialogue.activitySceneId() : requireText(body, "sceneId");
+        if (dialogue.robot() != null && !DialogueInput.ROBOT_TOPICS.contains(dialogue.robot().topic())) {
+            throw ApiException.contractError(ErrorCode.INVALID_COMPANION_CHAT_REQUEST, "로봇 설계 질문을 확인해 주세요.");
+        }
         UUID conversationId = requireUuid(body, "conversationId");
         String transcript = requireText(body, "transcript");
-        if (dialogue.preReading() && transcript.length() > DialogueInput.MAX_TEXT) {
+        if (dialogue.isActivity() && transcript.length() > DialogueInput.MAX_TEXT) {
             throw ApiException.contractError(ErrorCode.INVALID_COMPANION_CHAT_REQUEST, "한 번에 240자까지 이야기해 주세요.");
         }
-        String speakerId = !dialogue.preReading() && body.path("speakerId").isTextual()
+        String speakerId = !dialogue.isActivity() && body.path("speakerId").isTextual()
                 ? body.path("speakerId").asText() : null;
 
         long recentTurns = turnRepository.countByConversationIdAndOccurredAtAfter(
@@ -129,8 +132,8 @@ public class CompanionChatController {
         ResolvedCompanionContext context = storyRegistryService.resolveCompanionChatContext(
                 storyId, sceneId, speakerId, caller);
         ConversationAttribution attribution = attributionParser.fromBody(body, ConversationInputMode.TEXT, caller);
-        if (dialogue.preReading() && !context.story().catalog().activities().contains("PRE_READING")) {
-            throw ApiException.contractError(ErrorCode.STORY_CONTEXT_NOT_ALLOWED, "이 작품은 독서 전 활동이 열려 있지 않아요.");
+        if (dialogue.isActivity() && !context.story().catalog().activities().contains(dialogue.activity())) {
+            throw ApiException.contractError(ErrorCode.STORY_CONTEXT_NOT_ALLOWED, "이 작품은 해당 활동이 열려 있지 않아요.");
         }
         Anchor inviteAnchor = dialogue.isInvite()
                 ? storyRegistryService.inviteAnchor(context.story(), dialogue.anchorId(), sceneId)
