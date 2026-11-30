@@ -106,6 +106,36 @@ class CompanionChatPipelineDeferAudioTest {
     }
 
     @Test
+    void robotMarksItsRealReplyAndRecordsTheDedicatedPromptVersion() {
+        when(config.providers().openRouter().llmConfigured()).thenReturn(true);
+        when(config.providers().gemini().ttsConfigured()).thenReturn(true);
+        when(openRouter.generateCompanionReply(any(), any())).thenReturn(new OpenRouterClient.CompanionReply(
+                "ANSWER", "표지 속 로봇이 눈에 들어왔구나. 어떤 친구일지 같이 생각해 볼까?", "HG-SPK-GRETEL",
+                null, null, null, "ANSWER", false, "로봇이 궁금함", false, null));
+        DialogueInput dialogue = new DialogueInput(List.of(), null, List.of(), null, "NONE", null, null, false, new DialogueInput.Robot("APPEARANCE", List.of("", "", "")));
+        Map<String, Object> result = pipeline.respond(context(), UUID.randomUUID(), "로봇이 보여", dialogue,
+                null, true, RequestDeadline.startingNow(30_000), mock(ConversationAttribution.class));
+        assertThat(result.get("activity")).isEqualTo("ROBOT");
+        assertThat(result.get("responseText")).asString().contains("로봇");
+        verify(records).recordCompanionTurn(any(), any(), any(), any(), any(),
+                org.mockito.ArgumentMatchers.eq("QSTORY_ROUTE_PROMPT_V7_COVERAGE+" + OpenRouterClient.ROBOT_PROMPT_VERSION),
+                any(), org.mockito.ArgumentMatchers.isNull());
+    }
+
+    @Test
+    void robotProviderFailureDoesNotBecomeAPretendSuccessfulReply() {
+        when(config.providers().openRouter().llmConfigured()).thenReturn(true);
+        when(config.providers().gemini().ttsConfigured()).thenReturn(true);
+        when(openRouter.generateCompanionReply(any(), any())).thenThrow(new IllegalStateException("provider unavailable"));
+        DialogueInput dialogue = new DialogueInput(List.of(), null, List.of(), null, "NONE", null, null, false, new DialogueInput.Robot("APPEARANCE", List.of("", "", "")));
+        Map<String, Object> result = pipeline.respond(context(), UUID.randomUUID(), "로봇이 보여", dialogue,
+                null, true, RequestDeadline.startingNow(30_000), mock(ConversationAttribution.class));
+        assertThat(result.get("ok")).isEqualTo(false);
+        assertThat(result).doesNotContainKeys("responseText", "fallback");
+        verifyNoInteractions(records);
+    }
+
+    @Test
     void attemptSceneSettingsReachTheRequestAndTheSceneComesBack() {
         CompanionChatPipelineService withAttempts = new CompanionChatPipelineService(
                 config, mock(AudioNormalizer.class), mock(RtzrSttClient.class), openRouter, tts,
