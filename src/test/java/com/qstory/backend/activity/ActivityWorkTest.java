@@ -23,7 +23,7 @@ class ActivityWorkTest {
     private final ObjectMapper mapper = new ObjectMapper();
     private StoryManifest story() {
         return new StoryManifest("SLEEP", "sleep", "나 대신 좀 자 줘!", "v1", "INTERNAL", "p1", "r1", "n1", Map.of(), "c1", Map.of(), false,
-                null, null, null, new StoryCatalogExtras(null, List.of(), List.of("REPORTER", "AUTHOR", "ROBOT"), List.of()));
+                null, null, null, new StoryCatalogExtras(null, List.of(), List.of("PRE_READING", "REPORTER", "AUTHOR", "ROBOT"), List.of()));
     }
     @Test void workshopIgnoresClientStoryFactsAndBranchCommands() throws Exception {
         var dialogue = DialogueInput.fromBody(mapper.readTree("""
@@ -75,5 +75,37 @@ class ActivityWorkTest {
         assertThatThrownBy(() -> controller.save(new TutorActivityController.Input("SLEEP", "AUTHOR", null, otherStudent, Map.of("scripted", false)))).isInstanceOf(ApiException.class);
         verify(records, never()).save(any());
         controller.list("SLEEP"); verify(records).findTop50ByOwnerIdAndStoryIdOrderByCreatedAtDesc(caller.userId(), "SLEEP");
+    }
+
+    @Test void liveCoverQuestionNeverReceivesThePlotAndAlwaysUsesNewVariation() {
+        var registry = mock(StoryRegistryService.class); var context = mock(ActivityContextService.class);
+        var ai = mock(OpenRouterClient.class); var config = mock(AppProperties.class);
+        when(config.requestTimeoutMs()).thenReturn(40_000L);
+        when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
+            .thenReturn(new StoryRegistryService.ResolvedCompanionContext(story(), "PRE_READING", "SLEEP-SPK-NARRATOR", List.of(), List.of(), List.of(), null, null));
+        when(ai.generateActivityQuestion(any(), any())).thenReturn("표지를 보고 어떤 모험이 떠올라?");
+        var controller = new ActivityWorkController(registry, context, mock(CurrentUserResolver.class), ai, mock(RealtimeImageService.class), config);
+        var input = new ActivityWorkController.QuestionRequest("PRE_READING", "", null, List.of(), List.of("지난 질문"));
+        assertThat(controller.question("SLEEP", input).get("question")).contains("모험");
+        controller.question("SLEEP", input);
+        var captor = org.mockito.ArgumentCaptor.forClass(OpenRouterClient.ActivityQuestionInput.class);
+        verify(ai, times(2)).generateActivityQuestion(captor.capture(), any());
+        assertThat(captor.getAllValues()).allSatisfy(value -> {
+            assertThat(value.facts()).isEmpty(); assertThat(value.previousQuestions()).containsExactly("지난 질문");
+            assertThat(value.title()).isEqualTo("나 대신 좀 자 줘!");
+        });
+        assertThat(captor.getAllValues().get(0).variation()).isNotEqualTo(captor.getAllValues().get(1).variation());
+        verifyNoInteractions(context);
+    }
+    @Test void malformedQuestionInputCannotReachTheProvider() {
+        var ai = mock(OpenRouterClient.class);
+        var controller = new ActivityWorkController(mock(StoryRegistryService.class), mock(ActivityContextService.class),
+            mock(CurrentUserResolver.class), ai, mock(RealtimeImageService.class), mock(AppProperties.class));
+        for (var input : List.of(
+            new ActivityWorkController.QuestionRequest("OTHER", "", null, List.of(), List.of()),
+            new ActivityWorkController.QuestionRequest("PRE_READING", "", null, null, List.of()),
+            new ActivityWorkController.QuestionRequest("PRE_READING", "", null, List.of(), List.of("가".repeat(241)))))
+            assertThatThrownBy(() -> controller.question("SLEEP", input)).isInstanceOf(ApiException.class);
+        verifyNoInteractions(ai);
     }
 }
