@@ -61,7 +61,8 @@ public class ActivityWorkController {
             throw ApiException.contractError(ErrorCode.STORY_CONTEXT_NOT_ALLOWED, "이 이야기에는 없는 활동이에요.");
         String topic = input.topic();
         if ("REPORTER".equals(input.activity())) {
-            var cast = story.cast().get(input.selection());
+            var cast = story.cast().values().stream()
+                    .filter(candidate -> candidate.speakerId().equals(input.selection())).findFirst().orElse(null);
             if (cast == null || "narrator".equals(cast.role()))
                 throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "인터뷰할 친구를 골라 줘.");
             topic = cast.displayName() + " 인터뷰";
