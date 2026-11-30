@@ -37,6 +37,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final String UUID = "[0-9a-fA-F-]{36}";
 
     static final List<Route> ROUTES = List.of(
+            new Route("POST", "^/v1/stories/[A-Za-z0-9_-]+/activity-results$", RateLimitRule.ACTIVITY_WORK, RateLimitRule.ACTIVITY_WORK_GLOBAL),
             // 돈·한도를 쓰는 호출
             new Route("POST", "^/v1/narrations(/stream)?$", RateLimitRule.TTS),
             new Route("POST", "^/v1/companion-chat/messages$",

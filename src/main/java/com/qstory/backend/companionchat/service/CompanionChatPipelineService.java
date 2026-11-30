@@ -267,6 +267,7 @@ public class CompanionChatPipelineService {
                 context.story().storyId(), context.sceneId(), conversationId, transcript, reply,
                 context.versions().promptVersion() + "+"
                         + (dialogue.preReading() ? OpenRouterClient.PRE_READING_PROMPT_VERSION
+                            : dialogue.workshop() != null ? OpenRouterClient.WORKSHOP_PROMPT_VERSION
                             : dialogue.robot() != null ? OpenRouterClient.ROBOT_PROMPT_VERSION
                             : OpenRouterClient.companionPromptVersion(dialogueProperties.tryAndFail())),
                 attribution, request.attemptActive() ? dialogue.attempt().active().turn() : null);

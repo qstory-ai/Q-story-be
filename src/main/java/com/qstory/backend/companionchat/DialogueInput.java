@@ -32,16 +32,27 @@ public record DialogueInput(
         Help help,
         Attempt attempt,
         boolean preReading,
-        Robot robot) {
+        Robot robot,
+        Workshop workshop) {
 
     /** 아이가 확인한 설계 노트와 현재 질문. 이야기 속 장면/분기와 분리한다. */
     public record Robot(String topic, List<String> notes) {}
     public static final Set<String> ROBOT_TOPICS = Set.of("APPEARANCE", "JOB", "REASON");
     public static final String ROBOT_SCENE_ID = "ROBOT";
 
-    public String activity() { return preReading ? "PRE_READING" : robot != null ? "ROBOT" : null; }
+    public record Workshop(String activity, String topic, List<String> notes, String storyFacts) {}
+    public DialogueInput(List<Turn> history, Scene scene, List<String> executedActions, String anchorId,
+            String wrapUp, Help help, Attempt attempt, boolean preReading, Robot robot) {
+        this(history, scene, executedActions, anchorId, wrapUp, help, attempt, preReading, robot, null);
+    }
+    public DialogueInput withWorkshopFacts(String facts) {
+        if (workshop == null) return this;
+        return new DialogueInput(history, scene, executedActions, anchorId, wrapUp, help, attempt, preReading, robot,
+                new Workshop(workshop.activity(), workshop.topic(), workshop.notes(), facts));
+    }
+    public String activity() { return preReading ? "PRE_READING" : robot != null ? "ROBOT" : workshop != null ? workshop.activity() : null; }
     public boolean isActivity() { return activity() != null; }
-    public String activitySceneId() { return preReading ? PRE_READING_SCENE_ID : ROBOT_SCENE_ID; }
+    public String activitySceneId() { return preReading ? PRE_READING_SCENE_ID : activity(); }
 
     public DialogueInput(List<Turn> history, Scene scene, List<String> executedActions, String anchorId,
             String wrapUp, Help help, Attempt attempt, boolean preReading) {
@@ -89,7 +100,7 @@ public record DialogueInput(
     public DialogueInput {
         attempt = attempt == null ? Attempt.NONE : attempt;
         // 독서 전 활동에는 이야기 속 행동·장면·힌트가 없다. 요청에 섞여 와도 사용하지 않는다.
-        if (preReading || robot != null) {
+        if (preReading || robot != null || workshop != null) {
             scene = null;
             executedActions = List.of();
             anchorId = null;
@@ -179,7 +190,14 @@ public record DialogueInput(
         return new DialogueInput(
                 List.copyOf(history), scene, texts(body.path("executedActions"), 6), anchorId,
                 WRAP_UPS.contains(wrapUp) ? wrapUp : "NONE", help(body.path("help")), attempt(body.path("attempt")),
-                "PRE_READING".equals(body.path("activity").asText()), robot(body));
+                "PRE_READING".equals(body.path("activity").asText()), robot(body), workshop(body));
+    }
+
+    private static Workshop workshop(JsonNode body) {
+        String activity = body.path("activity").asText();
+        if (!Set.of("REPORTER", "AUTHOR").contains(activity)) return null;
+        return new Workshop(activity, clip(body.path("workshop").path("topic").asText()),
+                texts(body.path("workshop").path("notes"), 8), "");
     }
 
     private static Robot robot(JsonNode body) {

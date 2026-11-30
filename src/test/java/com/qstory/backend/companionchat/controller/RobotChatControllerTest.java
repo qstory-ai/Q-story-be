@@ -28,7 +28,7 @@ class RobotChatControllerTest {
     private final AppProperties config = mock(AppProperties.class, RETURNS_DEEP_STUBS);
     private final CompanionChatController controller = new CompanionChatController(
             config, new ObjectMapper(), registry, pipeline, mock(CompanionChatTurnRepository.class),
-            mock(CurrentUserResolver.class), mock(ConversationAttributionParser.class));
+            mock(CurrentUserResolver.class), mock(ConversationAttributionParser.class), mock(com.qstory.backend.activity.ActivityContextService.class));
 
     private MockHttpServletRequest request() {
         MockHttpServletRequest request = new MockHttpServletRequest();
