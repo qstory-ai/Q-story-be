@@ -21,6 +21,8 @@ public enum RateLimitRule {
     TTS("tts", 40, Duration.ofMinutes(10), Scope.PER_CLIENT),
     /** 기본 Gemini 키(하루 100회, 데모 실시간 음성과 공유)를 쓰는 익명 TTS - 서버 전체 1시간 상한. 하루 상한은 따로(tts-anonymous-daily). */
     TTS_ANONYMOUS_HOURLY("tts-anonymous-hourly", 60, Duration.ofHours(1), Scope.GLOBAL_ANONYMOUS),
+    ACTIVITY_WORK("activity-work", 12, Duration.ofMinutes(10), Scope.PER_CLIENT),
+    ACTIVITY_WORK_GLOBAL("activity-work-global", 240, Duration.ofHours(1), Scope.GLOBAL),
     COMPANION_CHAT("companion-chat", 30, Duration.ofMinutes(5), Scope.PER_CLIENT),
     COMPANION_CHAT_GLOBAL("companion-chat-global", 1200, Duration.ofHours(1), Scope.GLOBAL),
     STT("stt", 40, Duration.ofMinutes(5), Scope.PER_CLIENT),

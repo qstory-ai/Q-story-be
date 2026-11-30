@@ -59,12 +59,14 @@ public class CompanionChatController {
     private final CurrentUserResolver currentUserResolver;
     private final ConversationAttributionParser attributionParser;
     private final boolean replyStreaming;
+    private final com.qstory.backend.activity.ActivityContextService activityContext;
 
     public CompanionChatController(
             AppProperties config, ObjectMapper objectMapper,
             StoryRegistryService storyRegistryService, CompanionChatPipelineService pipeline,
             CompanionChatTurnRepository turnRepository, CurrentUserResolver currentUserResolver,
-            ConversationAttributionParser attributionParser) {
+            ConversationAttributionParser attributionParser, com.qstory.backend.activity.ActivityContextService activityContext) {
+        this.activityContext = activityContext;
         this.config = config;
         this.objectMapper = objectMapper;
         this.storyRegistryService = storyRegistryService;
@@ -118,7 +120,7 @@ public class CompanionChatController {
         if (dialogue.isActivity() && transcript.length() > DialogueInput.MAX_TEXT) {
             throw ApiException.contractError(ErrorCode.INVALID_COMPANION_CHAT_REQUEST, "한 번에 240자까지 이야기해 주세요.");
         }
-        String speakerId = !dialogue.isActivity() && body.path("speakerId").isTextual()
+        String speakerId = (!dialogue.isActivity() || "REPORTER".equals(dialogue.activity())) && body.path("speakerId").isTextual()
                 ? body.path("speakerId").asText() : null;
 
         long recentTurns = turnRepository.countByConversationIdAndOccurredAtAfter(
@@ -135,6 +137,7 @@ public class CompanionChatController {
         if (dialogue.isActivity() && !context.story().catalog().activities().contains(dialogue.activity())) {
             throw ApiException.contractError(ErrorCode.STORY_CONTEXT_NOT_ALLOWED, "이 작품은 해당 활동이 열려 있지 않아요.");
         }
+        if (dialogue.workshop() != null) dialogue = dialogue.withWorkshopFacts(activityContext.facts(context.story()));
         Anchor inviteAnchor = dialogue.isInvite()
                 ? storyRegistryService.inviteAnchor(context.story(), dialogue.anchorId(), sceneId)
                 : null;

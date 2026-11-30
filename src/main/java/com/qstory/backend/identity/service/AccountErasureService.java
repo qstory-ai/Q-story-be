@@ -230,6 +230,7 @@ public class AccountErasureService {
     }
 
     private void eraseTutorData(UUID tutorId) {
+        jdbc.update("delete from tutor_story_activity where owner_id = ?", tutorId);
         // 기관 반: 학생은 반에 남기고 담임만 비운다(기관 명단·수업·기록은 기관 것).
         organizationTutorRepository.findByTutor_IdOrderByJoinedAtAsc(tutorId)
                 .forEach(link -> organizationTutorService.detachTutor(link.getOrganization().getId(), tutorId));
