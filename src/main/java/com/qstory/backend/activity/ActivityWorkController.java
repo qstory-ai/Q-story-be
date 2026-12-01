@@ -76,8 +76,8 @@ public class ActivityWorkController {
         var result = new LinkedHashMap<String, Object>();
         result.put("title", story.title()); result.put("coverImageUrl", story.coverImageUrl());
         result.put("narratorId", resolved.primarySpeakerId()); result.put("activities", story.catalog().activities());
-        // 이야기꾼과 안내자 큐돌이(GUIDE)는 책 속 인물이 아니라 인터뷰 대상에서 뺀다.
-        result.put("characters", story.cast().values().stream().filter(ActivityWorkController::interviewable)
+        // 인터뷰 대상은 이야기의 주인공만이다(115). 이야기꾼, 안내자 큐돌이, 조연(아빠 등)은 뺀다.
+        result.put("characters", interviewees(story).stream()
                 .map(cast -> Map.of("id", cast.speakerId(), "name", cast.displayName())).toList());
         result.put("scenes", context.scenes(storyId));
         // 활동 문구(db/schema/108). 화면은 이 값이 비어 있으면 코드의 기본 문구를 쓴다.
@@ -377,15 +377,19 @@ public class ActivityWorkController {
     }
 
     private static com.qstory.backend.story.CastEntry guest(StoryManifest story, String selection) {
-        var cast = story.cast().values().stream()
-                .filter(candidate -> candidate.speakerId().equals(selection)).findFirst().orElse(null);
-        if (cast == null || !interviewable(cast))
-            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "인터뷰할 친구를 골라 줘.");
-        return cast;
+        return interviewees(story).stream()
+                .filter(candidate -> candidate.speakerId().equals(selection)).findFirst()
+                .orElseThrow(() -> ApiException.contractError(ErrorCode.VALIDATION_FAILED, "인터뷰할 친구를 골라 줘."));
     }
 
-    private static boolean interviewable(com.qstory.backend.story.CastEntry cast) {
-        return "character".equals(cast.role());
+    /**
+     * 꼬마 기자가 인터뷰할 수 있는 인물. 책 속 인물(character) 가운데 주인공(main_character)만이다.
+     * 주인공 표시가 하나도 없는 이야기(새로 올렸는데 표시를 빠뜨린 경우)는 인물 전체를 보여 준다. 고를 사람이 없어 활동이 막히지 않게.
+     */
+    static List<com.qstory.backend.story.CastEntry> interviewees(StoryManifest story) {
+        var characters = story.cast().values().stream().filter(cast -> "character".equals(cast.role())).toList();
+        var mains = characters.stream().filter(com.qstory.backend.story.CastEntry::mainCharacter).toList();
+        return mains.isEmpty() ? characters : mains;
     }
 
     /** 아이 · 학생 id는 요청 값 그대로다. 몇 번째 기사인지 셀 때는 부른 사용자 조건과 함께 써서 남의 기록이 섞이지 않는다. */

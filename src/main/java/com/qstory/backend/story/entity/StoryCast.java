@@ -61,4 +61,8 @@ public class StoryCast {
     private String direction;
 
     private String samePersonKey;
+
+    /** 이야기의 주인공(115). 꼬마 기자 인터뷰 대상은 주인공만이다. 이야기 묶음 cast의 mainCharacter 값. */
+    @Column(name = "main_character", nullable = false)
+    private boolean mainCharacter;
 }
