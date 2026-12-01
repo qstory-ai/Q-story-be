@@ -234,6 +234,22 @@ public class PlaySessionService {
                 sessionId);
     }
 
+    /**
+     * 이 계정이 이 이야기를 가장 최근에 읽은 회차 중 아이 말이 남은 것. 동화작가가 읽기 기록에서 이어 갈 장면을 고를 때 쓴다.
+     * 아이나 학생을 주면 그 아이(학생) 회차만 본다.
+     */
+    @Transactional(readOnly = true)
+    public Optional<UUID> latestSessionWithChildTurns(UUID ownerUserId, String storyId, UUID childId, UUID tutorStudentId) {
+        if (ownerUserId == null || storyId == null) return Optional.empty();
+        List<Object> args = new ArrayList<>(List.of(ownerUserId, storyId));
+        StringBuilder sql = new StringBuilder("select s.id from play_session s where s.user_id = ? and s.story_id = ?");
+        if (childId != null) { sql.append(" and s.child_id = ?"); args.add(childId); }
+        if (tutorStudentId != null) { sql.append(" and s.tutor_student_id = ?"); args.add(tutorStudentId); }
+        sql.append(" and exists (select 1 from play_turn t where t.session_id = s.id and t.role = 'CHILD')"
+                + " order by s.updated_at desc limit 1");
+        return jdbc.queryForList(sql.toString(), UUID.class, args.toArray()).stream().findFirst();
+    }
+
     /** 데모 회차의 이야기 id - 주인 없는 회차이고 betaSessionId가 맞을 때만(남의 데모 회차 id만 알아서는 못 연다). */
     @Transactional(readOnly = true)
     public Optional<String> anonymousStoryId(UUID sessionId, UUID betaSessionId) {
