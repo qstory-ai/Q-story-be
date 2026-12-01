@@ -103,6 +103,10 @@ qstory:
     quality: ${HIGGSFIELD_QUALITY:high}
     max-per-anchor-session: ${QSTORY_REALTIME_IMAGE_MAX_PER_ANCHOR_SESSION:3}
     poll-timeout-ms: ${HIGGSFIELD_POLL_TIMEOUT_MS:120000}
+    # 동화작가 활동에서 아이 답마다 그리는 그림. 1k·low(장당 약 $0.075)로 가볍게, 세션당 6장까지(최대 약 $0.45).
+    author-turn-max: ${QSTORY_AUTHOR_TURN_IMAGE_MAX:6}
+    author-turn-resolution: ${QSTORY_AUTHOR_TURN_IMAGE_RESOLUTION:1k}
+    author-turn-quality: ${QSTORY_AUTHOR_TURN_IMAGE_QUALITY:low}
   stt-stream:
     enabled: ${STT_STREAM_ENABLED:true}
     # RTZR 스트리밍 동시 채널 상한(유료 20) 안에서 우리가 쓸 몫. 넘치면 표를 주지 않아 배치로 간다.

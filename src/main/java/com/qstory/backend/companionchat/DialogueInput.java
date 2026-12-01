@@ -52,15 +52,28 @@ public record DialogueInput(
     public static final Set<String> ROBOT_TOPICS = Set.of("APPEARANCE", "JOB", "REASON");
     public static final String ROBOT_SCENE_ID = "ROBOT";
 
-    public record Workshop(String activity, String topic, List<String> notes, String storyFacts) {}
+    /**
+     * sceneId는 아이가 고른 장면. sceneImageUrl은 그 장면의 원래 삽화로, 서버가 sceneId로 찾아 채운다
+     * (동화작가는 답마다 그리는 그림의 참고 그림으로 쓴다). 없으면 null.
+     */
+    public record Workshop(String activity, String topic, List<String> notes, String storyFacts, String sceneId,
+            String sceneImageUrl) {
+        public Workshop(String activity, String topic, List<String> notes, String storyFacts) {
+            this(activity, topic, notes, storyFacts, null, null);
+        }
+    }
     public DialogueInput(List<Turn> history, Scene scene, List<String> executedActions, String anchorId,
             String wrapUp, Help help, Attempt attempt, boolean preReading, Robot robot) {
         this(history, scene, executedActions, anchorId, wrapUp, help, attempt, preReading, robot, null);
     }
     public DialogueInput withWorkshopFacts(String facts) {
+        return withWorkshopFacts(facts, workshop == null ? null : workshop.sceneImageUrl());
+    }
+    public DialogueInput withWorkshopFacts(String facts, String sceneImageUrl) {
         if (workshop == null) return this;
         return new DialogueInput(history, scene, executedActions, anchorId, wrapUp, help, attempt, preReading, robot,
-                new Workshop(workshop.activity(), workshop.topic(), workshop.notes(), facts), learning);
+                new Workshop(workshop.activity(), workshop.topic(), workshop.notes(), facts, workshop.sceneId(), sceneImageUrl),
+                learning);
     }
     public String activity() { return preReading ? "PRE_READING" : robot != null ? "ROBOT" : workshop != null ? workshop.activity() : null; }
     public boolean isActivity() { return activity() != null; }
@@ -210,8 +223,10 @@ public record DialogueInput(
     private static Workshop workshop(JsonNode body) {
         String activity = body.path("activity").asText();
         if (!Set.of("REPORTER", "AUTHOR").contains(activity)) return null;
+        String sceneId = body.path("workshop").path("sceneId").asText("");
         return new Workshop(activity, clip(body.path("workshop").path("topic").asText()),
-                texts(body.path("workshop").path("notes"), 8), "");
+                texts(body.path("workshop").path("notes"), 8), "",
+                sceneId.matches("[A-Za-z0-9_-]{1,64}") ? sceneId : null, null);
     }
 
     private static Robot robot(JsonNode body) {

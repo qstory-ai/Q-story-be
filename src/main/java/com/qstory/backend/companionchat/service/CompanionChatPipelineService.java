@@ -329,6 +329,11 @@ public class CompanionChatPipelineService {
             attempt.put("imageJobId", imageJobId == null ? null : imageJobId.toString());
             dialogueResult.put("attempt", attempt);
         }
+        // 동화작가 - 아이가 이야기를 하나 더 지어 말했으면 그 장면을 그리기 시작한다(답과 같이 내려가고 그림은 뒤에서 그린다).
+        if (authorTurnWanted(dialogue, reply)) {
+            UUID turnImage = startAuthorTurnImage(context, dialogue, reply, transcript, attribution, conversationId);
+            dialogueResult.put("imageJobId", turnImage == null ? null : turnImage.toString());
+        }
         result.put("dialogue", dialogueResult);
         // QStory Extension Kit: learning metadata cannot change story routing.
         if (!dialogue.isActivity() && com.qstory.backend.extension.learning.ExtensionFlags.storyPal()) {
@@ -398,6 +403,46 @@ public class CompanionChatPipelineService {
             return reservation.getId();
         } catch (Exception error) {
             log.warn("realtime-image.attempt-start-failed storyId={} cause={}", context.story().storyId(), error.toString());
+            return null;
+        }
+    }
+
+    /** 그림으로 그릴 만한 답인지. 엉뚱한 말을 돌려세운 턴, 끝내자는 턴, 도와달라는 턴은 그리지 않는다. */
+    static boolean authorTurnWanted(DialogueInput dialogue, OpenRouterClient.CompanionReply reply) {
+        return dialogue.workshop() != null && "AUTHOR".equals(dialogue.workshop().activity())
+                && !"GENTLE_REDIRECT".equals(reply.interactionMode())
+                && !List.of("CLOSE", "REDIRECT").contains(reply.replyKind())
+                && !reply.asksForHelp() && !reply.childWantsToEnd();
+    }
+
+    /**
+     * 동화작가 답 그림. LLM을 더 부르지 않고 아이 말·뜻으로 프롬프트를 만들고, 고른 장면 원래 삽화와 앞 턴 그림을 참고 그림으로 붙인다.
+     * 1k·low로 그려 1280px JPEG로 줄여 올린다(장당 약 $0.075). 세션당 authorTurnMax장을 넘으면 null.
+     */
+    private UUID startAuthorTurnImage(ResolvedCompanionContext context, DialogueInput dialogue,
+            OpenRouterClient.CompanionReply reply, String transcript, ConversationAttribution attribution, UUID conversationId) {
+        if (realtimeImageService == null || !realtimeImageService.enabled() || transcript == null || transcript.isBlank()) {
+            return null;
+        }
+        try {
+            UUID sessionId = attribution != null && attribution.sessionId() != null ? attribution.sessionId() : conversationId;
+            String storyId = context.story().storyId();
+            var previous = realtimeImageService.latestReady(sessionId, RealtimeImageService.AUTHOR_TURN_ANCHOR);
+            RealtimeImage reservation = realtimeImageService.reserve(sessionId, storyId,
+                    RealtimeImageService.AUTHOR_TURN_ANCHOR, RealtimeImageKind.ACTIVITY, realtimeImageService.authorTurnMax());
+            if (reservation == null) {
+                return null;
+            }
+            List<String> references = new ArrayList<>();
+            String sceneArt = dialogue.workshop().sceneImageUrl();
+            if (sceneArt != null && !sceneArt.isBlank()) references.add(sceneArt);
+            previous.map(RealtimeImage::getImageUrl).filter(url -> url != null && !url.isBlank()).ifPresent(references::add);
+            String prompt = RealtimeImagePrompts.authorTurnPrompt(context.story().title(), dialogue.workshop().topic(),
+                    transcript, reply.childMeaning(), previous.isPresent());
+            realtimeImageService.generateAsync(reservation, prompt, references, realtimeImageService.authorTurnOptions());
+            return reservation.getId();
+        } catch (Exception error) {
+            log.warn("realtime-image.author-turn-start-failed storyId={} cause={}", context.story().storyId(), error.toString());
             return null;
         }
     }
