@@ -51,6 +51,7 @@ public final class RealtimeImagePrompts {
             return null;
         }
         return switch (kind) {
+            case ACTIVITY -> "ACTIVITY_IMAGE_V1";
             case BRANCH -> BRANCH_PROMPT_VERSION;
             case ATTEMPT -> ATTEMPT_PROMPT_VERSION;
         };

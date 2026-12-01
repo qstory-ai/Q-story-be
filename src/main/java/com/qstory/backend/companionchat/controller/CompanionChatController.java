@@ -59,12 +59,14 @@ public class CompanionChatController {
     private final CurrentUserResolver currentUserResolver;
     private final ConversationAttributionParser attributionParser;
     private final boolean replyStreaming;
+    private final com.qstory.backend.activity.ActivityContextService activityContext;
 
     public CompanionChatController(
             AppProperties config, ObjectMapper objectMapper,
             StoryRegistryService storyRegistryService, CompanionChatPipelineService pipeline,
             CompanionChatTurnRepository turnRepository, CurrentUserResolver currentUserResolver,
-            ConversationAttributionParser attributionParser) {
+            ConversationAttributionParser attributionParser, com.qstory.backend.activity.ActivityContextService activityContext) {
+        this.activityContext = activityContext;
         this.config = config;
         this.objectMapper = objectMapper;
         this.storyRegistryService = storyRegistryService;
@@ -97,7 +99,7 @@ public class CompanionChatController {
                     content = @Content(schema = @Schema(implementation = FailureBody.class)))
     })
     @io.swagger.v3.oas.annotations.parameters.RequestBody(
-            description = "{storyId, sceneId, conversationId, transcript, speakerId?, childId?, tutorStudentId?, lessonId?, inputMode?, "
+            description = "{storyId, sceneId, conversationId, transcript, activity?: PRE_READING|ROBOT, robot?: {topic: APPEARANCE|JOB|REASON, notes: [appearance, job, reason]}, speakerId?, childId?, tutorStudentId?, lessonId?, inputMode?, "
                     + "history?: [{role: CHILD|CHARACTER, text}], scene?: {title, storySoFar[], recentLines[], visual}, "
                     + "executedActions?: [], anchorId? (question invite), wrapUp?: NONE|SUGGEST_RETURN|CLOSE, "
                     + "help?: {step, total, hint} (help button inside a question invite - reply follows the hint in context), "
@@ -108,10 +110,18 @@ public class CompanionChatController {
     public void sendMessage(HttpServletRequest request, HttpServletResponse response) throws IOException {
         JsonNode body = HttpBodyReader.readJsonBody(request, objectMapper);
         String storyId = requireText(body, "storyId");
-        String sceneId = requireText(body, "sceneId");
+        DialogueInput dialogue = DialogueInput.fromBody(body);
+        String sceneId = dialogue.isActivity() ? dialogue.activitySceneId() : requireText(body, "sceneId");
+        if (dialogue.robot() != null && !DialogueInput.ROBOT_TOPICS.contains(dialogue.robot().topic())) {
+            throw ApiException.contractError(ErrorCode.INVALID_COMPANION_CHAT_REQUEST, "로봇 설계 질문을 확인해 주세요.");
+        }
         UUID conversationId = requireUuid(body, "conversationId");
         String transcript = requireText(body, "transcript");
-        String speakerId = body.path("speakerId").isTextual() ? body.path("speakerId").asText() : null;
+        if (dialogue.isActivity() && transcript.length() > DialogueInput.MAX_TEXT) {
+            throw ApiException.contractError(ErrorCode.INVALID_COMPANION_CHAT_REQUEST, "한 번에 240자까지 이야기해 주세요.");
+        }
+        String speakerId = (!dialogue.isActivity() || "REPORTER".equals(dialogue.activity())) && body.path("speakerId").isTextual()
+                ? body.path("speakerId").asText() : null;
 
         long recentTurns = turnRepository.countByConversationIdAndOccurredAtAfter(
                 conversationId, Instant.now().minus(RATE_LIMIT_WINDOW));
@@ -124,7 +134,10 @@ public class CompanionChatController {
         ResolvedCompanionContext context = storyRegistryService.resolveCompanionChatContext(
                 storyId, sceneId, speakerId, caller);
         ConversationAttribution attribution = attributionParser.fromBody(body, ConversationInputMode.TEXT, caller);
-        DialogueInput dialogue = DialogueInput.fromBody(body);
+        if (dialogue.isActivity() && !context.story().catalog().activities().contains(dialogue.activity())) {
+            throw ApiException.contractError(ErrorCode.STORY_CONTEXT_NOT_ALLOWED, "이 작품은 해당 활동이 열려 있지 않아요.");
+        }
+        if (dialogue.workshop() != null) dialogue = dialogue.withWorkshopFacts(activityContext.facts(context.story()));
         Anchor inviteAnchor = dialogue.isInvite()
                 ? storyRegistryService.inviteAnchor(context.story(), dialogue.anchorId(), sceneId)
                 : null;

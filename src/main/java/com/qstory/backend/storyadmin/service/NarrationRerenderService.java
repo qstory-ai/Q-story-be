@@ -114,7 +114,7 @@ public class NarrationRerenderService {
         String written = text(segment);
         String speaker = String.valueOf(segment.getPayload().get("speaker"));
         var cast = voiceCastService.voiceCastForSpeaker(storyId, speaker);
-        String ttsInput = voiceCastService.buildGeminiTtsPerformanceInput(storyId, speaker, written);
+        var ttsInput = voiceCastService.buildGeminiTtsPerformanceInput(storyId, speaker, written);
 
         SynthesizedAudio audio = geminiTtsClient.synthesize(
                 ttsInput, cast.voice(), 1.0, RequestDeadline.startingNow(config.requestTimeoutMs()));

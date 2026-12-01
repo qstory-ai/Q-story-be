@@ -10,6 +10,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qstory.backend.common.util.RequestDeadline;
 import com.qstory.backend.config.AppProperties;
+import com.qstory.backend.provider.audio.SpeechInput;
 import com.qstory.backend.provider.audio.WavPcmUtil;
 import com.qstory.backend.provider.openrouter.SynthesizedAudio;
 import java.net.http.HttpClient;
@@ -21,6 +22,8 @@ import java.util.Arrays;
 import java.util.Base64;
 import java.util.concurrent.Flow;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 /** 3.8 TTS 모델 이전(2026-11-21): 3.8이 주는 WAV는 헤더를 벗기고 3.1이 주는 raw PCM은 그대로 둔다. 모델은 인스턴스마다 정한다. */
@@ -65,14 +68,69 @@ class GeminiTtsFormatTest {
         GeminiTtsClient client = new GeminiTtsClient(
                 httpClient, objectMapper, config(), "gemini-3.8-flash-tts", "key", false, null);
 
-        SynthesizedAudio audio = client.synthesize("안녕", null, 1.0, RequestDeadline.startingNow(30_000));
+        SynthesizedAudio audio = client.synthesize(new SpeechInput("안녕", null), null, 1.0, RequestDeadline.startingNow(30_000));
 
         assertThat(audio.audio()).containsExactly(WavPcmUtil.wrapPcmAsWav(pcm, 24_000, 1, 16));
         JsonNode sent = objectMapper.readTree(requestBody(captor.getValue()));
         assertThat(sent.path("model").asText()).isEqualTo("gemini-3.8-flash-tts");
+        assertThat(sent.at("/input/0/content/0/text").asText()).isEqualTo("안녕");
+        assertThat(sent.at("/input/0/content/0").has("annotations")).isFalse();
         // 3.1 preview는 mime_type audio/l16을 400으로 거절한다. 되돌려도 깨지지 않게 보내지 않는다.
         assertThat(sent.path("response_format").has("mime_type")).isFalse();
         assertThat(sent.path("generation_config").path("speech_config").get(0).path("voice").asText()).isEqualTo("Sulafat");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"})
+    void onlyDialogueIsSpokenAndEnglishDirectionsAreMetadata(String model) throws Exception {
+        ArgumentCaptor<HttpRequest> request = ArgumentCaptor.forClass(HttpRequest.class);
+        HttpClient http = httpReturning("{\"steps\":[{\"content\":[{\"data\":\"AQIDBA==\"}]}]}", request);
+        GeminiTtsClient client = new GeminiTtsClient(http, objectMapper, config(), model, "key", false, null);
+        SpeechInput input = new SpeechInput("내 로봇 이름은 Happy야! 어떤 친구일까?", "Speak warmly and curiously.");
+
+        client.synthesize(input, "Leda", 1.0, RequestDeadline.startingNow(30_000));
+
+        JsonNode sent = objectMapper.readTree(requestBody(request.getValue()));
+        JsonNode turn = sent.path("input").get(0);
+        assertThat(turn.path("type").asText()).isEqualTo("user_input");
+        assertThat(turn.path("content").size()).isEqualTo(1);
+        JsonNode content = turn.path("content").get(0);
+        assertThat(content.path("type").asText()).isEqualTo("text");
+        assertThat(content.path("text").asText()).isEqualTo(input.text());
+        assertThat(content.at("/annotations/0/type").asText()).isEqualTo("speech_metadata");
+        assertThat(content.at("/annotations/0/style").asText()).isEqualTo(input.style());
+        assertThat(sent.at("/generation_config/speech_config/0/voice").asText()).isEqualTo("Leda");
+    }
+
+    @Test
+    void nonStreamingFallbackKeepsTheSameSpeechMetadata() throws Exception {
+        ArgumentCaptor<HttpRequest> request = ArgumentCaptor.forClass(HttpRequest.class);
+        HttpClient http = httpReturning("{\"steps\":[{\"content\":[{\"data\":\"AQIDBA==\"}]}]}", request);
+        GeminiTtsClient client = new GeminiTtsClient(http, objectMapper, config(), "key", false);
+        SpeechInput input = new SpeechInput("표지를 보니 어떤 생각이 들어?", "Warm and curious.");
+
+        try (var audio = client.synthesizeStream(input, null, 1.0, RequestDeadline.startingNow(30_000)).stream()) {
+            assertThat(audio.readAllBytes()).containsExactly(1, 2, 3, 4);
+        }
+
+        JsonNode sent = objectMapper.readTree(requestBody(request.getValue()));
+        assertThat(sent.at("/input/0/content/0/text").asText()).isEqualTo(input.text());
+        assertThat(sent.at("/input/0/content/0/annotations/0/style").asText()).isEqualTo(input.style());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"gemini-3.1-flash-tts-preview", "gemini-2.5-flash-preview-tts"})
+    void olderModelsKeepTheirSupportedPromptFormat(String model) throws Exception {
+        ArgumentCaptor<HttpRequest> request = ArgumentCaptor.forClass(HttpRequest.class);
+        HttpClient http = httpReturning("{\"steps\":[{\"content\":[{\"data\":\"AQIDBA==\"}]}]}", request);
+        GeminiTtsClient client = new GeminiTtsClient(http, objectMapper, config(), model, "key", false, null);
+
+        client.synthesize(new SpeechInput("안녕!", "Warm."), null, 1.0, RequestDeadline.startingNow(30_000));
+
+        JsonNode sent = objectMapper.readTree(requestBody(request.getValue()));
+        assertThat(sent.path("input").isTextual()).isTrue();
+        assertThat(sent.path("input").asText()).isEqualTo("Warm.\n"
+                + "Read the following Korean line aloud exactly as written, in natural Korean, and say nothing else:\n안녕!");
     }
 
     @Test
@@ -100,7 +158,7 @@ class GeminiTtsFormatTest {
     }
 
     /** HttpRequest의 BodyPublisher에서 보낸 JSON을 꺼낸다. */
-    private static String requestBody(HttpRequest request) throws Exception {
+    static String requestBody(HttpRequest request) throws Exception {
         StringBuilder text = new StringBuilder();
         request.bodyPublisher().orElseThrow().subscribe(new Flow.Subscriber<ByteBuffer>() {
             @Override public void onSubscribe(Flow.Subscription subscription) { subscription.request(Long.MAX_VALUE); }

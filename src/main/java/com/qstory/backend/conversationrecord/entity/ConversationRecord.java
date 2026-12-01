@@ -22,7 +22,8 @@ import org.hibernate.type.SqlTypes;
 
 /**
  * 아이의 발화 원문과 캐릭터의 답을 그대로 남기는 append-only 원장 - db/schema/052 참고.
- * 의도적으로 Setter가 없다: 한 번 쓰면 고치지 않고, 읽는 API도 없다. 보존 만료 삭제만
+ * 의도적으로 Setter가 없다: 한 번 쓰면 고치지 않는다. 읽는 곳은 활동 결과를 만들 때 같은 세션 · 같은 사용자의
+ * 활동 행만 읽는 ActivityRecordReader 하나뿐이고, 화면에 원장을 그대로 보여 주는 API는 없다. 보존 만료 삭제만
  * ConversationRecordRetentionScheduler가 한다.
  *
  * <p>companion_chat_turn(태그만, 90일)과는 별개 테이블이다 - 그쪽의 "원문은 남기지 않는다"는
@@ -137,4 +138,8 @@ public class ConversationRecord {
 
     @Column(name = "prompt_version")
     private String promptVersion;
+
+    /** 독서 후 활동(REPORTER · AUTHOR · ROBOT · PRE_READING)에서 나온 행이면 그 활동(db/schema/107). */
+    @Column(length = 32)
+    private String activity;
 }

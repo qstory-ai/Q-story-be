@@ -10,4 +10,8 @@ public enum ConversationRecordKind {
     COMPANION_TRANSCRIPT,
     /** 상시 대화 한 턴 - 아이의 말과 캐릭터의 답. */
     COMPANION_TURN,
+    /** 독서 후 활동에서 인물이나 큐돌이가 먼저 건넨 질문(response_text). 아이 말은 아직 없어 child_text는 빈 글. */
+    ACTIVITY_QUESTION,
+    /** 독서 후 활동에서 아이가 결과에 넣기로 한 자기 생각(꼬마 기자단의 기자의 생각 한마디). */
+    ACTIVITY_THOUGHT,
 }

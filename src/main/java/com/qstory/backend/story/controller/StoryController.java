@@ -8,6 +8,7 @@ import com.qstory.backend.common.error.ApiException;
 import com.qstory.backend.common.error.ErrorCode;
 import com.qstory.backend.common.error.FailureBody;
 import com.qstory.backend.identity.security.CurrentUserResolver;
+import com.qstory.backend.story.StoryCatalogExtras;
 import com.qstory.backend.story.dto.StoryCatalogEntry;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -67,6 +68,23 @@ public class StoryController {
     public StoryCatalogEntry get(
             @Parameter(description = "Stable content id, e.g. \"HG\"", example = "HG") @PathVariable String storyId) {
         return catalogService.get(storyId, currentUserResolver.currentOrNull());
+    }
+
+    @Operation(
+            summary = "List a story's chapters",
+            description = "Scene titles in play order, for the story detail page's chapter tab. Titles only - "
+                    + "the narrative itself is served by /content. Gated the same way as GET /{storyId}.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Chapters in play order, empty if not yet imported"),
+            @ApiResponse(responseCode = "402", description = "Story requires an entitlement the caller's organization doesn't have",
+                    content = @Content(schema = @Schema(implementation = FailureBody.class))),
+            @ApiResponse(responseCode = "404", description = "Unknown story id, or the story is RETIRED",
+                    content = @Content(schema = @Schema(implementation = FailureBody.class)))
+    })
+    @GetMapping("/{storyId}/chapters")
+    public List<StoryCatalogExtras.Chapter> chapters(
+            @Parameter(description = "Stable content id, e.g. \"HG\"", example = "HG") @PathVariable String storyId) {
+        return catalogService.chapters(storyId, currentUserResolver.currentOrNull());
     }
 
     @Operation(
