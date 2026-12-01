@@ -16,12 +16,15 @@ import org.springframework.boot.context.properties.bind.ConstructorBinding;
  * @param authorTurnMax       동화작가 활동에서 아이 답마다 그리는 그림의 세션당 상한. 기본 6장.
  * @param authorTurnResolution 동화작가 답마다 그리는 그림의 해상도. 기본 1k(장당 1.5크레딧 ≈ $0.075, 2k·high의 약 1/4).
  * @param authorTurnQuality   동화작가 답마다 그리는 그림의 품질. 기본 low.
+ * @param activityResolution  읽은 뒤 활동(동화작가 · 로봇) 결과 그림의 해상도. 기본 1k. 2k·high는 40~70초가 걸려 아이가 너무 오래 기다렸다.
+ * @param activityQuality     읽은 뒤 활동 결과 그림의 품질. 기본 low(1k·low는 Higgsfield에서 13초 안팎).
  */
 @ConfigurationProperties(prefix = "qstory.realtime-image")
 public record RealtimeImageProperties(
         Boolean enabled, String apiKeyId, String apiKeySecret, String resolution, String quality,
         Integer maxPerAnchorSession, Long pollTimeoutMs,
-        Integer authorTurnMax, String authorTurnResolution, String authorTurnQuality) {
+        Integer authorTurnMax, String authorTurnResolution, String authorTurnQuality,
+        String activityResolution, String activityQuality) {
 
     @ConstructorBinding
     public RealtimeImageProperties {
@@ -33,10 +36,12 @@ public record RealtimeImageProperties(
         authorTurnMax = authorTurnMax == null || authorTurnMax < 0 ? 6 : Math.min(authorTurnMax, 10);
         authorTurnResolution = authorTurnResolution == null || authorTurnResolution.isBlank() ? "1k" : authorTurnResolution.trim();
         authorTurnQuality = authorTurnQuality == null || authorTurnQuality.isBlank() ? "low" : authorTurnQuality.trim();
+        activityResolution = activityResolution == null || activityResolution.isBlank() ? "1k" : activityResolution.trim();
+        activityQuality = activityQuality == null || activityQuality.isBlank() ? "low" : activityQuality.trim();
     }
 
     public static RealtimeImageProperties off() {
-        return new RealtimeImageProperties(false, null, null, null, null, null, null, null, null, null);
+        return new RealtimeImageProperties(false, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     public boolean configured() {

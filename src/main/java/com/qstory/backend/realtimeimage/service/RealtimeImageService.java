@@ -153,6 +153,11 @@ public class RealtimeImageService {
         return new Options(properties.authorTurnResolution(), properties.authorTurnQuality(), 1280);
     }
 
+    /** 읽은 뒤 활동 결과 그림 - 아이가 결과 화면에서 기다리므로 동화작가 턴 그림처럼 가볍게 만든다(기본 1k·low). */
+    public Options activityOptions() {
+        return new Options(properties.activityResolution(), properties.activityQuality(), 1280);
+    }
+
     public int authorTurnMax() {
         return properties.authorTurnMax();
     }
