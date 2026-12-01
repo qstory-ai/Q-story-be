@@ -84,14 +84,13 @@ public class HiggsfieldImageClient {
             String resolution, String quality) {
         Submitted submitted = submit(prompt, referenceImageUrls, idempotencyKey, resolution, quality);
         long startedAt = System.currentTimeMillis();
-        long wait = 3_000;
         Status status = new Status(submitted.status() == null ? "queued" : submitted.status(), null, null);
+        int polls = 0;
         while (!status.terminal()) {
             if (System.currentTimeMillis() - startedAt > timeoutMs) {
                 throw new HiggsfieldException("TIMEOUT", "request " + submitted.requestId() + " did not finish in " + timeoutMs + "ms");
             }
-            sleep(wait);
-            wait = Math.min((long) (wait * 1.5), 10_000);
+            sleep(pollWaitMs(polls++));
             status = status(submitted);
         }
         if (!status.completed()) {
@@ -103,6 +102,14 @@ public class HiggsfieldImageClient {
             throw new HiggsfieldException("INVALID_IMAGE", "unknown image format");
         }
         return new Image(bytes, mimeType, submitted.requestId());
+    }
+
+    /**
+     * 상태를 다시 묻기까지 기다릴 시간. 예전에는 3초에서 1.5배씩 늘려 10초까지 벌렸는데, 그림이 다 돼도 최대 10초를 더 기다렸다.
+     * 1k는 10~15초, 2k는 25~30초면 끝나므로 처음 8초는 그냥 기다리고 그 뒤로는 1.5초마다 묻는다. 상태 조회는 가벼운 GET이다.
+     */
+    static long pollWaitMs(int polls) {
+        return polls == 0 ? 8_000 : 1_500;
     }
 
     Submitted submit(String prompt, List<String> referenceImageUrls, String idempotencyKey, String resolution, String quality) {

@@ -123,6 +123,9 @@ qstory:
     author-turn-max: ${QSTORY_AUTHOR_TURN_IMAGE_MAX:6}
     author-turn-resolution: ${QSTORY_AUTHOR_TURN_IMAGE_RESOLUTION:1k}
     author-turn-quality: ${QSTORY_AUTHOR_TURN_IMAGE_QUALITY:low}
+    # 읽은 뒤 활동(동화작가 · 로봇) 결과 그림. 2k·high는 40~70초라 1k·low(13초 안팎, 장당 약 $0.075)로 빨리 보여 준다.
+    activity-resolution: ${QSTORY_ACTIVITY_IMAGE_RESOLUTION:1k}
+    activity-quality: ${QSTORY_ACTIVITY_IMAGE_QUALITY:low}
   stt-stream:
     enabled: ${STT_STREAM_ENABLED:true}
     # RTZR 스트리밍 동시 채널 상한(유료 20) 안에서 우리가 쓸 몫. 넘치면 표를 주지 않아 배치로 간다.
