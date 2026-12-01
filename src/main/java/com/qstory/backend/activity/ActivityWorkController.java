@@ -61,7 +61,8 @@ public class ActivityWorkController {
         var result = new LinkedHashMap<String, Object>();
         result.put("title", story.title()); result.put("coverImageUrl", story.coverImageUrl());
         result.put("narratorId", resolved.primarySpeakerId()); result.put("activities", story.catalog().activities());
-        result.put("characters", story.cast().values().stream().filter(cast -> !"narrator".equals(cast.role()))
+        // 이야기꾼과 안내자 큐돌이(GUIDE)는 책 속 인물이 아니라 인터뷰 대상에서 뺀다.
+        result.put("characters", story.cast().values().stream().filter(ActivityWorkController::interviewable)
                 .map(cast -> Map.of("id", cast.speakerId(), "name", cast.displayName())).toList());
         result.put("scenes", context.scenes(storyId));
         return result;
@@ -263,9 +264,13 @@ public class ActivityWorkController {
     private static com.qstory.backend.story.CastEntry guest(StoryManifest story, String selection) {
         var cast = story.cast().values().stream()
                 .filter(candidate -> candidate.speakerId().equals(selection)).findFirst().orElse(null);
-        if (cast == null || "narrator".equals(cast.role()))
+        if (cast == null || !interviewable(cast))
             throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "인터뷰할 친구를 골라 줘.");
         return cast;
+    }
+
+    private static boolean interviewable(com.qstory.backend.story.CastEntry cast) {
+        return "character".equals(cast.role());
     }
 
     /** 아이 · 학생 id는 요청 값 그대로다. 몇 번째 기사인지 셀 때는 부른 사용자 조건과 함께 써서 남의 기록이 섞이지 않는다. */
