@@ -77,6 +77,7 @@ public class AccountErasureService {
 
     private static final String DELETE_JOIN_REQUESTS = "delete from public.organization_join_request where tutor_id = ?";
     static final String DELETE_LOGIN_LOG = "delete from public.auth_login_log where user_id = ?";
+    static final String DELETE_ACTIVITY_WORK = "delete from public.activity_work where user_id = ?";
 
     private final AppUserRepository userRepository;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
@@ -182,6 +183,8 @@ public class AccountErasureService {
         jdbc.update(DELETE_LOGIN_LOG, userId);
         improvementFeedbackRepository.deleteAllByUserId(userId);
         conversationRecordRepository.deleteAllByUserId(userId);
+        // AI가 만든 활동 결과(db/schema/107). 아이의 인터뷰 원문이 들어 있어 원장과 함께 지운다.
+        jdbc.update(DELETE_ACTIVITY_WORK, userId);
 
         String profileObject = user.getProfileImageObjectName();
         user.setProfileImageObjectName(null);

@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qstory.backend.common.error.ApiException;
 import com.qstory.backend.companionchat.DialogueInput;
 import com.qstory.backend.config.AppProperties;
+import com.qstory.backend.conversationrecord.service.ConversationRecordService;
 import com.qstory.backend.identity.Role;
 import com.qstory.backend.identity.security.CurrentUser;
 import com.qstory.backend.identity.security.CurrentUserResolver;
@@ -50,7 +51,7 @@ class ActivityWorkTest {
         var registry = mock(StoryRegistryService.class); var context = mock(ActivityContextService.class);
         var ai = mock(OpenRouterClient.class); var images = mock(RealtimeImageService.class);
         var users = mock(CurrentUserResolver.class); var config = mock(AppProperties.class);
-        var controller = new ActivityWorkController(registry, context, users, ai, images, config);
+        var controller = new ActivityWorkController(registry, context, users, ai, images, config, mock(ConversationRecordService.class), mock(ActivityRecordReader.class), mock(ActivityWorkRecordRepository.class));
         assertThatThrownBy(() -> controller.generate("SLEEP", new ActivityWorkController.WorkRequest("AUTHOR", List.of(), UUID.randomUUID()))).isInstanceOf(ApiException.class);
         verifyNoInteractions(ai);
         when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
@@ -84,7 +85,7 @@ class ActivityWorkTest {
         when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
             .thenReturn(new StoryRegistryService.ResolvedCompanionContext(story(), "PRE_READING", "SLEEP-SPK-NARRATOR", List.of(), List.of(), List.of(), null, null));
         when(ai.generateActivityQuestion(any(), any())).thenReturn("표지를 보고 어떤 모험이 떠올라?");
-        var controller = new ActivityWorkController(registry, context, mock(CurrentUserResolver.class), ai, mock(RealtimeImageService.class), config);
+        var controller = new ActivityWorkController(registry, context, mock(CurrentUserResolver.class), ai, mock(RealtimeImageService.class), config, mock(ConversationRecordService.class), mock(ActivityRecordReader.class), mock(ActivityWorkRecordRepository.class));
         var input = new ActivityWorkController.QuestionRequest("PRE_READING", "", null, List.of(), List.of("지난 질문"));
         assertThat(controller.question("SLEEP", input).get("question")).contains("모험");
         controller.question("SLEEP", input);
@@ -100,7 +101,7 @@ class ActivityWorkTest {
     @Test void malformedQuestionInputCannotReachTheProvider() {
         var ai = mock(OpenRouterClient.class);
         var controller = new ActivityWorkController(mock(StoryRegistryService.class), mock(ActivityContextService.class),
-            mock(CurrentUserResolver.class), ai, mock(RealtimeImageService.class), mock(AppProperties.class));
+            mock(CurrentUserResolver.class), ai, mock(RealtimeImageService.class), mock(AppProperties.class), mock(ConversationRecordService.class), mock(ActivityRecordReader.class), mock(ActivityWorkRecordRepository.class));
         for (var input : List.of(
             new ActivityWorkController.QuestionRequest("OTHER", "", null, List.of(), List.of()),
             new ActivityWorkController.QuestionRequest("PRE_READING", "", null, null, List.of()),
@@ -117,7 +118,7 @@ class ActivityWorkTest {
             .thenReturn(new StoryRegistryService.ResolvedCompanionContext(story(), "REPORTER", "SLEEP-SPK-DUDU", List.of(), List.of(), List.of(), null, null));
         when(context.facts(any())).thenReturn("등록된 대본");
         when(ai.generateActivityQuestion(any(), any())).thenReturn("두두에게 무엇을 더 알고 싶어?");
-        var controller = new ActivityWorkController(registry, context, mock(CurrentUserResolver.class), ai, mock(RealtimeImageService.class), config);
+        var controller = new ActivityWorkController(registry, context, mock(CurrentUserResolver.class), ai, mock(RealtimeImageService.class), config, mock(ConversationRecordService.class), mock(ActivityRecordReader.class), mock(ActivityWorkRecordRepository.class));
         assertThat(controller.question("SLEEP", new ActivityWorkController.QuestionRequest("REPORTER", "조작된 이름", "SLEEP-SPK-DUDU", List.of(), List.of())))
             .containsEntry("question", "두두에게 무엇을 더 알고 싶어?");
         verify(ai).generateActivityQuestion(argThat(input -> input.topic().equals("두두 인터뷰") && input.facts().equals("등록된 대본")), any());
