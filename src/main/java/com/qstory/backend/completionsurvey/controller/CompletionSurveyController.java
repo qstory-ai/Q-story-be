@@ -1,5 +1,6 @@
 package com.qstory.backend.completionsurvey.controller;
 
+import com.qstory.backend.completionsurvey.dto.CompletionSurveyFormResponse;
 import com.qstory.backend.completionsurvey.dto.CompletionSurveySubmission;
 import com.qstory.backend.completionsurvey.service.CompletionSurveyService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -7,6 +8,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -24,6 +27,18 @@ public class CompletionSurveyController {
 
     public CompletionSurveyController(CompletionSurveyService service) {
         this.service = service;
+    }
+
+    @Operation(
+            summary = "Current completion survey questions",
+            description = "No authentication required. 204 when no form is stored; the app then uses its built-in questions.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Active form"),
+            @ApiResponse(responseCode = "204", description = "No stored form")
+    })
+    @GetMapping("/v1/completion-surveys/form")
+    public ResponseEntity<CompletionSurveyFormResponse> form() {
+        return service.currentForm().map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     @Operation(

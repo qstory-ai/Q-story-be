@@ -2,12 +2,20 @@ package com.qstory.backend.completionsurvey.service;
 
 import com.qstory.backend.common.error.ApiException;
 import com.qstory.backend.common.error.ErrorCode;
+import com.qstory.backend.completionsurvey.dto.CompletionSurveyFormResponse;
 import com.qstory.backend.completionsurvey.dto.CompletionSurveySubmission;
 import com.qstory.backend.completionsurvey.entity.CompletionSurvey;
+import com.qstory.backend.completionsurvey.entity.CompletionSurveyForm;
+import com.qstory.backend.completionsurvey.repository.CompletionSurveyFormRepository;
 import com.qstory.backend.completionsurvey.repository.CompletionSurveyRepository;
 import java.time.Instant;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,6 +26,9 @@ import org.springframework.transaction.annotation.Transactional;
  * <p>닫힌 선택지(단일 선택이고 "기타" 자유 입력이 없는 문항)만 허용 목록으로 엄격히 검증한다 -
  * "기타"가 있는 문항(bestAspect)과 체크박스 문항(childReactions/disruptions)은 프론트 UI 문구가
  * 나중에 바뀌어도 배포 없이 값을 받을 수 있도록 비어있지 않은지/길이만 확인한다.
+ *
+ * <p>문항 글과 선택지는 completion_survey_form(db/schema/111)에 버전별로 있다. 화면이 보낸 formVersion의
+ * 선택지로 닫힌 문항을 검사한다. 버전이 없거나(예전 앱) 그 버전을 못 읽으면 아래 코드의 선택지(1번 버전과 같다)로 검사한다.
  */
 @Service
 public class CompletionSurveyService {
@@ -55,24 +66,48 @@ public class CompletionSurveyService {
     private static final int MAX_CHECKBOX_ITEMS = 20;
     private static final int MAX_CHECKBOX_ITEM_LENGTH = 200;
 
-    private final CompletionSurveyRepository repository;
+    private static final Logger log = LoggerFactory.getLogger(CompletionSurveyService.class);
 
-    public CompletionSurveyService(CompletionSurveyRepository repository) {
+    /** 선택지 글이 그대로 답 칼럼에 들어가므로 칼럼 길이를 넘는 선택지는 받지 않는다(db/schema/016). */
+    private static final int AGE_BAND_LENGTH = 20;
+    private static final int OPTION_LENGTH = 100;
+
+    private final CompletionSurveyRepository repository;
+    private final CompletionSurveyFormRepository forms;
+
+    public CompletionSurveyService(CompletionSurveyRepository repository, CompletionSurveyFormRepository forms) {
         this.repository = repository;
+        this.forms = forms;
+    }
+
+    /** 지금 쓰는 문항. 없거나 읽지 못하면 비어 있고, 화면은 코드의 문항을 쓴다. */
+    @Transactional(readOnly = true)
+    public Optional<CompletionSurveyFormResponse> currentForm() {
+        try {
+            return forms.findFirstByActiveTrue()
+                    .map(form -> new CompletionSurveyFormResponse(form.getVersion(), form.getContent()));
+        } catch (RuntimeException failure) {
+            log.warn("completion-survey-form.read-failed reason={}", failure.getClass().getSimpleName());
+            return Optional.empty();
+        }
     }
 
     @Transactional
     public void submit(CompletionSurveySubmission submission) {
         String storyId = requireText(submission.storyId(), 64, "storyId가 없어요.");
-        String childAgeBand =
-                requireOneOf(submission.childAgeBand(), CHILD_AGE_BANDS, "아이 나이를 선택해 주세요.");
+        Optional<CompletionSurveyForm> form = findForm(submission.formVersion());
+        Map<String, Object> questions = form.map(found -> asMap(found.getContent().get("questions"))).orElse(Map.of());
+        String childAgeBand = requireOneOf(
+                submission.childAgeBand(), options(questions, "childAgeBand", CHILD_AGE_BANDS, AGE_BAND_LENGTH),
+                "아이 나이를 선택해 주세요.");
         int childEngagement = requireScale(submission.childEngagement(), "아이의 몰입도를 선택해 주세요.");
         String inputUnderstanding = requireOneOf(
                 submission.inputUnderstanding(),
-                INPUT_UNDERSTANDING_OPTIONS,
+                options(questions, "inputUnderstanding", INPUT_UNDERSTANDING_OPTIONS, OPTION_LENGTH),
                 "아이의 반응을 선택해 주세요.");
         String helpNeeded =
-                requireOneOf(submission.helpNeeded(), HELP_NEEDED_OPTIONS, "도움 정도를 선택해 주세요.");
+                requireOneOf(submission.helpNeeded(), options(questions, "helpNeeded", HELP_NEEDED_OPTIONS, OPTION_LENGTH),
+                        "도움 정도를 선택해 주세요.");
         List<String> childReactions =
                 requireChecklist(submission.childReactions(), "아이가 보인 반응을 선택해 주세요.");
         List<String> disruptions =
@@ -82,19 +117,21 @@ public class CompletionSurveyService {
         String bestAspect = requireText(submission.bestAspect(), 200, "가장 좋았던 점을 선택해 주세요.");
         String topPriority = optionalText(submission.topPriority(), 500);
         String retryInterest = requireOneOf(
-                submission.retryInterest(), RETRY_INTEREST_OPTIONS, "다시 체험할 의향을 선택해 주세요.");
+                submission.retryInterest(), options(questions, "retryInterest", RETRY_INTEREST_OPTIONS, OPTION_LENGTH),
+                "다시 체험할 의향을 선택해 주세요.");
         String oneLineReview = optionalText(submission.oneLineReview(), 500);
         String reviewUsageConsent = requireOneOf(
                 submission.reviewUsageConsent(),
-                REVIEW_USAGE_CONSENT_OPTIONS,
+                options(questions, "reviewUsageConsent", REVIEW_USAGE_CONSENT_OPTIONS, OPTION_LENGTH),
                 "후기 사용 동의 여부를 선택해 주세요.");
         String wantsNextStories = requireOneOf(
                 submission.wantsNextStories(),
-                WANTS_NEXT_STORIES_OPTIONS,
+                options(questions, "wantsNextStories", WANTS_NEXT_STORIES_OPTIONS, OPTION_LENGTH),
                 "다음 이야기 체험 의향을 선택해 주세요.");
         String contact = optionalText(submission.contact(), 254);
         String contactConsent = requireOneOf(
-                submission.contactConsent(), CONTACT_CONSENT_OPTIONS, "연락처 수집 동의 여부를 선택해 주세요.");
+                submission.contactConsent(), options(questions, "contactConsent", CONTACT_CONSENT_OPTIONS, OPTION_LENGTH),
+                "연락처 수집 동의 여부를 선택해 주세요.");
 
         repository.save(CompletionSurvey.builder()
                 .storyId(storyId)
@@ -113,8 +150,35 @@ public class CompletionSurveyService {
                 .wantsNextStories(wantsNextStories)
                 .contact(contact)
                 .contactConsent(contactConsent)
+                .formVersion(form.map(CompletionSurveyForm::getVersion).orElse(null))
                 .createdAt(Instant.now())
                 .build());
+    }
+
+    private Optional<CompletionSurveyForm> findForm(Integer version) {
+        if (version == null) return Optional.empty();
+        try {
+            return forms.findById(version);
+        } catch (RuntimeException failure) {
+            log.warn("completion-survey-form.read-failed version={} reason={}", version, failure.getClass().getSimpleName());
+            return Optional.empty();
+        }
+    }
+
+    /** 그 버전 문항의 선택지. 비어 있거나 모양이 다르거나 칼럼보다 긴 선택지가 있으면 코드의 선택지를 쓴다. */
+    static Set<String> options(Map<String, Object> questions, String field, Set<String> fallback, int maxLength) {
+        if (!(asMap(questions.get(field)).get("options") instanceof List<?> list) || list.isEmpty()) return fallback;
+        var result = new LinkedHashSet<String>();
+        for (Object item : list) {
+            if (!(item instanceof String text) || text.isBlank() || text.trim().length() > maxLength) return fallback;
+            result.add(text.trim());
+        }
+        return result;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> asMap(Object value) {
+        return value instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of();
     }
 
     private String requireOneOf(String value, Set<String> allowed, String safeDetail) {
