@@ -1,5 +1,7 @@
 package com.qstory.backend.activity;
 
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -11,6 +13,9 @@ public interface ActivityWorkRecordRepository extends JpaRepository<ActivityWork
     long countByUserIdAndActivityAndChildId(UUID userId, String activity, UUID childId);
     long countByUserIdAndActivityAndTutorStudentId(UUID userId, String activity, UUID tutorStudentId);
     long countByUserIdAndActivityAndChildIdIsNullAndTutorStudentIdIsNull(UUID userId, String activity);
+
+    List<ActivityWorkRecord> findBySessionIdOrderByCreatedAtAsc(UUID sessionId);
+    Optional<ActivityWorkRecord> findTopBySessionIdAndActivityOrderByCreatedAtDesc(UUID sessionId, String activity);
 
     /** 회원 탈퇴(AccountErasureService). */
     @Modifying

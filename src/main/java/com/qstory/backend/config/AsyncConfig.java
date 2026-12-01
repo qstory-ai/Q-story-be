@@ -79,4 +79,21 @@ public class AsyncConfig {
         executor.initialize();
         return executor;
     }
+
+    /**
+     * 꼬마 기자단 기사 PDF 메일 발송 전용 풀(ActivityReportMailService). 활동 마치기 요청이 SMTP 응답을 기다리지 않게 한다.
+     * 대기열이 차면 그 메일은 FAILED(queue-full)로 남는다.
+     */
+    @Bean
+    public Executor reportMailExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(2);
+        executor.setQueueCapacity(200);
+        executor.setThreadNamePrefix("report-mail-");
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(30);
+        executor.initialize();
+        return executor;
+    }
 }
