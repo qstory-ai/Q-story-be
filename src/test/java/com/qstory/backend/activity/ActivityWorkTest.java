@@ -106,6 +106,34 @@ class ActivityWorkTest {
         verify(ai, never()).generateActivityWork(anyString(), anyString(), anyString(), anyList(), any());
         assertThat(result.get("imageJobId")).isNull();
         verify(images, never()).generateAsync(any(), anyString(), anyList());
+        verify(images, never()).generateAsync(any(), any(java.util.function.Supplier.class), anyList(), any());
+    }
+    @SuppressWarnings("unchecked")
+    @Test void robotPictureStartsBeforeTheWorkTextWithItsOwnShortPrompt() throws Exception {
+        var registry = mock(StoryRegistryService.class); var context = mock(ActivityContextService.class);
+        var ai = mock(OpenRouterClient.class); var images = mock(RealtimeImageService.class);
+        var config = mock(AppProperties.class);
+        var controller = new ActivityWorkController(registry, context, mock(CurrentUserResolver.class), ai, images, config, mock(ConversationRecordService.class), mock(ActivityRecordReader.class), mock(ActivityWorkRecordRepository.class));
+        when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
+                .thenReturn(new StoryRegistryService.ResolvedCompanionContext(story(), "ROBOT", "SLEEP-SPK-NARRATOR", List.of(), List.of(), List.of(), null, null));
+        when(context.facts(any())).thenReturn("대본"); when(config.requestTimeoutMs()).thenReturn(40_000L);
+        UUID jobId = UUID.randomUUID();
+        var job = com.qstory.backend.realtimeimage.entity.RealtimeImage.builder().id(jobId).build();
+        when(images.reserve(any(), eq("SLEEP"), eq("ACTIVITY-ROBOT"), any())).thenReturn(job);
+        when(ai.generateActivityImagePrompt(eq("ROBOT"), anyString(), eq(List.of("바퀴 달린 로봇")), any())).thenReturn("A robot on wheels");
+        when(ai.generateActivityWork(eq("ROBOT"), anyString(), anyString(), anyList(), any()))
+                .thenReturn(mapper.readTree("{\"title\":\"로봇\",\"body\":\"바퀴로 굴러가요.\",\"imagePrompt\":\"unused\"}"));
+
+        var result = controller.generate("SLEEP", new ActivityWorkController.WorkRequest("ROBOT", List.of("바퀴 달린 로봇"), UUID.randomUUID()));
+
+        assertThat(result.get("imageJobId")).isEqualTo(jobId.toString());
+        var order = inOrder(images, ai);
+        var prompt = org.mockito.ArgumentCaptor.forClass(java.util.function.Supplier.class);
+        order.verify(images).generateAsync(eq(job), prompt.capture(), eq(List.of()), any());
+        order.verify(ai).generateActivityWork(eq("ROBOT"), anyString(), anyString(), anyList(), any());
+        assertThat((String) prompt.getValue().get())
+                .startsWith("A gentle children's picture book illustration.").endsWith("A robot on wheels")
+                .doesNotContain("unused");
     }
     @Test void authorWorkReusesTheTurnPicturesInsteadOfDrawingAgain() throws Exception {
         var registry = mock(StoryRegistryService.class); var context = mock(ActivityContextService.class);
