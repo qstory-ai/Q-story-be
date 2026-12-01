@@ -84,6 +84,10 @@ public class CompletionSurvey {
     @Column(name = "contact_consent", nullable = false, length = 100)
     private String contactConsent;
 
+    /** 답을 받은 문항 버전(completion_survey_form). 예전 앱이 보낸 답은 null이다. */
+    @Column(name = "form_version")
+    private Integer formVersion;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 }
