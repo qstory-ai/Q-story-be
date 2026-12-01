@@ -47,22 +47,24 @@ public class ActivityWorkController {
     private final ActivityRecordReader reader;
     private final ActivityWorkRecordRepository works;
     private final ActivityContentService content;
+    private final CredentialService credentials;
 
     @Autowired
     public ActivityWorkController(StoryRegistryService stories, ActivityContextService context,
             CurrentUserResolver users, OpenRouterClient ai, RealtimeImageService images, AppProperties config,
             ConversationRecordService records, ActivityRecordReader reader, ActivityWorkRecordRepository works,
-            ActivityContentService content) {
+            ActivityContentService content, CredentialService credentials) {
         this.stories = stories; this.context = context; this.users = users;
         this.ai = ai; this.images = images; this.config = config;
         this.records = records; this.reader = reader; this.works = works; this.content = content;
+        this.credentials = credentials;
     }
 
-    /** 활동 문구 없이 만드는 테스트용 생성자. */
+    /** 활동 문구와 자격증 없이 만드는 테스트용 생성자. */
     public ActivityWorkController(StoryRegistryService stories, ActivityContextService context,
             CurrentUserResolver users, OpenRouterClient ai, RealtimeImageService images, AppProperties config,
             ConversationRecordService records, ActivityRecordReader reader, ActivityWorkRecordRepository works) {
-        this(stories, context, users, ai, images, config, records, reader, works, null);
+        this(stories, context, users, ai, images, config, records, reader, works, null, null);
     }
 
     @GetMapping("/activity-context")
@@ -78,6 +80,8 @@ public class ActivityWorkController {
         result.put("scenes", context.scenes(storyId));
         // 활동 문구(db/schema/108). 화면은 이 값이 비어 있으면 코드의 기본 문구를 쓴다.
         result.put("content", content == null ? Map.of() : content.resolve(story.storyId()));
+        // 직업별 자격증 템플릿(db/schema/110). 화면은 기자증(PASS)을 이 템플릿으로 채우고, 비어 있으면 코드 문구를 쓴다.
+        result.put("credentials", credentials == null ? Map.of() : credentials.templates(story.storyId()));
         return result;
     }
 
@@ -155,13 +159,22 @@ public class ActivityWorkController {
     /**
      * notes는 화면이 정리한 메모다. 꼬마 기자단은 원장의 인터뷰를 쓰고, 원장이 비어 있을 때만(기록 실패) 메모로 만든다.
      * selection은 인터뷰한 인물, thought는 아이가 넣기로 한 생각이다.
+     * owner는 자격증 이름 칸에 적을 이름(예: 아름 기자)이다. 화면이 아이 이름과 직업으로 만들어 보낸다.
      */
     public record WorkRequest(String activity, List<String> notes, UUID sessionId, String selection, String thought,
-            UUID childId, UUID tutorStudentId, UUID lessonId) {
+            UUID childId, UUID tutorStudentId, UUID lessonId, String owner) {
         public WorkRequest(String activity, List<String> notes, UUID sessionId) {
-            this(activity, notes, sessionId, null, null, null, null, null);
+            this(activity, notes, sessionId, null, null, null, null, null, null);
+        }
+        public WorkRequest(String activity, List<String> notes, UUID sessionId, String selection, String thought,
+                UUID childId, UUID tutorStudentId, UUID lessonId) {
+            this(activity, notes, sessionId, selection, thought, childId, tutorStudentId, lessonId, null);
         }
     }
+
+    static final int MAX_OWNER = 40;
+    /** 화면이 이름을 보내지 않았을 때 자격증 이름 칸. */
+    private static final Map<String, String> OWNER_FALLBACK = Map.of("REPORTER", "꼬마 기자", "AUTHOR", "꼬마 작가", "ROBOT", "꼬마 박사");
 
     @PostMapping("/activity-results")
     public Map<String, Object> generate(@PathVariable String storyId, @RequestBody WorkRequest input) {
@@ -169,7 +182,8 @@ public class ActivityWorkController {
                 || input.sessionId() == null || input.notes() == null || input.notes().size() > 10
                 || (input.notes().isEmpty() && !"REPORTER".equals(input.activity()))
                 || input.notes().stream().anyMatch(note -> note == null || note.isBlank() || note.length() > 1000)
-                || (input.thought() != null && input.thought().length() > 500)) {
+                || (input.thought() != null && input.thought().length() > 500)
+                || (input.owner() != null && input.owner().length() > MAX_OWNER)) {
             throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "활동에서 확인한 생각을 먼저 적어 주세요.");
         }
         CurrentUser caller = users.currentOrNull();
@@ -205,8 +219,13 @@ public class ActivityWorkController {
         var layout = new LinkedHashMap<String, Object>();
         layout.put("notes", input.notes());
         if (result.get("imageJobId") != null) layout.put("imageJobId", result.get("imageJobId"));
-        result.put("id", saveWork(story.storyId(), input.activity(), attribution, work.path("title").asText(),
-                work.path("body").asText(), layout, null, OpenRouterClient.ACTIVITY_WORK_VERSION));
+        int number = (int) priorSessions(input.activity(), attribution) + 1;
+        UUID id = saveWork(story.storyId(), input.activity(), attribution, work.path("title").asText(),
+                work.path("body").asText(), layout, null, OpenRouterClient.ACTIVITY_WORK_VERSION);
+        result.put("id", id);
+        var vars = credentialVars(story, input, number);
+        vars.put("workTitle", work.path("title").asText());
+        putIfIssued(result, issue(input.activity(), CredentialService.LICENSE, story, attribution, id, vars));
         return result;
     }
 
@@ -229,7 +248,7 @@ public class ActivityWorkController {
         var paper = ai.generateReporterPaper(new OpenRouterClient.ReporterPaperInput(story.title(), context.facts(story),
                 cast.displayName(), interviews, thought), RequestDeadline.startingNow(config.requestTimeoutMs()));
         final var chosen = interviews;
-        int articleNumber = (int) priorWorks("REPORTER", attribution) + 1;
+        int articleNumber = (int) priorSessions("REPORTER", attribution) + 1;
         var layout = new LinkedHashMap<String, Object>();
         layout.put("guestId", cast.speakerId());
         layout.put("guestName", cast.displayName());
@@ -247,20 +266,53 @@ public class ActivityWorkController {
         result.put("id", id);
         result.put("title", paper.title()); result.put("body", paper.body()); result.put("imageJobId", null);
         result.put("paper", layout);
+        // 기자증은 인터뷰 직후 화면이 템플릿으로 먼저 보여 주고, 기록은 신문이 나올 때 자격증과 함께 남긴다.
+        var vars = credentialVars(story, input, articleNumber);
+        vars.put("guest", cast.displayName()); vars.put("workTitle", paper.title());
+        vars.put("editorComment", paper.editorComment() == null ? "" : paper.editorComment());
+        issue("REPORTER", CredentialService.PASS, story, attribution, id, vars);
+        putIfIssued(result, issue("REPORTER", CredentialService.LICENSE, story, attribution, id, vars));
         return result;
     }
 
-    /** 몇 번째 결과인지. 부른 사용자가 같은 아이(학생) 몫으로 남긴 행만 센다. 익명 체험은 늘 첫 번째다. */
-    private long priorWorks(String activity, ConversationAttribution attribution) {
+    private static Map<String, String> credentialVars(StoryManifest story, WorkRequest input, int number) {
+        var vars = new LinkedHashMap<String, String>();
+        vars.put("owner", input.owner() == null || input.owner().isBlank() ? OWNER_FALLBACK.get(input.activity()) : input.owner().trim());
+        vars.put("title", story.title());
+        vars.put("count", String.valueOf(number));
+        vars.put("ordinal", ordinal(number));
+        return vars;
+    }
+
+    private Map<String, Object> issue(String job, String kind, StoryManifest story, ConversationAttribution attribution,
+            UUID workId, Map<String, String> vars) {
+        if (credentials == null) return null;
+        return credentials.issue(new CredentialService.Issue(job, kind, story.storyId(), attribution, workId, vars));
+    }
+
+    private static void putIfIssued(Map<String, Object> result, Map<String, Object> credential) {
+        if (credential != null) result.put("credential", credential);
+    }
+
+    /**
+     * 몇 번째 활동인지. 부른 사용자가 같은 아이(학생) 몫으로 남긴 다른 세션 수를 센다.
+     * 한 세션에서 다시 만든 작품(로봇 고치기 등)은 한 번으로 친다. 익명 체험은 늘 첫 번째다.
+     */
+    private long priorSessions(String activity, ConversationAttribution attribution) {
         if (attribution.userId() == null || works == null) return 0;
-        if (attribution.childId() != null) return works.countByUserIdAndActivityAndChildId(attribution.userId(), activity, attribution.childId());
+        UUID session = attribution.sessionId();
+        if (attribution.childId() != null) return works.countOtherSessionsOfChild(attribution.userId(), activity, attribution.childId(), session);
         if (attribution.tutorStudentId() != null)
-            return works.countByUserIdAndActivityAndTutorStudentId(attribution.userId(), activity, attribution.tutorStudentId());
-        return works.countByUserIdAndActivityAndChildIdIsNullAndTutorStudentIdIsNull(attribution.userId(), activity);
+            return works.countOtherSessionsOfTutorStudent(attribution.userId(), activity, attribution.tutorStudentId(), session);
+        return works.countOtherSessionsOfAccount(attribution.userId(), activity, session);
     }
 
     static String articleLabel(int number) {
-        return (number >= 1 && number <= ORDINALS.size() ? ORDINALS.get(number - 1) : number + "번째") + " 기사";
+        return ordinal(number) + " 기사";
+    }
+
+    static String ordinal(int number) {
+        return number >= 1 && number <= ORDINALS.size() ? ORDINALS.get(number - 1) : number + "번째";
     }
 
     private UUID saveWork(String storyId, String activity, ConversationAttribution attribution, String title, String body,

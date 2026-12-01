@@ -77,6 +77,7 @@ public class AccountErasureService {
 
     private static final String DELETE_JOIN_REQUESTS = "delete from public.organization_join_request where tutor_id = ?";
     static final String DELETE_LOGIN_LOG = "delete from public.auth_login_log where user_id = ?";
+    static final String DELETE_CREDENTIAL_ISSUE = "delete from public.credential_issue where user_id = ?";
     static final String DELETE_ACTIVITY_WORK = "delete from public.activity_work where user_id = ?";
     /** 활동 세션(db/schema/109). 턴은 on delete cascade로 함께 지워진다. 메일 기록은 activity_work와 함께 지워진다. */
     static final String DELETE_ACTIVITY_SESSION = "delete from public.activity_session where user_id = ?";
@@ -186,6 +187,8 @@ public class AccountErasureService {
         improvementFeedbackRepository.deleteAllByUserId(userId);
         conversationRecordRepository.deleteAllByUserId(userId);
         // AI가 만든 활동 결과(db/schema/107). 아이의 인터뷰 원문이 들어 있어 원장과 함께 지운다.
+        // 받은 자격증(db/schema/110). 아이 이름이 카드에 들어 있다.
+        jdbc.update(DELETE_CREDENTIAL_ISSUE, userId);
         jdbc.update(DELETE_ACTIVITY_WORK, userId);
         jdbc.update(DELETE_ACTIVITY_SESSION, userId);
 
