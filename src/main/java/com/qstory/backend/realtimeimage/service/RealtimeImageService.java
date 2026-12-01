@@ -32,6 +32,7 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
+import java.util.function.Supplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -207,6 +208,24 @@ public class RealtimeImageService {
 
     public void generateAsync(RealtimeImage reservation, String prompt, List<String> referenceUrls, Options options) {
         executor.execute(() -> generate(reservation, prompt, referenceUrls, options));
+    }
+
+    /**
+     * 프롬프트 만들기까지 그림 일꾼이 맡는다. 부르는 쪽은 프롬프트를 기다리지 않고 바로 다음 일(결과 글 쓰기)로 간다.
+     * 프롬프트를 못 만들면 그림 없이 FAILED(PROMPT_FAILED)로 남긴다.
+     */
+    public void generateAsync(RealtimeImage reservation, Supplier<String> prompt, List<String> referenceUrls, Options options) {
+        executor.execute(() -> {
+            String text;
+            try {
+                text = prompt.get();
+            } catch (Exception error) {
+                log.warn("realtime-image.prompt-failed id={} kind={}", reservation.getId(), reservation.getKind(), error);
+                update(reservation, RealtimeImageStatus.FAILED, "PROMPT_FAILED");
+                return;
+            }
+            generate(reservation, text, referenceUrls, options);
+        });
     }
 
     public Optional<RealtimeImage> find(UUID id) {

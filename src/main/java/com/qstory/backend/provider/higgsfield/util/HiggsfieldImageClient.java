@@ -106,10 +106,10 @@ public class HiggsfieldImageClient {
 
     /**
      * 상태를 다시 묻기까지 기다릴 시간. 예전에는 3초에서 1.5배씩 늘려 10초까지 벌렸는데, 그림이 다 돼도 최대 10초를 더 기다렸다.
-     * 1k는 10~15초, 2k는 25~30초면 끝나므로 처음 8초는 그냥 기다리고 그 뒤로는 1.5초마다 묻는다. 상태 조회는 가벼운 GET이다.
+     * 1k·low는 10~15초, 2k는 25~30초면 끝나므로 처음 6초는 그냥 기다리고 그 뒤로는 1초마다 묻는다. 상태 조회는 가벼운 GET이다.
      */
     static long pollWaitMs(int polls) {
-        return polls == 0 ? 8_000 : 1_500;
+        return polls == 0 ? 6_000 : 1_000;
     }
 
     Submitted submit(String prompt, List<String> referenceImageUrls, String idempotencyKey, String resolution, String quality) {

@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.qstory.backend.config.RealtimeImageProperties;
 import org.junit.jupiter.api.Test;
 
-/** 읽은 뒤 활동 그림을 빨리 보여 주는 설정. 활동 그림은 기본 1k·low, 상태 조회는 처음 8초 뒤부터 1.5초 간격. */
+/** 읽은 뒤 활동 그림을 빨리 보여 주는 설정. 활동 그림은 기본 1k·low, 상태 조회는 처음 6초 뒤부터 1초 간격. */
 class HiggsfieldPollingTest {
 
     @Test
@@ -23,9 +23,9 @@ class HiggsfieldPollingTest {
     }
 
     @Test
-    void 상태는_처음_8초_뒤부터_1_5초마다_묻는다() {
-        assertThat(HiggsfieldImageClient.pollWaitMs(0)).isEqualTo(8_000);
-        assertThat(HiggsfieldImageClient.pollWaitMs(1)).isEqualTo(1_500);
-        assertThat(HiggsfieldImageClient.pollWaitMs(30)).isEqualTo(1_500);
+    void 상태는_처음_6초_뒤부터_1초마다_묻는다() {
+        assertThat(HiggsfieldImageClient.pollWaitMs(0)).isEqualTo(6_000);
+        assertThat(HiggsfieldImageClient.pollWaitMs(1)).isEqualTo(1_000);
+        assertThat(HiggsfieldImageClient.pollWaitMs(30)).isEqualTo(1_000);
     }
 }
