@@ -50,7 +50,8 @@ class ClassControllerLifecycleTest {
 
     @BeforeEach
     void setUp() {
-        mvc = MockMvcBuilders.standaloneSetup(new ClassController(service, lifecycleService, new CurrentUserResolver()))
+        mvc = MockMvcBuilders.standaloneSetup(new ClassController(service, lifecycleService, new CurrentUserResolver(),
+                        mock(com.qstory.backend.org.guardiancontact.TrialGuardianContactService.class)))
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
     }

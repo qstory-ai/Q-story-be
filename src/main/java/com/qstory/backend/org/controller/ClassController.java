@@ -22,6 +22,7 @@ import com.qstory.backend.org.dto.MoveStudentsResponse;
 import com.qstory.backend.org.dto.RenameClassRequest;
 import com.qstory.backend.org.dto.TermTransitionRequest;
 import com.qstory.backend.org.dto.TermTransitionResponse;
+import com.qstory.backend.org.guardiancontact.TrialGuardianContactService;
 import com.qstory.backend.org.service.ClassLifecycleService;
 import com.qstory.backend.org.service.ClassService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -47,12 +48,15 @@ public class ClassController {
     private final ClassService service;
     private final ClassLifecycleService lifecycleService;
     private final CurrentUserResolver currentUserResolver;
+    private final TrialGuardianContactService guardianContactService;
 
     public ClassController(
-            ClassService service, ClassLifecycleService lifecycleService, CurrentUserResolver currentUserResolver) {
+            ClassService service, ClassLifecycleService lifecycleService, CurrentUserResolver currentUserResolver,
+            TrialGuardianContactService guardianContactService) {
         this.service = service;
         this.lifecycleService = lifecycleService;
         this.currentUserResolver = currentUserResolver;
+        this.guardianContactService = guardianContactService;
     }
 
     @Operation(summary = "Create a class", description = "DIRECTOR of the organization only. homeroomTutorId is optional; without it the class has no homeroom tutor until one is assigned.")
@@ -140,11 +144,12 @@ public class ClassController {
             description = "The owning DIRECTOR or the class's homeroom TUTOR. Kiosk mode (e.g. a library event): adds a "
                     + "child who did not sign up beforehand by name only. parentClaimCode in the response is the one-time "
                     + "code the tablet shows as a QR after the child finishes, so the parent can join with "
-                    + "studentClaimCode and see the records made before linking.")
+                    + "studentClaimCode and see the records made before linking. guardianPhone is optional: the "
+                    + "guardian's mobile for a follow-up text the team sends by hand (needs guardianConsent=true).")
     @PostMapping("/v1/classes/{classId}/students")
     @ResponseStatus(HttpStatus.CREATED)
     public ClassStudentResponse addStudent(@PathVariable UUID classId, @RequestBody AddClassStudentRequest request) {
-        return service.addWalkInStudent(currentUserResolver.require(), classId, request);
+        return guardianContactService.addWalkInStudent(currentUserResolver.require(), classId, request);
     }
 
     @Operation(summary = "Assign or change the homeroom tutor",
