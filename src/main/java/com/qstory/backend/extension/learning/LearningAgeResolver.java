@@ -11,13 +11,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
-/**
- * StoryPal 나이대를 대화 상대 아이의 프로필에서 채운다. 화면은 선생님 반 학생의 출생연도를 모를 때가 있어 서버에서 찾는다.
- *
- * <p>요청이 이미 나이대를 알거나(UNKNOWN이 아니면) StoryPal이 꺼져 있으면 손대지 않는다. 첫 답에 채운 나이대가
- * 학습 상태로 돌아가 다음 요청부터 실려 오므로, 조회는 대화마다 한 번이다. 요청한 사람의 아이·학생일 때만 쓴다
- * (보호자 = 자기 아이, 선생님 = 자기 학생). 찾지 못하면 UNKNOWN 그대로 - 나이를 추측하지 않는다.
- */
+/** 모든 대화 모드의 말투를 요청자 소유 아이·학생의 저장된 나이대로 조절한다. */
 @Component
 public class LearningAgeResolver {
 
@@ -33,7 +27,7 @@ public class LearningAgeResolver {
     }
 
     public LearningState apply(LearningState state, ConversationAttribution who) {
-        if (!ExtensionFlags.storyPal() || state == null || !"UNKNOWN".equals(state.ageBand())
+        if (state == null || !"UNKNOWN".equals(state.ageBand())
                 || who == null || who.userId() == null) {
             return state;
         }
@@ -75,11 +69,11 @@ public class LearningAgeResolver {
         return number.find() ? Integer.valueOf(number.group()) : null;
     }
 
-    /** 키트의 나이대는 5-6(쉬운 말·한 가지 생각)과 7-9(이유·비교 한 단계 더) 둘뿐 - 6세 이하는 앞, 7세 이상은 뒤. */
+    /** 노션 공통 엔진의 세 나이대. 저장된 프로필만 사용하며 발화로 나이를 추측하지 않는다. */
     static String band(Integer age) {
-        if (age == null) {
+        if (age == null || age < 1 || age > 14) {
             return "UNKNOWN";
         }
-        return age <= 6 ? "5-6" : "7-9";
+        return age <= 5 ? "4-5" : age <= 7 ? "6-7" : "8-9";
     }
 }

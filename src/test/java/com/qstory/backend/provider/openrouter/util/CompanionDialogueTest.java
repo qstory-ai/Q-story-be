@@ -128,7 +128,7 @@ class CompanionDialogueTest {
                 List.of(), null, "HG-F05-ENTER-HOUSE", null, List.of(), List.of(), false);
         String prompt = client.companionSystemPrompt(request(DialogueInput.empty(), talkOnly));
 
-        assertThat(prompt).contains("대화만 하는 곳이다");
+        assertThat(prompt).contains("아이의 경험과 상상을 듣는 질문초대");
         assertThat(prompt).contains("이야기에서 같이 보자");
     }
 

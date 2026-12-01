@@ -48,6 +48,8 @@ public class ActivityWorkController {
     private final ActivityWorkRecordRepository works;
     private final ActivityContentService content;
     private final CredentialService credentials;
+    @Autowired
+    private com.qstory.backend.extension.learning.LearningAgeResolver learningAgeResolver;
 
     @Autowired
     public ActivityWorkController(StoryRegistryService stories, ActivityContextService context,
@@ -88,7 +90,11 @@ public class ActivityWorkController {
     /** sessionId · childId · tutorStudentId · lessonId는 원장에 남길 때만 쓰는 선택 값이다. */
     public record QuestionRequest(String activity, String topic, String selection,
             List<String> notes, List<String> previousQuestions,
-            UUID sessionId, UUID childId, UUID tutorStudentId, UUID lessonId) {
+            UUID sessionId, UUID childId, UUID tutorStudentId, UUID lessonId, String ageBand) {
+        public QuestionRequest(String activity, String topic, String selection, List<String> notes, List<String> previousQuestions,
+                UUID sessionId, UUID childId, UUID tutorStudentId, UUID lessonId) {
+            this(activity, topic, selection, notes, previousQuestions, sessionId, childId, tutorStudentId, lessonId, "UNKNOWN");
+        }
         public QuestionRequest(String activity, String topic, String selection, List<String> notes, List<String> previousQuestions) {
             this(activity, topic, selection, notes, previousQuestions, null, null, null, null);
         }
@@ -120,9 +126,12 @@ public class ActivityWorkController {
             throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "로봇의 어떤 생각을 나눌지 골라 줘.");
         }
         boolean pre = "PRE_READING".equals(input.activity());
+        var age = com.qstory.backend.extension.learning.LearningState.initial(input.ageBand());
+        if (learningAgeResolver != null) age = learningAgeResolver.apply(age,
+                attribution(input.sessionId(), input.childId(), input.tutorStudentId(), input.lessonId(), caller));
         String question = ai.generateActivityQuestion(new OpenRouterClient.ActivityQuestionInput(input.activity(), story.title(),
                 pre ? story.coverImageUrl() : null, pre ? "" : context.facts(story), topic,
-                input.notes(), input.previousQuestions(), UUID.randomUUID().toString()),
+                input.notes(), input.previousQuestions(), UUID.randomUUID().toString(), age.ageBand()),
                 RequestDeadline.startingNow(config.requestTimeoutMs()));
         if (input.sessionId() != null && records != null) {
             records.recordActivityQuestion(story.storyId(), input.activity(), speakerId, question,

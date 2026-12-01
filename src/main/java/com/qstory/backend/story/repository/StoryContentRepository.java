@@ -73,7 +73,24 @@ public class StoryContentRepository {
                 storyEntity.getRoutePolicyVersion(), storyEntity.getResponseTextNormalizationVersion(),
                 anchors, storyEntity.getCastVersion(), cast, storyEntity.isRequiresEntitlement(),
                 storyEntity.getCoverImageUrl(), storyEntity.getDescription(), storyEntity.getCategory(),
-                catalogOf(storyEntity));
+                catalogOf(storyEntity), knowledgeBoundaries(storyEntity));
+    }
+
+    private List<com.qstory.backend.story.StoryKnowledgeBoundary> knowledgeBoundaries(Story story) {
+        if (story.getPackageExtras() == null
+                || !(story.getPackageExtras().get("story") instanceof Map<?, ?> metadata)
+                || !(metadata.get("knowledgeBoundaries") instanceof List<?> boundaries)) return List.of();
+        List<com.qstory.backend.story.StoryKnowledgeBoundary> result = new ArrayList<>();
+        for (Object value : boundaries) {
+            if (value instanceof Map<?, ?> item && item.get("revealSceneId") instanceof String scene
+                    && item.get("fact") instanceof String fact && !scene.isBlank() && !fact.isBlank()) {
+                List<String> terms = item.get("hintTerms") instanceof List<?> list
+                        ? list.stream().filter(String.class::isInstance).map(String.class::cast).filter(s -> !s.isBlank()).toList()
+                        : List.of();
+                result.add(new com.qstory.backend.story.StoryKnowledgeBoundary(scene, fact, terms));
+            }
+        }
+        return List.copyOf(result);
     }
 
     private StoryCatalogExtras catalogOf(Story storyEntity) {
@@ -93,7 +110,7 @@ public class StoryContentRepository {
                 anchorEntity.getSlot(), anchorEntity.getSceneId(), anchorEntity.getSummary(),
                 anchorEntity.getPrimarySpeakerId(), anchorEntity.getAllowedSpeakerIds(), anchorEntity.getSttKeywords(),
                 anchorEntity.getDefaultFallbackFamilyId(), anchorEntity.getDefaultRejoinAt(), concernChoice,
-                anchorEntity.getForbiddenKnowledge(), families, anchorEntity.isLiveBranchGeneration());
+                anchorEntity.getForbiddenKnowledge(), families, anchorEntity.isLiveBranchGeneration(), anchorEntity.isConversationOnly());
     }
 
     private ActionFamily toDomain(StoryActionFamily familyEntity) {

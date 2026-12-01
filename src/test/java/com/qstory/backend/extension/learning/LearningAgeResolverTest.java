@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -21,7 +20,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** 나이대는 요청한 사람의 아이·학생 프로필에서만, 6세 이하 5-6 / 7세 이상 7-9, 모르면 UNKNOWN 그대로. */
+/** 나이대는 요청한 사람의 아이·학생 프로필에서만, 4~5 / 6~7 / 8~9, 모르면 UNKNOWN 그대로. */
 class LearningAgeResolverTest {
 
     private final ChildRepository children = mock(ChildRepository.class);
@@ -53,7 +52,7 @@ class LearningAgeResolverTest {
 
         LearningState next = resolver.apply(LearningState.initial("UNKNOWN"), parentOf(childId));
 
-        assertEquals(LearningState.initial("7-9"), next);
+        assertEquals(LearningState.initial("6-7"), next);
     }
 
     @Test
@@ -64,7 +63,7 @@ class LearningAgeResolverTest {
 
         LearningState next = resolver.apply(current, parentOf(childId));
 
-        assertEquals(new LearningState("5-6", 1, 2, 0, 3, "WH", "SUPPORT"), next);
+        assertEquals(new LearningState("4-5", 1, 2, 0, 3, "WH", "SUPPORT"), next);
     }
 
     @Test
@@ -76,7 +75,7 @@ class LearningAgeResolverTest {
         ConversationAttribution tutor =
                 new ConversationAttribution(null, null, studentId, null, ConversationInputMode.VOICE, userId, "TUTOR");
 
-        assertEquals("5-6", resolver.apply(LearningState.initial("UNKNOWN"), tutor).ageBand());
+        assertEquals("6-7", resolver.apply(LearningState.initial("UNKNOWN"), tutor).ageBand());
     }
 
     @Test
@@ -90,7 +89,7 @@ class LearningAgeResolverTest {
     }
 
     @Test
-    void knownBandOrStoryPalOffSkipsLookup() {
+    void knownBandSkipsLookupButAgeWorksWithoutStoryPal() {
         LearningState known = LearningState.initial("5-6");
         assertSame(known, resolver.apply(known, parentOf(childId)));
 
@@ -98,7 +97,7 @@ class LearningAgeResolverTest {
         LearningState unknown = LearningState.initial("UNKNOWN");
         assertSame(unknown, resolver.apply(unknown, parentOf(childId)));
 
-        verify(children, never()).findByIdAndParent_Id(any(), any());
+        verify(children).findByIdAndParent_Id(childId, userId);
     }
 
     @Test
@@ -112,10 +111,10 @@ class LearningAgeResolverTest {
     @Test
     void ageMapping() {
         assertEquals("UNKNOWN", LearningAgeResolver.band(null));
-        assertEquals("5-6", LearningAgeResolver.band(4));
-        assertEquals("5-6", LearningAgeResolver.band(6));
-        assertEquals("7-9", LearningAgeResolver.band(7));
-        assertEquals("7-9", LearningAgeResolver.band(11));
+        assertEquals("4-5", LearningAgeResolver.band(4));
+        assertEquals("6-7", LearningAgeResolver.band(6));
+        assertEquals("6-7", LearningAgeResolver.band(7));
+        assertEquals("8-9", LearningAgeResolver.band(11));
         assertEquals(8, LearningAgeResolver.ageOf(null, "8-9"));
     }
 }

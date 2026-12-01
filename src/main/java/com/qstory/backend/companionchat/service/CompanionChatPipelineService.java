@@ -242,7 +242,9 @@ public class CompanionChatPipelineService {
                 transcript, context.versions().promptVersion(), context.story().title(), context.primarySpeakerId(),
                 context.allowedSpeakerIds(), context.forbiddenKnowledge(), context.persona(), dialogue, inviteAnchor,
                 terms, attemptPolicy(context), liveBranchAvailable(context, inviteAnchor),
-                dialogue.preReading() ? context.story().coverImageUrl() : null);
+                dialogue.preReading() ? context.story().coverImageUrl() : null,
+                dialogue.isActivity() ? List.of()
+                        : com.qstory.backend.story.StoryKnowledgeBoundary.hiddenAt(context.story(), context.sceneId()));
         OpenRouterClient.CompanionReply reply = onResponseText == null
                 ? openRouterClient.generateCompanionReply(request, deadline)
                 : openRouterClient.streamCompanionReply(request, deadline, onResponseText);

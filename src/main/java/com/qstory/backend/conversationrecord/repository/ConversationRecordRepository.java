@@ -18,9 +18,9 @@ import org.springframework.data.repository.query.Param;
  */
 public interface ConversationRecordRepository extends JpaRepository<ConversationRecord, UUID> {
 
-    List<ConversationRecord> findTop40BySessionIdAndActivityAndUserIdOrderByRecordedAtAsc(UUID sessionId, String activity, UUID userId);
+    List<ConversationRecord> findTop40BySessionIdAndActivityAndUserIdOrderByRecordedAtDesc(UUID sessionId, String activity, UUID userId);
 
-    List<ConversationRecord> findTop40BySessionIdAndActivityAndUserIdIsNullOrderByRecordedAtAsc(UUID sessionId, String activity);
+    List<ConversationRecord> findTop40BySessionIdAndActivityAndUserIdIsNullOrderByRecordedAtDesc(UUID sessionId, String activity);
 
     @Modifying
     @Query("delete from ConversationRecord r where r.recordedAt < :cutoff")

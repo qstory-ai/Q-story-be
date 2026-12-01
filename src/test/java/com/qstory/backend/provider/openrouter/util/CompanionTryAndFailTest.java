@@ -443,8 +443,8 @@ class CompanionTryAndFailTest {
 
     @Test
     void ledgerVersionFollowsTheSwitch() {
-        assertThat(OpenRouterClient.companionPromptVersion(true)).isEqualTo("GRETEL_DIALOGUE_V11");
-        assertThat(OpenRouterClient.COMPANION_PROMPT_VERSION).isEqualTo("CHILD_LED_DIALOGUE_V4");
+        assertThat(OpenRouterClient.companionPromptVersion(true)).isEqualTo("GRETEL_DIALOGUE_V12");
+        assertThat(OpenRouterClient.COMPANION_PROMPT_VERSION).isEqualTo("CHILD_LED_DIALOGUE_V5");
         assertThat(OpenRouterClient.companionPromptVersion(false)).isEqualTo(OpenRouterClient.COMPANION_PROMPT_VERSION);
     }
     @Test
