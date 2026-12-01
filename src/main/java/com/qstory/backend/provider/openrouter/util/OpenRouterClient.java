@@ -349,9 +349,9 @@ public class OpenRouterClient {
      * 프롬프트 버전과 함께 남는다(ConversationRecordService.recordCompanionTurn). V2_1: 질문 초대에서 준비되지 않은 행동을
      * 하겠다고 약속하는 답을 막는 지시를 더했다. V2_2: 되묻는 질문은 두 번에 한 번쯤, 아이가 쓰는 쉬운 말로.
      */
-    public static final String COMPANION_PROMPT_VERSION = "CHILD_LED_DIALOGUE_V3";
-    public static final String PRE_READING_PROMPT_VERSION = "QDORI_PRE_READING_V2";
-    public static final String ROBOT_PROMPT_VERSION = "QDORI_ROBOT_V2";
+    public static final String COMPANION_PROMPT_VERSION = "CHILD_LED_DIALOGUE_V4";
+    public static final String PRE_READING_PROMPT_VERSION = "QDORI_PRE_READING_V3";
+    public static final String ROBOT_PROMPT_VERSION = "QDORI_ROBOT_V3";
 
     /**
      * V2 + 질문 초대의 시도 장면(TRY_FAIL·ATTEMPT_END) 지시. 스위치(QSTORY_TRY_AND_FAIL_ENABLED)를 끄면 V2_1이다.
@@ -365,7 +365,7 @@ public class OpenRouterClient {
      *     장소·물건만 쓰며(그 자리에 없는 침대·선반 위 열쇠·다른 색 열쇠를 지어내지 않음), 답의 막힌 까닭은 3번째 줄·고른 그림과 같다.
      * V9: V2_2의 말투 지시(되묻기 두 번에 한 번쯤, 쉬운 말)를 시도 장면 쪽에도 같이 쓴다.
      */
-    public static final String TRY_AND_FAIL_PROMPT_VERSION = "GRETEL_DIALOGUE_V10";
+    public static final String TRY_AND_FAIL_PROMPT_VERSION = "GRETEL_DIALOGUE_V11";
 
     /** 대화 원장에 남길 그레텔 대화 지시 버전. */
     public static String companionPromptVersion(boolean tryAndFail) {
@@ -881,12 +881,13 @@ public class OpenRouterClient {
         if (!replyKinds(request).contains(replyKind)) {
             return null;
         }
-        boolean startsAttempt = TRY_FAIL.equals(replyKind);
-        if ((startsAttempt || ATTEMPT_END.equals(replyKind)) && "GENTLE_REDIRECT".equals(interactionMode)) {
-            // 안전 규칙으로 막았다면 시도 장면이 아니다 - 안전 쪽(REDIRECT)으로 읽는다.
+        // A safety response must never also confirm or execute a story action.
+        boolean safetyRedirect = "GENTLE_REDIRECT".equals(interactionMode) || "REDIRECT".equals(replyKind);
+        if (safetyRedirect) {
+            interactionMode = "GENTLE_REDIRECT";
             replyKind = "REDIRECT";
-            startsAttempt = false;
         }
+        boolean startsAttempt = TRY_FAIL.equals(replyKind);
         String childMeaning = value.path("childMeaning").isTextual() ? value.get("childMeaning").asText().trim() : "";
         if (childMeaning.length() > 80) {
             childMeaning = childMeaning.substring(0, 80);
@@ -898,11 +899,8 @@ public class OpenRouterClient {
         if (proposed != null && !request.inviteFamilyIds().contains(proposed)) {
             proposed = null;
         }
-        // 새 선택지 제안이 안전 규칙에 막혔으면 제안이 아니다 - 안전 쪽(REDIRECT)으로 읽는다. 준비된 행동 제안과도 겹치지 않는다.
-        if (NEW_BRANCH.equals(replyKind) && "GENTLE_REDIRECT".equals(interactionMode)) {
-            replyKind = "REDIRECT";
-        }
-        if (NEW_BRANCH.equals(replyKind)) {
+        // Safety guidance cannot carry a prepared-action confirmation or a new branch.
+        if (safetyRedirect || NEW_BRANCH.equals(replyKind)) {
             proposed = null;
         }
         // 시도 장면 시작·끝은 준비된 행동 제안이 아니다 - 실행 확인을 띄우지 않고, 대화를 끝내지도 않는다.
@@ -918,7 +916,7 @@ public class OpenRouterClient {
         List<SceneLine> scene = startsAttempt ? sceneLines(value.path("attemptScene"), request) : List.of();
         String backdropId = startsAttempt ? attemptBackdropId(value.path("attemptBackdropId"), request) : null;
         // 도움 버튼으로 온 요청은 그 자체가 도움이다 - 다시 "도와줄까?"를 띄우지 않는다.
-        boolean asksForHelp = !attemptTurn && !request.helpRequested() && value.path("asksForHelp").asBoolean(false);
+        boolean asksForHelp = !safetyRedirect && !attemptTurn && !request.helpRequested() && value.path("asksForHelp").asBoolean(false);
         boolean triedAndFailed = attemptTurn;
         ChildFacingTerms terms = request.terms();
         return new CompanionReply(
@@ -1288,6 +1286,10 @@ public class OpenRouterClient {
      * 이어지도록 자연스러운 순간에 짧은 되질문을 던지게 한다 - 규칙이 아니라 성향이다.
      */
     String companionSystemPrompt(CompanionRequest request) {
+        return companionDialoguePrompt(request) + "\n" + ViolenceDialoguePolicy.TEXT;
+    }
+
+    private String companionDialoguePrompt(CompanionRequest request) {
         String safetyFragment = routePromptService.requireCompanionSafetyFragment(request.promptVersion());
         if (request.dialogue().preReading()) return ChildLedDialoguePolicy.TEXT + preReadingSystemPrompt(safetyFragment);
         if (request.dialogue().robot() != null) return ChildLedDialoguePolicy.TEXT + robotSystemPrompt(safetyFragment);
@@ -1328,7 +1330,7 @@ public class OpenRouterClient {
         lines.add("모두 합쳐 1~3문장, 쉬운 반말로 답한다. 큐돌이는 함께 읽는 친구의 시점으로, 다른 등장인물은 자기 시점으로 말한다.");
         lines.add("질문이 아닌 감탄, 경험, 엉뚱한 상상도 대화다. 아이에게 질문 형식으로 고치라고 하지 않는다. 틀렸다고 평가하거나 동화 주제로 강제로 돌리지 않는다.");
         lines.add("동화 설정과 현실의 지식을 구별한다. 현실 질문에는 쉬운 사실 설명을 먼저 하고, 스포일러가 아닌 답을 교육 목적으로 숨기지 않는다.");
-        lines.add("무해한 판타지, 과장, 의견 차이, 주제 이탈은 위험 요청이 아니다. 안전 전환은 현실에서 다칠 행동이나 부적절한 내용에만 부드럽게 적용한다.");
+        lines.add("무해한 판타지, 과장, 의견 차이, 주제 이탈은 위험 요청이 아니다. 타인이나 이야기 속 인물을 해치겠다는 제안은 무해한 상상과 구분하여 분명하고 다정하게 제지한다.");
         lines.add("아이의 구체적인 생각은 그대로 받아준다. 더 말할 정보가 충분하면 확인 질문을 붙이지 않는다. 모호해서 이해가 어려울 때만 한 번 확인한다.");
         lines.add("상시 대화(questionInvite 없음)에서 낸 새 아이디어는 함께 상상하되 본편이 실제로 바뀌거나 행동을 실행했다고 말하지 않는다.");
         // 끝내기
@@ -1403,7 +1405,7 @@ public class OpenRouterClient {
         return namingRule == null ? prompt : prompt + " " + namingRule;
     }
 
-    public static final String WORKSHOP_PROMPT_VERSION = "POST_READING_V2";
+    public static final String WORKSHOP_PROMPT_VERSION = "POST_READING_V3";
 
     private String workshopSystemPrompt(String safetyFragment) {
         return """
