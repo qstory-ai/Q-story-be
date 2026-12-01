@@ -45,7 +45,27 @@ class ActivityWorkTest {
           """));
         var service = new ActivityContextService(assembly);
         assertThat(service.facts(story())).contains("나는 잠을 자지 않아.").doesNotContain("assetId");
-        assertThat(service.scenes("SLEEP")).containsExactly(Map.of("id", "SLEEP-F01", "title", "잠자는 단이"));
+        var scene = new java.util.HashMap<String, String>();
+        scene.put("id", "SLEEP-F01"); scene.put("title", "잠자는 단이"); scene.put("imageUrl", null);
+        assertThat(service.scenes("SLEEP")).containsExactly(scene);
+    }
+    @Test void sceneImageIsTheLastRegisteredArtOfTheSceneAndEndingUsesTheLastScene() throws Exception {
+        var assembly = mock(StoryContentAssemblyService.class);
+        when(assembly.get("SLEEP")).thenReturn((com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree("""
+          {"generatedContent":{"scenes":[
+            {"id":"SLEEP-F01","title":"잠자는 단이","visuals":[{"assetId":"p01"},{"assetId":"p02"}]},
+            {"id":"SLEEP-F12","title":"드르렁","visuals":[{"assetId":"f12-next-island"},{"assetId":"missing"}]}]},
+           "packageData":{"assets":[{"slug":"p01","category":"SCENE_ART","url":"https://cdn/p01.webp"},
+            {"slug":"p02","category":"SCENE_ART","url":"https://cdn/p02.webp"},
+            {"slug":"f12-next-island","category":"SCENE_ART","url":"https://cdn/f12.webp"}]}}
+          """));
+        var service = new ActivityContextService(assembly);
+        assertThat(service.scenes("SLEEP")).extracting(item -> item.get("imageUrl"))
+                .containsExactly("https://cdn/p02.webp", "https://cdn/f12.webp");
+        assertThat(service.sceneImageUrl("SLEEP", "SLEEP-F01")).isEqualTo("https://cdn/p02.webp");
+        assertThat(service.sceneImageUrl("SLEEP", "ENDING")).isEqualTo("https://cdn/f12.webp");
+        assertThat(service.sceneImageUrl("SLEEP", "OTHER")).isNull();
+        assertThat(service.sceneImageUrl("SLEEP", null)).isNull();
     }
     @Test void generationRejectsMissingNotesAndForwardsConfirmedNotesWithoutExamples() throws Exception {
         var registry = mock(StoryRegistryService.class); var context = mock(ActivityContextService.class);
@@ -63,6 +83,25 @@ class ActivityWorkTest {
         assertThat(result.get("body")).isEqualTo("초록 날개로 달에 갔어.");
         assertThat(result.get("imageJobId")).isNull();
         verify(images, never()).generateAsync(any(), anyString(), anyList());
+    }
+    @Test void authorWorkReusesTheTurnPicturesInsteadOfDrawingAgain() throws Exception {
+        var registry = mock(StoryRegistryService.class); var context = mock(ActivityContextService.class);
+        var ai = mock(OpenRouterClient.class); var images = mock(RealtimeImageService.class);
+        var config = mock(AppProperties.class);
+        var controller = new ActivityWorkController(registry, context, mock(CurrentUserResolver.class), ai, images, config, mock(ConversationRecordService.class), mock(ActivityRecordReader.class), mock(ActivityWorkRecordRepository.class));
+        when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
+                .thenReturn(new StoryRegistryService.ResolvedCompanionContext(story(), "AUTHOR", "SLEEP-SPK-NARRATOR", List.of(), List.of(), List.of(), null, null));
+        when(context.facts(any())).thenReturn("대본"); when(config.requestTimeoutMs()).thenReturn(40_000L);
+        when(ai.generateActivityWork(eq("AUTHOR"), anyString(), anyString(), anyList(), any()))
+                .thenReturn(mapper.readTree("{\"title\":\"빨래섬\",\"body\":\"빨래섬에 갔어.\",\"imagePrompt\":\"laundry island\"}"));
+        UUID session = UUID.randomUUID();
+        var last = com.qstory.backend.realtimeimage.entity.RealtimeImage.builder().imageUrl("https://cdn/turn-2.jpg").build();
+        when(images.countActive(session, RealtimeImageService.AUTHOR_TURN_ANCHOR)).thenReturn(2L);
+        when(images.latestReady(session, RealtimeImageService.AUTHOR_TURN_ANCHOR)).thenReturn(java.util.Optional.of(last));
+        var result = controller.generate("SLEEP", new ActivityWorkController.WorkRequest("AUTHOR", List.of("빨래섬에 가요"), session));
+        assertThat(result.get("imageUrl")).isEqualTo("https://cdn/turn-2.jpg");
+        assertThat(result.get("imageJobId")).isNull();
+        verify(images, never()).reserve(any(), any(), any(), any());
     }
     @Test void tutorHistoryAndWritesAreRestrictedToTheCallerAndOwnedStudent() {
         var users = mock(CurrentUserResolver.class); var records = mock(TutorActivityRepository.class);

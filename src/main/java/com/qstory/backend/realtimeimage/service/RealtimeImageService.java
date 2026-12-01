@@ -60,6 +60,15 @@ public class RealtimeImageService {
 
     public record Generated(String imageUrl, String bucket, String objectName, String mimeType, byte[] bytes) {}
 
+    /**
+     * 한 장을 어떻게 만들지. maxWidth는 올리기 전에 줄일 가로 상한이다. Higgsfield는 PNG를 주는데 2k면 수 MB라
+     * 아이 기기가 받는 시간이 길다. 이 폭으로 줄여 JPEG로 바꾸면 수백 KB가 된다.
+     */
+    public record Options(String resolution, String quality, int maxWidth) {}
+
+    /** 동화작가 활동에서 답마다 쓰는 자리 이름. 세션마다 이 이름으로 상한을 센다. */
+    public static final String AUTHOR_TURN_ANCHOR = "ACTIVITY-AUTHOR-TURN";
+
     private final RealtimeImageProperties properties;
     private final RealtimeImageRepository repository;
     private final HiggsfieldImageClient client;
@@ -102,13 +111,18 @@ public class RealtimeImageService {
      * 많아야 1장 초과라 허용한다.
      */
     public RealtimeImage reserve(UUID sessionId, String storyId, String anchorId, RealtimeImageKind kind) {
+        return reserve(sessionId, storyId, anchorId, kind, properties.maxPerAnchorSession());
+    }
+
+    /** 상한을 따로 정해 자리를 잡는다(동화작가 답마다 그리는 그림은 authorTurnMax). */
+    public RealtimeImage reserve(UUID sessionId, String storyId, String anchorId, RealtimeImageKind kind, int cap) {
         if (!enabled() || sessionId == null || anchorId == null || storyId == null) {
             return null;
         }
         long used = repository.countBySessionIdAndAnchorIdAndStatusNot(sessionId, anchorId, RealtimeImageStatus.FAILED);
-        if (used >= properties.maxPerAnchorSession()) {
+        if (used >= cap) {
             log.info("realtime-image.cap-reached storyId={} anchorId={} sessionId={} used={} cap={} kind={}",
-                    storyId, anchorId, sessionId, used, properties.maxPerAnchorSession(), kind);
+                    storyId, anchorId, sessionId, used, cap, kind);
             return null;
         }
         Instant now = Instant.now();
@@ -118,7 +132,7 @@ public class RealtimeImageService {
                 .storyId(storyId)
                 .anchorId(anchorId)
                 .kind(kind)
-                .promptVersion(RealtimeImagePrompts.versionFor(kind))
+                .promptVersion(RealtimeImagePrompts.versionFor(kind, anchorId))
                 .status(RealtimeImageStatus.QUEUED)
                 .createdAt(now)
                 .updatedAt(now)
@@ -127,13 +141,31 @@ public class RealtimeImageService {
 
     /** 자리를 잡아 둔 행 하나를 실제로 만든다(동기 - 보통 20~50초). 실패하면 FAILED로 남기고 null. */
     public Generated generate(RealtimeImage reservation, String prompt, List<String> referenceUrls) {
+        return generate(reservation, prompt, referenceUrls, defaultOptions());
+    }
+
+    public Options defaultOptions() {
+        return new Options(properties.resolution(), properties.quality(), 1920);
+    }
+
+    /** 동화작가 답마다 그리는 그림 - 1k·low로 빨리, 싸게 만들고 1280px로 줄여 올린다. */
+    public Options authorTurnOptions() {
+        return new Options(properties.authorTurnResolution(), properties.authorTurnQuality(), 1280);
+    }
+
+    public int authorTurnMax() {
+        return properties.authorTurnMax();
+    }
+
+    public Generated generate(RealtimeImage reservation, String prompt, List<String> referenceUrls, Options options) {
         long startedAt = System.currentTimeMillis();
         reservation.setPromptHash(sha256(prompt).substring(0, 16));
-        reservation.setPromptVersion(RealtimeImagePrompts.versionFor(reservation.getKind()));
+        reservation.setPromptVersion(RealtimeImagePrompts.versionFor(reservation.getKind(), reservation.getAnchorId()));
         update(reservation, RealtimeImageStatus.GENERATING, null);
         try {
-            HiggsfieldImageClient.Image image = client.generate(
-                    prompt, referenceUrls, sha256(reservation.getId() + "|" + prompt), properties.pollTimeoutMs());
+            HiggsfieldImageClient.Image image = ImageShrinker.shrink(client.generate(
+                    prompt, referenceUrls, sha256(reservation.getId() + "|" + prompt), properties.pollTimeoutMs(),
+                    options.resolution(), options.quality()), options.maxWidth());
             String bucket = config.supabase().storyImageBucket();
             String objectName = "realtime/" + reservation.getKind().name().toLowerCase(Locale.ROOT) + "/"
                     + reservation.getId() + "." + extension(image.mimeType());
@@ -165,11 +197,27 @@ public class RealtimeImageService {
 
     /** 시도 장면처럼 답을 기다리게 할 수 없는 자리 - 따로 만들고 프런트가 GET /v1/realtime-images/{id}로 지켜본다. */
     public void generateAsync(RealtimeImage reservation, String prompt, List<String> referenceUrls) {
-        executor.execute(() -> generate(reservation, prompt, referenceUrls));
+        generateAsync(reservation, prompt, referenceUrls, defaultOptions());
+    }
+
+    public void generateAsync(RealtimeImage reservation, String prompt, List<String> referenceUrls, Options options) {
+        executor.execute(() -> generate(reservation, prompt, referenceUrls, options));
     }
 
     public Optional<RealtimeImage> find(UUID id) {
         return repository.findById(id);
+    }
+
+    /** 이 세션에서 이 자리에 실패하지 않은 그림(그리는 중 포함)이 몇 장인지. */
+    public long countActive(UUID sessionId, String anchorId) {
+        if (sessionId == null) return 0;
+        return repository.countBySessionIdAndAnchorIdAndStatusNot(sessionId, anchorId, RealtimeImageStatus.FAILED);
+    }
+
+    /** 이 세션에서 이 자리에 다 만든 그림 중 가장 최근 것. 다음 그림의 참고 그림, 작품 대표 그림으로 쓴다. */
+    public Optional<RealtimeImage> latestReady(UUID sessionId, String anchorId) {
+        if (sessionId == null) return Optional.empty();
+        return repository.findFirstBySessionIdAndAnchorIdAndStatusOrderByCreatedAtDesc(sessionId, anchorId, RealtimeImageStatus.READY);
     }
 
     /** "HG-SPK-GRETEL" → "GRETEL". 이미 라벨이면 그대로. 순서를 지키고 중복은 뺀다. */

@@ -145,7 +145,8 @@ public class CompanionChatController {
         if (dialogue.isActivity() && !context.story().catalog().activities().contains(dialogue.activity())) {
             throw ApiException.contractError(ErrorCode.STORY_CONTEXT_NOT_ALLOWED, "이 작품은 해당 활동이 열려 있지 않아요.");
         }
-        if (dialogue.workshop() != null) dialogue = dialogue.withWorkshopFacts(activityContext.facts(context.story()));
+        if (dialogue.workshop() != null) dialogue = dialogue.withWorkshopFacts(activityContext.facts(context.story()),
+                activityContext.sceneImageUrl(context.story().storyId(), dialogue.workshop().sceneId()));
         if (!dialogue.isActivity() && learningAgeResolver != null) {
             var learning = learningAgeResolver.apply(dialogue.learning(), attribution);
             if (learning != dialogue.learning()) dialogue = dialogue.withLearning(learning);

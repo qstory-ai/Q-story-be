@@ -76,7 +76,13 @@ public class HiggsfieldImageClient {
 
     /** 제출하고 끝날 때까지 기다려 그림 바이트를 돌려준다. timeoutMs를 넘기면 HiggsfieldException(TIMEOUT). */
     public Image generate(String prompt, List<String> referenceImageUrls, String idempotencyKey, long timeoutMs) {
-        Submitted submitted = submit(prompt, referenceImageUrls, idempotencyKey);
+        return generate(prompt, referenceImageUrls, idempotencyKey, timeoutMs, properties.resolution(), properties.quality());
+    }
+
+    /** 해상도·품질을 이 요청만 바꿔 만든다(동화작가 답마다 그리는 가벼운 그림). */
+    public Image generate(String prompt, List<String> referenceImageUrls, String idempotencyKey, long timeoutMs,
+            String resolution, String quality) {
+        Submitted submitted = submit(prompt, referenceImageUrls, idempotencyKey, resolution, quality);
         long startedAt = System.currentTimeMillis();
         long wait = 3_000;
         Status status = new Status(submitted.status() == null ? "queued" : submitted.status(), null, null);
@@ -99,14 +105,14 @@ public class HiggsfieldImageClient {
         return new Image(bytes, mimeType, submitted.requestId());
     }
 
-    Submitted submit(String prompt, List<String> referenceImageUrls, String idempotencyKey) {
+    Submitted submit(String prompt, List<String> referenceImageUrls, String idempotencyKey, String resolution, String quality) {
         ObjectNode body = objectMapper.createObjectNode();
         body.put("prompt", prompt);
         ArrayNode urls = body.putArray("image_urls");
         referenceImageUrls.stream().limit(16).forEach(urls::add);
-        body.put("resolution", properties.resolution());
+        body.put("resolution", resolution);
         body.put("aspect_ratio", "16:9");
-        body.put("quality", properties.quality());
+        body.put("quality", quality);
         body.put("enhance_prompt", false);
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create(API + ENDPOINT))
                 .timeout(Duration.ofSeconds(30))
