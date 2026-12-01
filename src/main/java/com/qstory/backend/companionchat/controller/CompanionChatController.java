@@ -77,6 +77,14 @@ public class CompanionChatController {
         this.replyStreaming = config.voiceStreaming().companionReply();
     }
 
+    // QStory Extension Kit: StoryPal 나이대를 아이 프로필에서 채운다. 없으면(테스트 등) 요청 그대로.
+    private com.qstory.backend.extension.learning.LearningAgeResolver learningAgeResolver;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setLearningAgeResolver(com.qstory.backend.extension.learning.LearningAgeResolver resolver) {
+        this.learningAgeResolver = resolver;
+    }
+
     @Operation(
             summary = "Send one companion-chat message",
             description = "Anchor-independent free chat with the story's character - never branches the story. "
@@ -138,6 +146,10 @@ public class CompanionChatController {
             throw ApiException.contractError(ErrorCode.STORY_CONTEXT_NOT_ALLOWED, "이 작품은 해당 활동이 열려 있지 않아요.");
         }
         if (dialogue.workshop() != null) dialogue = dialogue.withWorkshopFacts(activityContext.facts(context.story()));
+        if (!dialogue.isActivity() && learningAgeResolver != null) {
+            var learning = learningAgeResolver.apply(dialogue.learning(), attribution);
+            if (learning != dialogue.learning()) dialogue = dialogue.withLearning(learning);
+        }
         Anchor inviteAnchor = dialogue.isInvite()
                 ? storyRegistryService.inviteAnchor(context.story(), dialogue.anchorId(), sceneId)
                 : null;

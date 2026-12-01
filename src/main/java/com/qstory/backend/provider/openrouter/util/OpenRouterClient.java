@@ -259,10 +259,22 @@ public class OpenRouterClient {
              * 실제로 답한 모델(OpenRouter 응답의 model). 예비 모델(models 목록)로 넘어갔으면 그 모델이다 - 대화 원장의
              * model_id로 남겨 어느 모델이 아이에게 답했는지 보이게 한다. 검증만 거친 답(테스트 등)은 null.
              */
-            String modelId) {
+            String modelId,
+            com.qstory.backend.extension.learning.LearningFeedback learningFeedback) {
 
         public CompanionReply {
             attemptScene = attemptScene == null ? List.of() : List.copyOf(attemptScene);
+            learningFeedback = learningFeedback == null
+                    ? com.qstory.backend.extension.learning.LearningFeedback.none() : learningFeedback;
+        }
+
+        public CompanionReply(
+                String interactionMode, String responseText, String speakerId,
+                String topicTag, String toneTag, String valueTag,
+                String replyKind, boolean childWantsToEnd, String childMeaning, boolean asksForHelp,
+                String proposedActionFamilyId, List<SceneLine> attemptScene, String attemptBackdropId, String modelId) {
+            this(interactionMode, responseText, speakerId, topicTag, toneTag, valueTag, replyKind, childWantsToEnd,
+                    childMeaning, asksForHelp, proposedActionFamilyId, attemptScene, attemptBackdropId, modelId, null);
         }
 
         public CompanionReply(
@@ -278,7 +290,7 @@ public class OpenRouterClient {
         public CompanionReply withModelId(String modelId) {
             return new CompanionReply(interactionMode, responseText, speakerId, topicTag, toneTag, valueTag, replyKind,
                     childWantsToEnd, childMeaning, asksForHelp, proposedActionFamilyId, attemptScene, attemptBackdropId,
-                    modelId);
+                    modelId, learningFeedback);
         }
 
         public CompanionReply(
@@ -913,7 +925,8 @@ public class OpenRouterClient {
                 interactionMode, withoutStoryVocative(terms.apply(responseTextNormalizer.normalizeKoreanResponseText(responseText))), speakerId,
                 topicTag, toneTag, valueTag,
                 replyKind, !triedAndFailed && value.path("childWantsToEnd").asBoolean(false), terms.apply(childMeaning),
-                asksForHelp, proposed, scene, backdropId);
+                asksForHelp, proposed, scene, backdropId, null,
+                request.dialogue().isActivity() ? null : com.qstory.backend.extension.learning.StoryPalAddon.readFeedback(value));
     }
 
     /** 시도 장면 배경 그림 - 요청의 후보 중 하나일 때만 받는다. NONE·후보 밖·형식이 어긋나면 null(지금 그림 그대로). */
@@ -1052,9 +1065,11 @@ public class OpenRouterClient {
         ObjectNode jsonSchema = responseFormat.putObject("json_schema");
         jsonSchema.put("name", "q_story_companion_v2");
         jsonSchema.put("strict", true);
-        jsonSchema.set("schema", companionSchema(
+        ObjectNode schema = companionSchema(
                 request.allowedSpeakerIds(), request.inviteFamilyIds(), replyKinds(request),
-                request.canStartAttempt() ? request.sceneSpeakerIds() : List.of(), request.attemptBackdropIds()));
+                request.canStartAttempt() ? request.sceneSpeakerIds() : List.of(), request.attemptBackdropIds());
+        if (!request.dialogue().isActivity()) com.qstory.backend.extension.learning.StoryPalAddon.schema(schema);
+        jsonSchema.set("schema", schema);
 
         root.putObject("provider").put("require_parameters", true);
         ObjectNode reasoning = root.putObject("reasoning");
@@ -1160,6 +1175,7 @@ public class OpenRouterClient {
             help.put("totalSteps", dialogue.help().total());
             help.put("hint", dialogue.help().hint());
         }
+        if (!dialogue.isActivity()) com.qstory.backend.extension.learning.StoryPalAddon.payload(payload, dialogue.learning());
         return payload;
     }
 
@@ -1381,7 +1397,8 @@ public class OpenRouterClient {
         lines.add("topicTag/toneTag/valueTag는 아이의 말에서 뚜렷하게 드러날 때만 고르고, 확신이 없으면 null로 둔다.");
         lines.add("응답을 반환하기 전에 한국어 맞춤법·띄어쓰기와 캐릭터 말투 일치를 한 번 확인한다.");
         // 페르소나·금지 지식 문구에 남은 "노파"를 장면에 맞는 호칭으로 바꾼 뒤, 호칭 규칙은 바꾸지 않고 붙인다.
-        String prompt = request.terms().apply(String.join(" ", lines));
+        String prompt = request.terms().apply(
+                com.qstory.backend.extension.learning.StoryPalAddon.prompt(String.join(" ", lines)));
         String namingRule = request.terms().promptRule();
         return namingRule == null ? prompt : prompt + " " + namingRule;
     }

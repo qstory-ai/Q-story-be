@@ -1,6 +1,8 @@
 package com.qstory.backend.companionchat;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.qstory.backend.extension.learning.LearningState;
+import com.qstory.backend.extension.learning.StoryPalAddon;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -33,7 +35,17 @@ public record DialogueInput(
         Attempt attempt,
         boolean preReading,
         Robot robot,
-        Workshop workshop) {
+        Workshop workshop,
+        LearningState learning) {
+
+    public DialogueInput(List<Turn> history, Scene scene, List<String> executedActions, String anchorId,
+            String wrapUp, Help help, Attempt attempt, boolean preReading, Robot robot, Workshop workshop) {
+        this(history, scene, executedActions, anchorId, wrapUp, help, attempt, preReading, robot, workshop, null);
+    }
+
+    public DialogueInput withLearning(LearningState learning) {
+        return new DialogueInput(history, scene, executedActions, anchorId, wrapUp, help, attempt, preReading, robot, workshop, learning);
+    }
 
     /** 아이가 확인한 설계 노트와 현재 질문. 이야기 속 장면/분기와 분리한다. */
     public record Robot(String topic, List<String> notes) {}
@@ -48,7 +60,7 @@ public record DialogueInput(
     public DialogueInput withWorkshopFacts(String facts) {
         if (workshop == null) return this;
         return new DialogueInput(history, scene, executedActions, anchorId, wrapUp, help, attempt, preReading, robot,
-                new Workshop(workshop.activity(), workshop.topic(), workshop.notes(), facts));
+                new Workshop(workshop.activity(), workshop.topic(), workshop.notes(), facts), learning);
     }
     public String activity() { return preReading ? "PRE_READING" : robot != null ? "ROBOT" : workshop != null ? workshop.activity() : null; }
     public boolean isActivity() { return activity() != null; }
@@ -99,6 +111,7 @@ public record DialogueInput(
 
     public DialogueInput {
         attempt = attempt == null ? Attempt.NONE : attempt;
+        learning = learning == null ? LearningState.initial("UNKNOWN") : learning;
         // 독서 전 활동에는 이야기 속 행동·장면·힌트가 없다. 요청에 섞여 와도 사용하지 않는다.
         if (preReading || robot != null || workshop != null) {
             scene = null;
@@ -190,7 +203,8 @@ public record DialogueInput(
         return new DialogueInput(
                 List.copyOf(history), scene, texts(body.path("executedActions"), 6), anchorId,
                 WRAP_UPS.contains(wrapUp) ? wrapUp : "NONE", help(body.path("help")), attempt(body.path("attempt")),
-                "PRE_READING".equals(body.path("activity").asText()), robot(body), workshop(body));
+                "PRE_READING".equals(body.path("activity").asText()), robot(body), workshop(body),
+                StoryPalAddon.readState(body.path("learning")));
     }
 
     private static Workshop workshop(JsonNode body) {
