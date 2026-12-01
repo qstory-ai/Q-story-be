@@ -47,6 +47,9 @@ spring:
     sql-migration-prefix: ""
     sql-migration-separator: "-"
     baseline-on-migrate: true
+    # Flyway 변수(${...}) 치환을 끈다. 108은 JSON을 달러 인용($json${...}$json$)으로 넣는데, Flyway가 그 "${"를
+    # 변수 시작으로 읽어 부팅이 멈췄다. 마이그레이션에서 Flyway 변수는 쓰지 않는다.
+    placeholder-replacement: false
     baseline-version: 0
   # 꼬마 기자단 기사 PDF를 보호자에게 보내는 SMTP. SMTP_HOST가 비어 있으면 보내지 않고 activity_report_mail에
   # SKIPPED(mail-disabled)로만 남긴다. 보내는 주소는 REPORT_MAIL_FROM, 없으면 SMTP_USERNAME을 쓴다.
