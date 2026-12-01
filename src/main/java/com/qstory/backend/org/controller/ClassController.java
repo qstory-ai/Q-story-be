@@ -228,6 +228,15 @@ public class ClassController {
         service.leaveClass(currentUserResolver.requireRole(Role.PARENT), studentId);
     }
 
+    @Operation(summary = "Get or issue a student's parent claim code",
+            description = "The owning DIRECTOR or the class's homeroom TUTOR. For a student with no linked parent, returns "
+                    + "the existing parentClaimCode or issues one. Used to put a signup QR on printed reports. 409 if a "
+                    + "parent is already linked.")
+    @PostMapping("/v1/classes/{classId}/students/{studentId}/parent-claim-code")
+    public ClassStudentResponse ensureParentClaimCode(@PathVariable UUID classId, @PathVariable UUID studentId) {
+        return service.ensureParentClaimCode(currentUserResolver.requireRole(Role.DIRECTOR, Role.TUTOR), classId, studentId);
+    }
+
     @Operation(summary = "Unlink a student's parent",
             description = "The owning DIRECTOR or the class's homeroom TUTOR. Releases a wrong parent link (e.g. someone "
                     + "who picked another child from the roster with the class code). The student stays on the roster as "
