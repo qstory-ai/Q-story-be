@@ -235,6 +235,8 @@ public class AccountErasureService {
         // 105: 아이 행은 가려진 채 남아 FK cascade가 돌지 않는다. 읽기 진행과 활동 기록(아이가 말한 내용)은 직접 지운다.
         readingProgressRepository.deleteAllOfParent(parentId);
         storyActivityRepository.deleteAllOfParent(parentId);
+        // 114: 아이 얼굴 사진은 가린 행에 남기지 않고 지운다.
+        jdbc.update("delete from child_photo where child_id in (select id from parent_child where parent_id = ?)", parentId);
         childRepository.maskAllOfParent(parentId, MASKED_CHILD_NAME, DEFAULT_CHILD_AVATAR_KEY, now);
     }
 
