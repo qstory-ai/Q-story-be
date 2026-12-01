@@ -124,6 +124,6 @@ public class StoryContentRepository {
         return new CastEntry(
                 castEntity.getSpeakerId(), castEntity.getRole().toLowerCase(), castEntity.getDisplayName(),
                 castEntity.getVoice(), castEntity.getProfile(), castEntity.getDirection(), castEntity.getSamePersonKey(),
-                castEntity.isMainCharacter());
+                castEntity.isMainCharacter(), castEntity.getIntro());
     }
 }

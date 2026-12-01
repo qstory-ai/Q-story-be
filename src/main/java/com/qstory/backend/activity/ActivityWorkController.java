@@ -78,7 +78,7 @@ public class ActivityWorkController {
         result.put("narratorId", resolved.primarySpeakerId()); result.put("activities", story.catalog().activities());
         // 인터뷰 대상은 이야기의 주인공만이다(115). 이야기꾼, 안내자 큐돌이, 조연(아빠 등)은 뺀다.
         result.put("characters", interviewees(story).stream()
-                .map(cast -> Map.of("id", cast.speakerId(), "name", cast.displayName())).toList());
+                .map(ActivityWorkController::character).toList());
         result.put("scenes", context.scenes(storyId));
         // 활동 문구(db/schema/108). 화면은 이 값이 비어 있으면 코드의 기본 문구를 쓴다.
         result.put("content", content == null ? Map.of() : content.resolve(story.storyId()));
@@ -158,6 +158,53 @@ public class ActivityWorkController {
         List<String> hints = ai.generateReporterHints(story.title(), context.facts(story), cast.displayName(), asked,
                 RequestDeadline.startingNow(config.requestTimeoutMs()));
         return Map.of("hints", hints, "version", OpenRouterClient.REPORTER_HINT_VERSION);
+    }
+
+    /** 인물 고르기 카드에 쓸 값. intro(117)는 있을 때만 넣는다. 예전 화면은 id · name만 읽는다. */
+    static Map<String, Object> character(com.qstory.backend.story.CastEntry cast) {
+        var item = new LinkedHashMap<String, Object>();
+        item.put("id", cast.speakerId()); item.put("name", cast.displayName());
+        if (cast.intro() != null && !cast.intro().isBlank()) item.put("intro", cast.intro());
+        return item;
+    }
+
+    /** kind는 NOTE(인물의 답을 노트 한 줄로) 또는 THOUGHT(아이 생각을 큐돌이가 되짚기). question은 NOTE일 때 아이가 한 질문이다. */
+    public record SummaryRequest(String activity, String selection, String kind, String question, String text, UUID sessionId) {}
+
+    /**
+     * 꼬마 기자단 짧은 요약(2차 수정안 31 · 32). AI가 실패하면 오류 대신 summarized=false로 돌려준다.
+     * NOTE는 받은 답을 그대로 summary에 담고, THOUGHT는 summary를 비운다. 화면은 그때 고쳐 쓰는 칸을 보여 준다.
+     */
+    @PostMapping("/activity-summaries")
+    public Map<String, Object> summaries(@PathVariable String storyId, @RequestBody SummaryRequest input) {
+        OpenRouterClient.ReporterSummaryKind kind;
+        try {
+            kind = OpenRouterClient.ReporterSummaryKind.valueOf(String.valueOf(input.kind()));
+        } catch (IllegalArgumentException error) {
+            kind = null;
+        }
+        if (!"REPORTER".equals(input.activity()) || kind == null || input.selection() == null || input.selection().isBlank()
+                || input.text() == null || input.text().isBlank() || input.text().length() > 1000
+                || (input.question() != null && input.question().length() > 240))
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "줄일 말을 확인해 줘.");
+        CurrentUser caller = users.currentOrNull();
+        var story = stories.resolveCompanionChatContext(storyId, "REPORTER", null, caller).story();
+        if (!story.catalog().activities().contains("REPORTER"))
+            throw ApiException.contractError(ErrorCode.STORY_CONTEXT_NOT_ALLOWED, "이 이야기에는 없는 활동이에요.");
+        var cast = guest(story, input.selection());
+        String text = input.text().strip();
+        String summary;
+        boolean summarized;
+        try {
+            summary = ai.summarizeReporterText(kind, story.title(), cast.displayName(), input.question(), text,
+                    RequestDeadline.startingNow(config.requestTimeoutMs()));
+            summarized = true;
+        } catch (RuntimeException error) {
+            log.warn("Reporter summary failed storyId={} kind={}: {}", story.storyId(), kind, error.getMessage());
+            summary = kind == OpenRouterClient.ReporterSummaryKind.NOTE ? text : "";
+            summarized = false;
+        }
+        return Map.of("summary", summary, "summarized", summarized, "version", OpenRouterClient.REPORTER_SUMMARY_VERSION);
     }
 
     private static boolean invalidTextList(List<String> values, int maxItems, int maxLength) {

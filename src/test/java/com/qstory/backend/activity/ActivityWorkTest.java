@@ -62,6 +62,56 @@ class ActivityWorkTest {
         assertThatThrownBy(() -> controller.hints("SLEEP", new ActivityWorkController.HintRequest("REPORTER", "SLEEP-SPK-DAD", UUID.randomUUID())))
                 .isInstanceOf(ApiException.class).hasMessageContaining("인터뷰할 친구");
     }
+    @Test void characterCardCarriesTheCastIntroOnlyWhenPresent() {
+        var cast = new LinkedHashMap<String, CastEntry>();
+        cast.put("DANI", new CastEntry("SLEEP-SPK-DANI", "character", "단이", "voice", null, null, null, true, "곰돌이를 구하고 싶은 친구"));
+        cast.put("DUDU", new CastEntry("SLEEP-SPK-DUDU", "character", "두두", "voice", null, null, null, true));
+        assertThat(controllerFor(cast).context("SLEEP").get("characters")).isEqualTo(List.of(
+                Map.of("id", "SLEEP-SPK-DANI", "name", "단이", "intro", "곰돌이를 구하고 싶은 친구"),
+                Map.of("id", "SLEEP-SPK-DUDU", "name", "두두")));
+    }
+    private ActivityWorkController summaryController(OpenRouterClient ai) {
+        var cast = new LinkedHashMap<String, CastEntry>();
+        cast.put("DUDU", new CastEntry("SLEEP-SPK-DUDU", "character", "두두", "voice", null, null, null, true));
+        cast.put("GUIDE", new CastEntry("SLEEP-SPK-GUIDE", "guide", "큐돌이", "voice", null, null, null));
+        var manifest = new StoryManifest("SLEEP", "sleep", "나 대신 좀 자 줘!", "v1", "INTERNAL", "p1", "r1", "n1", Map.of(), "c1", cast, false,
+                null, null, null, new StoryCatalogExtras(null, List.of(), List.of("REPORTER"), List.of()));
+        var registry = mock(StoryRegistryService.class);
+        when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
+                .thenReturn(new StoryRegistryService.ResolvedCompanionContext(manifest, "AUTHOR", "SLEEP-SPK-NARRATOR", List.of(), List.of(), List.of(), null, null));
+        return new ActivityWorkController(registry, mock(ActivityContextService.class), mock(CurrentUserResolver.class), ai, mock(RealtimeImageService.class),
+                mock(AppProperties.class), mock(ConversationRecordService.class), mock(ActivityRecordReader.class), mock(ActivityWorkRecordRepository.class));
+    }
+    @Test void noteSummaryUsesTheGuestNameAndFallsBackToTheRawAnswer() {
+        var ai = mock(OpenRouterClient.class);
+        when(ai.summarizeReporterText(eq(OpenRouterClient.ReporterSummaryKind.NOTE), eq("나 대신 좀 자 줘!"), eq("두두"),
+                eq("그 양말은 누구 거야?"), eq("단이가 제일 아끼는 노란 양말이야!"), any())).thenReturn("단이가 아끼는 노란 양말이다");
+        var controller = summaryController(ai);
+        assertThat(controller.summaries("SLEEP", new ActivityWorkController.SummaryRequest("REPORTER", "SLEEP-SPK-DUDU", "NOTE",
+                "그 양말은 누구 거야?", " 단이가 제일 아끼는 노란 양말이야! ", null)))
+                .containsEntry("summary", "단이가 아끼는 노란 양말이다").containsEntry("summarized", true)
+                .containsEntry("version", OpenRouterClient.REPORTER_SUMMARY_VERSION);
+        when(ai.summarizeReporterText(any(), anyString(), anyString(), any(), anyString(), any())).thenThrow(new IllegalStateException("timeout"));
+        assertThat(controller.summaries("SLEEP", new ActivityWorkController.SummaryRequest("REPORTER", "SLEEP-SPK-DUDU", "NOTE",
+                "그 양말은 누구 거야?", "노란 양말이야", null)))
+                .containsEntry("summary", "노란 양말이야").containsEntry("summarized", false);
+        assertThat(controller.summaries("SLEEP", new ActivityWorkController.SummaryRequest("REPORTER", "SLEEP-SPK-DUDU", "THOUGHT",
+                null, "장갑을 끼우면 좋겠어", null)))
+                .containsEntry("summary", "").containsEntry("summarized", false);
+    }
+    @Test void malformedSummaryInputNeverReachesTheProvider() {
+        var ai = mock(OpenRouterClient.class);
+        var controller = summaryController(ai);
+        for (var input : List.of(
+                new ActivityWorkController.SummaryRequest("AUTHOR", "SLEEP-SPK-DUDU", "NOTE", "q", "a", null),
+                new ActivityWorkController.SummaryRequest("REPORTER", "SLEEP-SPK-DUDU", "OTHER", "q", "a", null),
+                new ActivityWorkController.SummaryRequest("REPORTER", "SLEEP-SPK-DUDU", null, "q", "a", null),
+                new ActivityWorkController.SummaryRequest("REPORTER", "SLEEP-SPK-DUDU", "NOTE", "q", " ", null),
+                new ActivityWorkController.SummaryRequest("REPORTER", "SLEEP-SPK-DUDU", "NOTE", "q", "가".repeat(1001), null),
+                new ActivityWorkController.SummaryRequest("REPORTER", "SLEEP-SPK-GUIDE", "NOTE", "q", "a", null)))
+            assertThatThrownBy(() -> controller.summaries("SLEEP", input)).isInstanceOf(ApiException.class);
+        org.mockito.Mockito.verifyNoInteractions(ai);
+    }
     @Test void storyWithoutMainCharacterFallsBackToEveryCharacter() {
         var cast = new LinkedHashMap<String, CastEntry>();
         cast.put("DAD", new CastEntry("SLEEP-SPK-DAD", "character", "아빠", "voice", null, null, null));
