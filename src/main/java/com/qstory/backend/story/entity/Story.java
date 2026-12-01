@@ -4,6 +4,7 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import lombok.AllArgsConstructor;
@@ -101,4 +102,11 @@ public class Story {
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(columnDefinition = "jsonb")
     private List<String> activities;
+
+    /**
+     * 서재에 처음 올라온 때(db/schema/118). 서재 최신순 정렬에 쓴다.
+     * 처음 임포트할 때 한 번 정하고, 다시 임포트해도 바꾸지 않는다.
+     */
+    @Column(name = "published_at")
+    private Instant publishedAt;
 }
