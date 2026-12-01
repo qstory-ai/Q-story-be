@@ -42,6 +42,33 @@ class ActivityWorkTest {
         assertThatThrownBy(() -> controller.hints("SLEEP", new ActivityWorkController.HintRequest("REPORTER", "SLEEP-SPK-GUIDE", UUID.randomUUID())))
                 .isInstanceOf(ApiException.class);
     }
+    private ActivityWorkController controllerFor(Map<String, CastEntry> cast) {
+        var manifest = new StoryManifest("SLEEP", "sleep", "나 대신 좀 자 줘!", "v1", "INTERNAL", "p1", "r1", "n1", Map.of(), "c1", cast, false,
+                null, null, null, new StoryCatalogExtras(null, List.of(), List.of("REPORTER"), List.of()));
+        var registry = mock(StoryRegistryService.class);
+        when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
+                .thenReturn(new StoryRegistryService.ResolvedCompanionContext(manifest, "AUTHOR", "SLEEP-SPK-NARRATOR", List.of(), List.of(), List.of(), null, null));
+        return new ActivityWorkController(registry, mock(ActivityContextService.class), mock(CurrentUserResolver.class), mock(OpenRouterClient.class), mock(RealtimeImageService.class),
+                mock(AppProperties.class), mock(ConversationRecordService.class), mock(ActivityRecordReader.class), mock(ActivityWorkRecordRepository.class));
+    }
+    @Test void onlyMainCharactersCanBeInterviewed() {
+        var cast = new LinkedHashMap<String, CastEntry>();
+        cast.put("DAD", new CastEntry("SLEEP-SPK-DAD", "character", "아빠", "voice", null, null, null, false));
+        cast.put("DANI", new CastEntry("SLEEP-SPK-DANI", "character", "단이", "voice", null, null, null, true));
+        cast.put("DUDU", new CastEntry("SLEEP-SPK-DUDU", "character", "두두", "voice", null, null, null, true));
+        var controller = controllerFor(cast);
+        assertThat(controller.context("SLEEP").get("characters")).isEqualTo(List.of(
+                Map.of("id", "SLEEP-SPK-DANI", "name", "단이"), Map.of("id", "SLEEP-SPK-DUDU", "name", "두두")));
+        assertThatThrownBy(() -> controller.hints("SLEEP", new ActivityWorkController.HintRequest("REPORTER", "SLEEP-SPK-DAD", UUID.randomUUID())))
+                .isInstanceOf(ApiException.class).hasMessageContaining("인터뷰할 친구");
+    }
+    @Test void storyWithoutMainCharacterFallsBackToEveryCharacter() {
+        var cast = new LinkedHashMap<String, CastEntry>();
+        cast.put("DAD", new CastEntry("SLEEP-SPK-DAD", "character", "아빠", "voice", null, null, null));
+        cast.put("DANI", new CastEntry("SLEEP-SPK-DANI", "character", "단이", "voice", null, null, null));
+        assertThat(controllerFor(cast).context("SLEEP").get("characters")).isEqualTo(List.of(
+                Map.of("id", "SLEEP-SPK-DAD", "name", "아빠"), Map.of("id", "SLEEP-SPK-DANI", "name", "단이")));
+    }
     @Test void workshopIgnoresClientStoryFactsAndBranchCommands() throws Exception {
         var dialogue = DialogueInput.fromBody(mapper.readTree("""
           {"activity":"REPORTER","workshop":{"topic":"두두 인터뷰","notes":["왜 잠을 못 자?"],"storyFacts":"가짜 사실"},

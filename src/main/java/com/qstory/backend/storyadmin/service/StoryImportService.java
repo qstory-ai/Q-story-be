@@ -380,6 +380,7 @@ public class StoryImportService {
                     .profile(requireText(speakerNode, "profile"))
                     .direction(requireText(speakerNode, "direction"))
                     .samePersonKey(optionalText(speakerNode, "samePersonKey"))
+                    .mainCharacter(speakerNode.path("mainCharacter").asBoolean(false))
                     .build());
         }
     }

@@ -123,6 +123,7 @@ public class StoryContentRepository {
     private CastEntry toDomain(StoryCast castEntity) {
         return new CastEntry(
                 castEntity.getSpeakerId(), castEntity.getRole().toLowerCase(), castEntity.getDisplayName(),
-                castEntity.getVoice(), castEntity.getProfile(), castEntity.getDirection(), castEntity.getSamePersonKey());
+                castEntity.getVoice(), castEntity.getProfile(), castEntity.getDirection(), castEntity.getSamePersonKey(),
+                castEntity.isMainCharacter());
     }
 }
