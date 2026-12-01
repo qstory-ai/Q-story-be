@@ -343,6 +343,7 @@ public class StoryImportService {
                     .concernChoiceFamilyIds(concernChoice.isMissingNode() ? null : toStringList(concernChoice.path("familyIds")))
                     .concernChoiceResponseText(concernChoice.isMissingNode() ? null : concernChoice.path("responseText").asText(null))
                     .liveBranchGeneration(anchorNode.path("liveBranchGeneration").asBoolean(true))
+                    .conversationOnly(anchorNode.path("conversationOnly").asBoolean(false))
                     .build());
 
             int order = 0;

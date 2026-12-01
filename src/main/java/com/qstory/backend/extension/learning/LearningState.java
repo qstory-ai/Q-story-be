@@ -6,7 +6,8 @@ import java.util.Set;
 public record LearningState(
         String ageBand, int difficulty, int hintLevel, int successStreak,
         int turnIndex, String lastQuestionType, String peerPhase) {
-    public static final Set<String> AGE_BANDS = Set.of("UNKNOWN", "5-6", "7-9");
+    // 이전 클라이언트의 5-6/7-9도 수용한다.
+    public static final Set<String> AGE_BANDS = Set.of("UNKNOWN", "4-5", "6-7", "8-9", "5-6", "7-9");
     public static final Set<String> CROWD = Set.of("NONE", "COMPLETION", "RECALL", "OPEN_ENDED", "WH", "DISTANCING");
     public static final Set<String> PHASES = Set.of("PROMPT", "EXPAND", "REPEAT", "SUPPORT", "PAUSE");
     public LearningState {
@@ -20,6 +21,6 @@ public record LearningState(
         peerPhase = PHASES.contains(peerPhase == null ? "" : peerPhase) ? peerPhase : "PROMPT";
     }
     public static LearningState initial(String ageBand) {
-        return new LearningState(ageBand, "7-9".equals(ageBand) ? 2 : 1, 0, 0, 0, "NONE", "PROMPT");
+        return new LearningState(ageBand, Set.of("7-9", "8-9").contains(ageBand == null ? "" : ageBand) ? 2 : 1, 0, 0, 0, "NONE", "PROMPT");
     }
 }

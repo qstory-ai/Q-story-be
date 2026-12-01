@@ -29,12 +29,12 @@ public class ActivityRecordReader {
 
     public Session read(UUID sessionId, String activity, CurrentUser caller) {
         List<ConversationRecord> rows = caller == null
-                ? records.findTop40BySessionIdAndActivityAndUserIdIsNullOrderByRecordedAtAsc(sessionId, activity)
-                : records.findTop40BySessionIdAndActivityAndUserIdOrderByRecordedAtAsc(sessionId, activity, caller.userId());
+                ? records.findTop40BySessionIdAndActivityAndUserIdIsNullOrderByRecordedAtDesc(sessionId, activity)
+                : records.findTop40BySessionIdAndActivityAndUserIdOrderByRecordedAtDesc(sessionId, activity, caller.userId());
         List<String> openers = new ArrayList<>();
         List<Turn> turns = new ArrayList<>();
         String thought = "";
-        for (ConversationRecord row : rows) {
+        for (ConversationRecord row : rows.stream().sorted(java.util.Comparator.comparing(ConversationRecord::getRecordedAt)).toList()) {
             if (row.getKind() == ConversationRecordKind.ACTIVITY_QUESTION && notBlank(row.getResponseText())) {
                 openers.add(row.getResponseText().trim());
             } else if (row.getKind() == ConversationRecordKind.COMPANION_TURN && notBlank(row.getChildText()) && notBlank(row.getResponseText())) {

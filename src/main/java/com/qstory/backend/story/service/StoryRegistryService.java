@@ -49,9 +49,7 @@ public class StoryRegistryService {
     /**
      * primarySpeakerId/allowedSpeakerIds는 sceneId와 일치하는 anchor에서 가져온다 (companion chat은
      * anchor 단위가 아니라 scene 단위로 범위가 정해지지만, 그래도 허용된 voice/speaker 집합이 필요하다).
-     * forbiddenKnowledge는 현재 scene까지의 anchor만이 아니라 스토리 전체의 모든 anchor를 합집합으로
-     * 묶는다 - 이 데이터 모델에서 scene 순서를 재구성하는 것보다 단순하고, 더 안전하기도 하다
-     * (앞으로 나올 스포일러뿐 아니라 스토리 안의 모든 스포일러로부터 보호한다).
+     * 금지 지식은 현재 앵커와 아직 공개되지 않은 원작 사실로 제한한다. 이미 본 사실은 답할 수 있다.
      */
     public record ResolvedCompanionContext(
             StoryManifest story,
@@ -121,8 +119,11 @@ public class StoryRegistryService {
             primarySpeakerId = narrator.speakerId();
             allowedSpeakerIds = List.of(narrator.speakerId());
         }
-        List<String> forbiddenKnowledge = story.anchors().values().stream()
-                .flatMap(anchor -> anchor.forbiddenKnowledge().stream())
+        List<String> forbiddenKnowledge = java.util.stream.Stream.concat(
+                story.anchors().values().stream().filter(anchor -> story.knowledgeBoundaries().isEmpty() || anchor.sceneId().equals(sceneId))
+                        .flatMap(anchor -> anchor.forbiddenKnowledge().stream()),
+                com.qstory.backend.story.StoryKnowledgeBoundary.hiddenAt(story, sceneId).stream()
+                        .map(com.qstory.backend.story.StoryKnowledgeBoundary::fact))
                 .distinct()
                 .toList();
         // STT 힌트도 forbiddenKnowledge와 같은 이유로 scene 하나가 아니라 스토리 전체 anchor에서

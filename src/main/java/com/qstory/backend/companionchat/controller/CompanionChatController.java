@@ -147,7 +147,7 @@ public class CompanionChatController {
         }
         if (dialogue.workshop() != null) dialogue = dialogue.withWorkshopFacts(activityContext.facts(context.story()),
                 activityContext.sceneImageUrl(context.story().storyId(), dialogue.workshop().sceneId()));
-        if (!dialogue.isActivity() && learningAgeResolver != null) {
+        if (learningAgeResolver != null) {
             var learning = learningAgeResolver.apply(dialogue.learning(), attribution);
             if (learning != dialogue.learning()) dialogue = dialogue.withLearning(learning);
         }

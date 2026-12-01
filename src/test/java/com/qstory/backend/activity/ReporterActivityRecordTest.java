@@ -46,8 +46,10 @@ class ReporterActivityRecordTest {
                 null, null, null, new StoryCatalogExtras(null, List.of(), List.of("REPORTER"), List.of()));
     }
 
+    private long recordOrder;
+
     private ConversationRecord row(ConversationRecordKind kind, String child, String response, String route) {
-        return ConversationRecord.builder().id(UUID.randomUUID()).recordedAt(Instant.now()).kind(kind).sessionId(session)
+        return ConversationRecord.builder().id(UUID.randomUUID()).recordedAt(Instant.EPOCH.plusSeconds(recordOrder++)).kind(kind).sessionId(session)
                 .storyId("SLEEP").sceneId("REPORTER").activity("REPORTER").inputMode(ConversationInputMode.VOICE)
                 .childText(child).responseText(response).route(route).userId(parent.userId()).build();
     }
@@ -60,9 +62,18 @@ class ReporterActivityRecordTest {
         when(config.requestTimeoutMs()).thenReturn(40_000L);
     }
 
+    @Test void latestWindowIsRestoredToConversationOrder() {
+        var first = row(ConversationRecordKind.COMPANION_TURN, "처음 생각", "처음 답", "ANSWER");
+        var correction = row(ConversationRecordKind.COMPANION_TURN, "마지막 수정", "수정 답", "ANSWER");
+        when(ledger.findTop40BySessionIdAndActivityAndUserIdOrderByRecordedAtDesc(session, "REPORTER", parent.userId()))
+                .thenReturn(List.of(correction, first));
+        assertThat(new ActivityRecordReader(ledger).read(session, "REPORTER", parent).turns())
+                .extracting(ActivityRecordReader.Turn::question).containsExactly("처음 생각", "마지막 수정");
+    }
+
     @Test void paperUsesLedgerInterviewsAndStoresTheResult() {
         given();
-        when(ledger.findTop40BySessionIdAndActivityAndUserIdOrderByRecordedAtAsc(session, "REPORTER", parent.userId())).thenReturn(List.of(
+        when(ledger.findTop40BySessionIdAndActivityAndUserIdOrderByRecordedAtDesc(session, "REPORTER", parent.userId())).thenReturn(List.of(
                 row(ConversationRecordKind.ACTIVITY_QUESTION, "", "안녕, 나는 두두야. 뭐가 궁금해?", null),
                 row(ConversationRecordKind.COMPANION_TURN, "왜 잠을 안 자?", "잠자는 시간이 아까웠거든.", "ANSWER"),
                 row(ConversationRecordKind.COMPANION_TURN, "칼 가지고 놀래", "그건 위험해. 다른 얘기 하자.", "GENTLE_REDIRECT"),
@@ -102,10 +113,10 @@ class ReporterActivityRecordTest {
         when(users.currentOrNull()).thenReturn(null);
         when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
                 .thenReturn(new StoryRegistryService.ResolvedCompanionContext(story(), "REPORTER", "SLEEP-SPK-DUDU", List.of(), List.of(), List.of(), null, null));
-        when(ledger.findTop40BySessionIdAndActivityAndUserIdIsNullOrderByRecordedAtAsc(session, "REPORTER")).thenReturn(List.of());
+        when(ledger.findTop40BySessionIdAndActivityAndUserIdIsNullOrderByRecordedAtDesc(session, "REPORTER")).thenReturn(List.of());
         assertThatThrownBy(() -> controller.generate("SLEEP", new ActivityWorkController.WorkRequest(
                 "REPORTER", List.of(), session, "SLEEP-SPK-DUDU", null, null, null, null))).isInstanceOf(ApiException.class);
-        verify(ledger, never()).findTop40BySessionIdAndActivityAndUserIdOrderByRecordedAtAsc(any(), any(), any());
+        verify(ledger, never()).findTop40BySessionIdAndActivityAndUserIdOrderByRecordedAtDesc(any(), any(), any());
         verifyNoInteractions(ai, works);
     }
 
@@ -121,7 +132,7 @@ class ReporterActivityRecordTest {
 
     @Test void hintsSkipQuestionsAlreadyAskedInTheLedger() {
         given();
-        when(ledger.findTop40BySessionIdAndActivityAndUserIdOrderByRecordedAtAsc(session, "REPORTER", parent.userId())).thenReturn(List.of(
+        when(ledger.findTop40BySessionIdAndActivityAndUserIdOrderByRecordedAtDesc(session, "REPORTER", parent.userId())).thenReturn(List.of(
                 row(ConversationRecordKind.COMPANION_TURN, "왜 잠을 안 자?", "아까워서.", "ANSWER")));
         when(ai.generateReporterHints(anyString(), anyString(), anyString(), anyList(), any())).thenReturn(List.of("꿈은 꿔?"));
         assertThat(controller.hints("SLEEP", new ActivityWorkController.HintRequest("REPORTER", "SLEEP-SPK-DUDU", session)))

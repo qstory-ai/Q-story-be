@@ -79,4 +79,8 @@ public class StoryAnchor {
     @Column(nullable = false)
     @Builder.Default
     private boolean liveBranchGeneration = true;
+
+    /** 경험·상상 대화만 하는 질문초대. 원작 변경·시도 장면을 만들지 않는다. */
+    @Column(nullable = false)
+    private boolean conversationOnly;
 }
