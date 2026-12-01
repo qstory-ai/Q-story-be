@@ -68,7 +68,7 @@ class ReporterActivityRecordTest {
                 row(ConversationRecordKind.COMPANION_TURN, "칼 가지고 놀래", "그건 위험해. 다른 얘기 하자.", "GENTLE_REDIRECT"),
                 row(ConversationRecordKind.COMPANION_TURN, "꿈은 꿔?", "응, 하늘을 나는 꿈!", "ANSWER"),
                 row(ConversationRecordKind.ACTIVITY_THOUGHT, "두두도 잠이 필요해", null, null)));
-        when(works.countByUserIdAndActivityAndChildId(parent.userId(), "REPORTER", child)).thenReturn(1L);
+        when(works.countOtherSessionsOfChild(parent.userId(), "REPORTER", child, session)).thenReturn(1L);
         when(ai.generateReporterPaper(any(), any())).thenReturn(new OpenRouterClient.ReporterPaper(
                 "두두가 잠을 안 잔 까닭", "본문", "두두의 방", "왜 안 잤을까?", List.of(1), "꿈을 물어본 게 멋졌어!", "model-a"));
 
