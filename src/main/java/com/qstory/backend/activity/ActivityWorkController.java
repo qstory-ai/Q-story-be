@@ -23,6 +23,7 @@ import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 /**
@@ -45,13 +46,23 @@ public class ActivityWorkController {
     private final ConversationRecordService records;
     private final ActivityRecordReader reader;
     private final ActivityWorkRecordRepository works;
+    private final ActivityContentService content;
 
+    @Autowired
+    public ActivityWorkController(StoryRegistryService stories, ActivityContextService context,
+            CurrentUserResolver users, OpenRouterClient ai, RealtimeImageService images, AppProperties config,
+            ConversationRecordService records, ActivityRecordReader reader, ActivityWorkRecordRepository works,
+            ActivityContentService content) {
+        this.stories = stories; this.context = context; this.users = users;
+        this.ai = ai; this.images = images; this.config = config;
+        this.records = records; this.reader = reader; this.works = works; this.content = content;
+    }
+
+    /** 활동 문구 없이 만드는 테스트용 생성자. */
     public ActivityWorkController(StoryRegistryService stories, ActivityContextService context,
             CurrentUserResolver users, OpenRouterClient ai, RealtimeImageService images, AppProperties config,
             ConversationRecordService records, ActivityRecordReader reader, ActivityWorkRecordRepository works) {
-        this.stories = stories; this.context = context; this.users = users;
-        this.ai = ai; this.images = images; this.config = config;
-        this.records = records; this.reader = reader; this.works = works;
+        this(stories, context, users, ai, images, config, records, reader, works, null);
     }
 
     @GetMapping("/activity-context")
@@ -65,6 +76,8 @@ public class ActivityWorkController {
         result.put("characters", story.cast().values().stream().filter(ActivityWorkController::interviewable)
                 .map(cast -> Map.of("id", cast.speakerId(), "name", cast.displayName())).toList());
         result.put("scenes", context.scenes(storyId));
+        // 활동 문구(db/schema/108). 화면은 이 값이 비어 있으면 코드의 기본 문구를 쓴다.
+        result.put("content", content == null ? Map.of() : content.resolve(story.storyId()));
         return result;
     }
 
@@ -188,8 +201,12 @@ public class ActivityWorkController {
             images.generateAsync(job, prompt, List.of());
             result.put("imageJobId", job.getId().toString());
         }
+        // 아이가 확인한 노트와 그림 작업 id를 결과와 같은 행에 남겨, 어떤 생각으로 무엇을 만들었는지 다시 볼 수 있게 한다.
+        var layout = new LinkedHashMap<String, Object>();
+        layout.put("notes", input.notes());
+        if (result.get("imageJobId") != null) layout.put("imageJobId", result.get("imageJobId"));
         result.put("id", saveWork(story.storyId(), input.activity(), attribution, work.path("title").asText(),
-                work.path("body").asText(), Map.of(), null, OpenRouterClient.ACTIVITY_WORK_VERSION));
+                work.path("body").asText(), layout, null, OpenRouterClient.ACTIVITY_WORK_VERSION));
         return result;
     }
 

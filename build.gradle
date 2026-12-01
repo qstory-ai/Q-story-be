@@ -42,6 +42,11 @@ dependencies {
     // 발송 자체는 java.net.http로 한다(push/service/FcmClient). firebase-admin은 쓰지 않는다.
     implementation 'com.google.auth:google-auth-library-oauth2-http:1.54.0'
 
+    // 꼬마 기자단 기사를 보호자에게 보내는 메일(SMTP)과 첨부 PDF. 메일 서버는 SMTP_* 환경변수로 정한다(application.yml).
+    implementation 'org.springframework.boot:spring-boot-starter-mail'
+    // PDF는 PDFBox로 직접 그린다. 한글 글꼴은 resources/fonts의 나눔고딕(OFL)을 넣어 쓴다.
+    implementation 'org.apache.pdfbox:pdfbox:3.0.3'
+
     compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'
 
