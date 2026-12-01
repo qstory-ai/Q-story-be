@@ -45,7 +45,7 @@ public class NarrationPipelineService {
         }
         CastEntry cast = context.cast();
         try {
-            String ttsInput = voiceCastService.buildGeminiTtsPerformanceInput(storyId, speakerId, text);
+            var ttsInput = voiceCastService.buildGeminiTtsPerformanceInput(storyId, speakerId, text);
             SynthesizedAudio generated = geminiTtsClient.synthesize(ttsInput, cast.voice(), 1.0, deadline);
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("ok", true);
@@ -78,7 +78,7 @@ public class NarrationPipelineService {
         }
         CastEntry cast = context.cast();
         try {
-            String ttsInput = voiceCastService.buildGeminiTtsPerformanceInput(storyId, speakerId, text);
+            var ttsInput = voiceCastService.buildGeminiTtsPerformanceInput(storyId, speakerId, text);
             SynthesizedAudioStream generated = (prefetch ? prefetchTtsClient : geminiTtsClient).synthesizeStream(ttsInput, cast.voice(), 1.0, deadline);
             return new StreamResult(true, null, generated);
         } catch (AbortException abort) {

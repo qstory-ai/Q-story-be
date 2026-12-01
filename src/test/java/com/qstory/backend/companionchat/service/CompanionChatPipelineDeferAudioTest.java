@@ -67,7 +67,7 @@ class CompanionChatPipelineDeferAudioTest {
         assertThat(result.get("responseText")).isEqualTo("처음 보는 할머니야. 너는 어떤 분 같아?");
         assertThat(result.get("audioDeferred")).isEqualTo(true);
         assertThat(result).doesNotContainKeys("audio", "ttsFailureCode");
-        verify(tts, never()).synthesize(anyString(), anyString(), anyDouble(), any());
+        verify(tts, never()).synthesize(any(), anyString(), anyDouble(), any());
         // 대화 원장에는 라우팅 프롬프트와 그레텔 대화 프롬프트 버전이 함께 남는다(실패해 보기 스위치를 끄면 V2).
         verify(records).recordCompanionTurn(
                 any(), any(), any(), any(), any(),
