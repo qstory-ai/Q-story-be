@@ -9,25 +9,34 @@ import com.qstory.backend.common.error.ErrorCode;
 import com.qstory.backend.entitlement.service.EntitlementService;
 import com.qstory.backend.identity.security.CurrentUser;
 import com.qstory.backend.story.dto.StoryCatalogEntry;
+import com.qstory.backend.story.repository.StoryRepository;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 /** StoryRegistry에 대한 공개 목록 조회/단건 조회로, 카탈로그 메타데이터로 축소된 형태다 (StoryCatalogEntry 참고). */
 @Service
 public class StoryCatalogService {
+    private static final Logger log = LoggerFactory.getLogger(StoryCatalogService.class);
 
     private final StoryRegistry registry;
     private final EntitlementService entitlementService;
     private final StoryAssetUrls assetUrls;
+    private final StoryRepository stories;
 
     public StoryCatalogService(
-            StoryRegistry registry, EntitlementService entitlementService, StoryAssetUrls assetUrls) {
+            StoryRegistry registry, EntitlementService entitlementService, StoryAssetUrls assetUrls,
+            StoryRepository stories) {
         this.registry = registry;
         this.entitlementService = entitlementService;
         this.assetUrls = assetUrls;
+        this.stories = stories;
     }
 
     /**
@@ -38,9 +47,10 @@ public class StoryCatalogService {
      * 필터링하거나 표시를 추가해야 한다.
      */
     public List<StoryCatalogEntry> list() {
+        Map<String, StoryRepository.CatalogStats> stats = stats();
         return registry.all().stream()
                 .filter(story -> !StoryAvailability.RETIRED.equals(story.availability()))
-                .map(this::toEntry)
+                .map(story -> toEntry(story, stats.get(story.storyId())))
                 .sorted(Comparator.comparing(StoryCatalogEntry::storyId))
                 .toList();
     }
@@ -52,18 +62,33 @@ public class StoryCatalogService {
             throw ApiException.contractError(ErrorCode.STORY_NOT_REGISTERED, "요청한 작품이 등록되어 있지 않아요.");
         }
         entitlementService.assertAccessible(story, callerOrNull);
-        return toEntry(story);
+        return toEntry(story, stats().get(storyId));
+    }
+
+    /**
+     * 인기(읽기 시작한 아이 수)와 서재에 올라온 때. 이야기마다 숫자 하나씩만 모아 오는 쿼리 한 번이다.
+     * 정렬 값이 없어도 서재는 떠야 하므로 읽기에 실패하면 빈 값으로 넘어간다. 화면은 그때 가나다순을 쓴다.
+     */
+    private Map<String, StoryRepository.CatalogStats> stats() {
+        Map<String, StoryRepository.CatalogStats> result = new HashMap<>();
+        try {
+            for (StoryRepository.CatalogStats row : stories.catalogStats()) result.put(row.getStoryId(), row);
+        } catch (RuntimeException failure) {
+            log.warn("story-catalog.stats-failed reason={}", failure.getClass().getSimpleName());
+        }
+        return result;
     }
 
     /** 커버 이미지는 DB의 예전 public/ 경로가 아니라 삽화 버킷의 공개 URL로 내려간다(StoryAssetUrls.forCover). */
-    private StoryCatalogEntry toEntry(StoryManifest story) {
+    private StoryCatalogEntry toEntry(StoryManifest story, StoryRepository.CatalogStats stats) {
         StoryCatalogExtras catalog = story.catalog();
         return new StoryCatalogEntry(
                 story.storyId(), story.slug(), story.title(), story.availability(),
                 story.contentVersion(), story.castVersion(),
                 assetUrls.forCover(story.slug(), story.coverImageUrl()), story.description(), story.category(),
                 story.requiresEntitlement(),
-                catalog.author(), catalog.keywords(), catalog.chapters().size(), activitiesOf(catalog));
+                catalog.author(), catalog.keywords(), catalog.chapters().size(), activitiesOf(catalog),
+                stats == null ? null : stats.getPopularity(), stats == null ? null : stats.getPublishedAt());
     }
 
     /** 책 상세의 챕터 보기. 장면 제목만 내려가고 본문은 /content에서만 받는다. 404와 402는 단건 조회와 같다. */

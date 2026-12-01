@@ -145,6 +145,8 @@ public class StoryImportService {
         story.setRoutePolicyVersion(requireText(routeContext, "routePolicyVersion"));
         story.setResponseTextNormalizationVersion(requireText(routeContext, "responseTextNormalizationVersion"));
         story.setCastVersion(requireText(cast, "castVersion"));
+        // 서재 최신순 정렬 기준(db/schema/118). 처음 올라온 때만 적고 다시 임포트해도 그대로 둔다.
+        if (story.getPublishedAt() == null) story.setPublishedAt(java.time.Instant.now());
 
         Map<String, Object> extras = new LinkedHashMap<>();
         extras.put("source", toMap(generatedContent.path("source")));
