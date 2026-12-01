@@ -398,6 +398,11 @@ public class OpenRouterClient {
 
     public static final String ACTIVITY_QUESTION_VERSION = "QDORI_QUESTION_V1";
 
+    /** OpenRouter는 절대 http(s) 주소만 받는다. 상대 경로를 그대로 보내면 요청 전체가 400으로 실패하니 그림 없이 보낸다. */
+    static boolean isFetchableImageUrl(String url) {
+        return url != null && (url.startsWith("https://") || url.startsWith("http://"));
+    }
+
     /** Separate generation from child messages: no invented child turn or cached opening script. */
     public String generateActivityQuestion(ActivityQuestionInput input, RequestDeadline deadline) {
         try {
@@ -427,7 +432,7 @@ public class OpenRouterClient {
                     """;
             ObjectNode root = (ObjectNode) objectMapper.readTree(buildStructuredBody(llmModel, prompt + ChildDialogueProfile.prompt(input.ageBand()), List.of(),
                     payload.toString(), schema, "activity_question", 500, 0.85));
-            if ("PRE_READING".equals(input.activity()) && input.coverImageUrl() != null && !input.coverImageUrl().isBlank()) {
+            if ("PRE_READING".equals(input.activity()) && isFetchableImageUrl(input.coverImageUrl())) {
                 ObjectNode user = (ObjectNode) root.path("messages").get(1);
                 ArrayNode content = user.putArray("content");
                 content.addObject().put("type", "text").put("text", payload.toString());
@@ -1356,7 +1361,7 @@ public class OpenRouterClient {
         userMessage.put("role", "user");
         // 장면 대사(캐스트 이름)·금지 지식 문구에 남은 "노파"가 AI에 닿지 않게 보내는 글도 거른다.
         String text = request.terms().apply(companionUserPayload(request).toString());
-        if (request.dialogue().preReading() && request.coverImageUrl() != null && !request.coverImageUrl().isBlank()) {
+        if (request.dialogue().preReading() && isFetchableImageUrl(request.coverImageUrl())) {
             ArrayNode content = userMessage.putArray("content");
             content.addObject().put("type", "text").put("text", text);
             content.addObject().put("type", "image_url").putObject("image_url").put("url", request.coverImageUrl());
@@ -1391,7 +1396,7 @@ public class OpenRouterClient {
         if (request.dialogue().preReading()) {
             payload.put("activity", "PRE_READING");
             payload.put("bookTitle", request.storyTitle());
-            payload.put("coverProvided", request.coverImageUrl() != null && !request.coverImageUrl().isBlank());
+            payload.put("coverProvided", isFetchableImageUrl(request.coverImageUrl()));
         }
         if (request.dialogue().robot() != null) {
             payload.put("activity", "ROBOT");
