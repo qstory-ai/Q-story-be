@@ -10,7 +10,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.qstory.backend.choicecopy.service.ChoiceCopyService;
 import com.qstory.backend.companionchat.DialogueInput;
 import com.qstory.backend.config.AppProperties;
 import com.qstory.backend.story.ActionFamily;
@@ -37,10 +36,9 @@ class CompanionTryAndFailTest {
 
     private OpenRouterClient client() {
         RoutePromptService prompts = mock(RoutePromptService.class);
-        when(prompts.requirePrompt(anyString()))
-                .thenReturn(new RoutePromptService.Prompt("system", "instruction", "위험한 행동은 막는다."));
+        when(prompts.requireCompanionSafetyFragment(anyString())).thenReturn("위험한 행동은 막는다.");
         return new OpenRouterClient(
-                HttpClient.newHttpClient(), objectMapper, new RouteResultValidator(mock(ChoiceCopyService.class)),
+                HttpClient.newHttpClient(), objectMapper, new ResponseTextNormalizer(),
                 prompts, mock(AppProperties.class, RETURNS_DEEP_STUBS));
     }
 
@@ -445,8 +443,8 @@ class CompanionTryAndFailTest {
 
     @Test
     void ledgerVersionFollowsTheSwitch() {
-        assertThat(OpenRouterClient.companionPromptVersion(true)).isEqualTo("GRETEL_DIALOGUE_V9");
-        assertThat(OpenRouterClient.COMPANION_PROMPT_VERSION).isEqualTo("GRETEL_DIALOGUE_V2_2");
+        assertThat(OpenRouterClient.companionPromptVersion(true)).isEqualTo("GRETEL_DIALOGUE_V10");
+        assertThat(OpenRouterClient.COMPANION_PROMPT_VERSION).isEqualTo("CHILD_LED_DIALOGUE_V3");
         assertThat(OpenRouterClient.companionPromptVersion(false)).isEqualTo(OpenRouterClient.COMPANION_PROMPT_VERSION);
     }
     @Test

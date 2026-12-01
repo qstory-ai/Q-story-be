@@ -1,11 +1,13 @@
 package com.qstory.backend.story.repository;
 
-import com.qstory.backend.common.enums.FamilyOrigin;
+import com.qstory.backend.story.FamilyOrigin;
 import com.qstory.backend.story.ActionFamily;
 import com.qstory.backend.story.Anchor;
 import com.qstory.backend.story.CastEntry;
 import com.qstory.backend.story.ConcernChoice;
+import com.qstory.backend.story.StoryCatalogExtras;
 import com.qstory.backend.story.StoryManifest;
+import com.qstory.backend.story.entity.StoryScene;
 import com.qstory.backend.story.entity.Story;
 import com.qstory.backend.story.entity.StoryActionFamily;
 import com.qstory.backend.story.entity.StoryAnchor;
@@ -26,10 +28,13 @@ public class StoryContentRepository {
     private final StoryAnchorRepository anchorRepository;
     private final StoryActionFamilyRepository familyRepository;
     private final StoryCastRepository castRepository;
+    private final StorySceneRepository sceneRepository;
 
     public StoryContentRepository(
             StoryRepository storyRepository, StoryAnchorRepository anchorRepository,
-            StoryActionFamilyRepository familyRepository, StoryCastRepository castRepository) {
+            StoryActionFamilyRepository familyRepository, StoryCastRepository castRepository,
+            StorySceneRepository sceneRepository) {
+        this.sceneRepository = sceneRepository;
         this.storyRepository = storyRepository;
         this.anchorRepository = anchorRepository;
         this.familyRepository = familyRepository;
@@ -67,7 +72,17 @@ public class StoryContentRepository {
                 storyEntity.getAvailability(), storyEntity.getRoutePromptVersion(),
                 storyEntity.getRoutePolicyVersion(), storyEntity.getResponseTextNormalizationVersion(),
                 anchors, storyEntity.getCastVersion(), cast, storyEntity.isRequiresEntitlement(),
-                storyEntity.getCoverImageUrl(), storyEntity.getDescription(), storyEntity.getCategory());
+                storyEntity.getCoverImageUrl(), storyEntity.getDescription(), storyEntity.getCategory(),
+                catalogOf(storyEntity));
+    }
+
+    private StoryCatalogExtras catalogOf(Story storyEntity) {
+        List<StoryCatalogExtras.Chapter> chapters = new ArrayList<>();
+        for (StoryScene scene : sceneRepository.findByStory_IdOrderBySequenceAsc(storyEntity.getId())) {
+            chapters.add(new StoryCatalogExtras.Chapter(scene.getId(), chapters.size() + 1, scene.getTitle()));
+        }
+        return new StoryCatalogExtras(
+                storyEntity.getAuthor(), storyEntity.getKeywords(), storyEntity.getActivities(), chapters);
     }
 
     private Anchor toDomain(StoryAnchor anchorEntity, List<ActionFamily> families) {

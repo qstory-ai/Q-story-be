@@ -1,8 +1,9 @@
 package com.qstory.backend.identity.service;
 
 import com.qstory.backend.bookmark.repository.BookmarkRepository;
-import com.qstory.backend.common.util.StorageDeletionRetry;
-import com.qstory.backend.common.util.SupabaseStorageClient;
+import com.qstory.backend.childstory.repository.ChildReadingProgressRepository;
+import com.qstory.backend.childstory.repository.ChildStoryActivityRepository;
+import com.qstory.backend.common.storage.SupabaseStorageClient;
 import com.qstory.backend.config.AppProperties;
 import com.qstory.backend.conversationrecord.repository.ConversationRecordRepository;
 import com.qstory.backend.feedback.repository.ImprovementFeedbackRepository;
@@ -76,10 +77,13 @@ public class AccountErasureService {
 
     private static final String DELETE_JOIN_REQUESTS = "delete from public.organization_join_request where tutor_id = ?";
     static final String DELETE_LOGIN_LOG = "delete from public.auth_login_log where user_id = ?";
+    static final String DELETE_ACTIVITY_WORK = "delete from public.activity_work where user_id = ?";
 
     private final AppUserRepository userRepository;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
     private final BookmarkRepository bookmarkRepository;
+    private final ChildReadingProgressRepository readingProgressRepository;
+    private final ChildStoryActivityRepository storyActivityRepository;
     private final NotificationRepository notificationRepository;
     private final NotificationSettingsRepository notificationSettingsRepository;
     private final ImprovementFeedbackRepository improvementFeedbackRepository;
@@ -115,7 +119,10 @@ public class AccountErasureService {
             StorageDeletionRetry storageDeletionRetry, AppProperties config,
             RecordingConsentService recordingConsentService, InteractionService interactionService,
             PushDeviceTokenRepository pushDeviceTokenRepository, JdbcTemplate jdbc,
-            TokenVersionCheck tokenVersionCheck) {
+            TokenVersionCheck tokenVersionCheck, ChildReadingProgressRepository readingProgressRepository,
+            ChildStoryActivityRepository storyActivityRepository) {
+        this.readingProgressRepository = readingProgressRepository;
+        this.storyActivityRepository = storyActivityRepository;
         this.jdbc = jdbc;
         this.tokenVersionCheck = tokenVersionCheck;
         this.userRepository = userRepository;
@@ -176,6 +183,8 @@ public class AccountErasureService {
         jdbc.update(DELETE_LOGIN_LOG, userId);
         improvementFeedbackRepository.deleteAllByUserId(userId);
         conversationRecordRepository.deleteAllByUserId(userId);
+        // AI가 만든 활동 결과(db/schema/107). 아이의 인터뷰 원문이 들어 있어 원장과 함께 지운다.
+        jdbc.update(DELETE_ACTIVITY_WORK, userId);
 
         String profileObject = user.getProfileImageObjectName();
         user.setProfileImageObjectName(null);
@@ -217,10 +226,14 @@ public class AccountErasureService {
         }
         storyCompletionRepository.deleteHomeSessionsOf(parentId);
         storyCompletionRepository.clearParentAccessOf(parentId);
+        // 105: 아이 행은 가려진 채 남아 FK cascade가 돌지 않는다. 읽기 진행과 활동 기록(아이가 말한 내용)은 직접 지운다.
+        readingProgressRepository.deleteAllOfParent(parentId);
+        storyActivityRepository.deleteAllOfParent(parentId);
         childRepository.maskAllOfParent(parentId, MASKED_CHILD_NAME, DEFAULT_CHILD_AVATAR_KEY, now);
     }
 
     private void eraseTutorData(UUID tutorId) {
+        jdbc.update("delete from tutor_story_activity where owner_id = ?", tutorId);
         // 기관 반: 학생은 반에 남기고 담임만 비운다(기관 명단·수업·기록은 기관 것).
         organizationTutorRepository.findByTutor_IdOrderByJoinedAtAsc(tutorId)
                 .forEach(link -> organizationTutorService.detachTutor(link.getOrganization().getId(), tutorId));

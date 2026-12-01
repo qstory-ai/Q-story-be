@@ -10,7 +10,7 @@ import static org.mockito.Mockito.when;
 
 import com.qstory.backend.common.util.ChildAge;
 import com.qstory.backend.conversationrecord.ConversationAttribution;
-import com.qstory.backend.common.enums.ConversationInputMode;
+import com.qstory.backend.conversationrecord.ConversationInputMode;
 import com.qstory.backend.parent.child.entity.Child;
 import com.qstory.backend.parent.child.repository.ChildRepository;
 import com.qstory.backend.tutor.entity.TutorStudent;

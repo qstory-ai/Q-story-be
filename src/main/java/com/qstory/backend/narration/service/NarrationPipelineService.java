@@ -11,7 +11,7 @@ import com.qstory.backend.provider.ProviderReadiness;
 import com.qstory.backend.provider.gemini.util.GeminiTtsClient;
 import com.qstory.backend.provider.openrouter.SynthesizedAudio;
 import com.qstory.backend.provider.openrouter.SynthesizedAudioStream;
-import com.qstory.backend.question.dto.AudioPayload;
+import com.qstory.backend.provider.audio.AudioPayload;
 import com.qstory.backend.story.CastEntry;
 import com.qstory.backend.story.service.StoryRegistryService.ResolvedNarrationContext;
 import com.qstory.backend.voicecast.service.VoiceCastService;
@@ -45,7 +45,7 @@ public class NarrationPipelineService {
         }
         CastEntry cast = context.cast();
         try {
-            String ttsInput = voiceCastService.buildGeminiTtsPerformanceInput(storyId, speakerId, text);
+            var ttsInput = voiceCastService.buildGeminiTtsPerformanceInput(storyId, speakerId, text);
             SynthesizedAudio generated = geminiTtsClient.synthesize(ttsInput, cast.voice(), 1.0, deadline);
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("ok", true);
@@ -78,7 +78,7 @@ public class NarrationPipelineService {
         }
         CastEntry cast = context.cast();
         try {
-            String ttsInput = voiceCastService.buildGeminiTtsPerformanceInput(storyId, speakerId, text);
+            var ttsInput = voiceCastService.buildGeminiTtsPerformanceInput(storyId, speakerId, text);
             SynthesizedAudioStream generated = (prefetch ? prefetchTtsClient : geminiTtsClient).synthesizeStream(ttsInput, cast.voice(), 1.0, deadline);
             return new StreamResult(true, null, generated);
         } catch (AbortException abort) {

@@ -30,6 +30,7 @@ class AccountErasureCoverageTest {
             Map.entry("password_reset_token.user_id", "삭제"),
             Map.entry("auth_login_log.user_id", "삭제(로그인 기록)"),
             Map.entry("story_completion.user_id", "보호자 가정 기록·선생님 개인 기록 삭제, 기관 반 수업 기록은 보존"),
+            Map.entry("tutor_story_activity.owner_id", "삭제(선생님 독후활동 기록)"),
             Map.entry("tutor_student.tutor_id", "개인 반 학생 삭제, 기관 반 학생은 담임만 비움"),
             Map.entry("tutor_student.linked_parent_user_id", "연결 해제"),
             Map.entry("improvement_feedback.user_id", "삭제"),

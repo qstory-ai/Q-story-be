@@ -1,5 +1,6 @@
 package com.qstory.backend.companionchat.controller;
 
+import com.qstory.backend.companionchat.CompanionAudioRequest;
 import com.qstory.backend.companionchat.DialogueInput;
 import com.qstory.backend.story.Anchor;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -15,10 +16,9 @@ import com.qstory.backend.companionchat.repository.CompanionChatTurnRepository;
 import com.qstory.backend.companionchat.service.CompanionChatPipelineService;
 import com.qstory.backend.config.AppProperties;
 import com.qstory.backend.identity.security.CurrentUserResolver;
-import com.qstory.backend.common.enums.ConversationInputMode;
+import com.qstory.backend.conversationrecord.ConversationInputMode;
 import com.qstory.backend.conversationrecord.ConversationAttribution;
 import com.qstory.backend.conversationrecord.util.ConversationAttributionParser;
-import com.qstory.backend.question.util.QuestionContractValidator;
 import com.qstory.backend.story.service.StoryRegistryService;
 import com.qstory.backend.story.service.StoryRegistryService.ResolvedCompanionContext;
 import io.swagger.v3.oas.annotations.Operation;
@@ -35,7 +35,6 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -54,29 +53,28 @@ public class CompanionChatController {
 
     private final AppProperties config;
     private final ObjectMapper objectMapper;
-    private final QuestionContractValidator contractValidator;
     private final StoryRegistryService storyRegistryService;
     private final CompanionChatPipelineService pipeline;
     private final CompanionChatTurnRepository turnRepository;
     private final CurrentUserResolver currentUserResolver;
     private final ConversationAttributionParser attributionParser;
     private final boolean replyStreaming;
+    private final com.qstory.backend.activity.ActivityContextService activityContext;
 
     public CompanionChatController(
-            AppProperties config, ObjectMapper objectMapper, QuestionContractValidator contractValidator,
+            AppProperties config, ObjectMapper objectMapper,
             StoryRegistryService storyRegistryService, CompanionChatPipelineService pipeline,
             CompanionChatTurnRepository turnRepository, CurrentUserResolver currentUserResolver,
-            ConversationAttributionParser attributionParser,
-            @Value("${qstory.voice-streaming.companion-reply:true}") boolean replyStreaming) {
+            ConversationAttributionParser attributionParser, com.qstory.backend.activity.ActivityContextService activityContext) {
+        this.activityContext = activityContext;
         this.config = config;
         this.objectMapper = objectMapper;
-        this.contractValidator = contractValidator;
         this.storyRegistryService = storyRegistryService;
         this.pipeline = pipeline;
         this.turnRepository = turnRepository;
         this.currentUserResolver = currentUserResolver;
         this.attributionParser = attributionParser;
-        this.replyStreaming = replyStreaming;
+        this.replyStreaming = config.voiceStreaming().companionReply();
     }
 
     // QStory Extension Kit: StoryPal 나이대를 아이 프로필에서 채운다. 없으면(테스트 등) 요청 그대로.
@@ -109,7 +107,7 @@ public class CompanionChatController {
                     content = @Content(schema = @Schema(implementation = FailureBody.class)))
     })
     @io.swagger.v3.oas.annotations.parameters.RequestBody(
-            description = "{storyId, sceneId, conversationId, transcript, speakerId?, childId?, tutorStudentId?, lessonId?, inputMode?, "
+            description = "{storyId, sceneId, conversationId, transcript, activity?: PRE_READING|ROBOT, robot?: {topic: APPEARANCE|JOB|REASON, notes: [appearance, job, reason]}, speakerId?, childId?, tutorStudentId?, lessonId?, inputMode?, "
                     + "history?: [{role: CHILD|CHARACTER, text}], scene?: {title, storySoFar[], recentLines[], visual}, "
                     + "executedActions?: [], anchorId? (question invite), wrapUp?: NONE|SUGGEST_RETURN|CLOSE, "
                     + "help?: {step, total, hint} (help button inside a question invite - reply follows the hint in context), "
@@ -120,10 +118,18 @@ public class CompanionChatController {
     public void sendMessage(HttpServletRequest request, HttpServletResponse response) throws IOException {
         JsonNode body = HttpBodyReader.readJsonBody(request, objectMapper);
         String storyId = requireText(body, "storyId");
-        String sceneId = requireText(body, "sceneId");
+        DialogueInput dialogue = DialogueInput.fromBody(body);
+        String sceneId = dialogue.isActivity() ? dialogue.activitySceneId() : requireText(body, "sceneId");
+        if (dialogue.robot() != null && !DialogueInput.ROBOT_TOPICS.contains(dialogue.robot().topic())) {
+            throw ApiException.contractError(ErrorCode.INVALID_COMPANION_CHAT_REQUEST, "로봇 설계 질문을 확인해 주세요.");
+        }
         UUID conversationId = requireUuid(body, "conversationId");
         String transcript = requireText(body, "transcript");
-        String speakerId = body.path("speakerId").isTextual() ? body.path("speakerId").asText() : null;
+        if (dialogue.isActivity() && transcript.length() > DialogueInput.MAX_TEXT) {
+            throw ApiException.contractError(ErrorCode.INVALID_COMPANION_CHAT_REQUEST, "한 번에 240자까지 이야기해 주세요.");
+        }
+        String speakerId = (!dialogue.isActivity() || "REPORTER".equals(dialogue.activity())) && body.path("speakerId").isTextual()
+                ? body.path("speakerId").asText() : null;
 
         long recentTurns = turnRepository.countByConversationIdAndOccurredAtAfter(
                 conversationId, Instant.now().minus(RATE_LIMIT_WINDOW));
@@ -136,13 +142,13 @@ public class CompanionChatController {
         ResolvedCompanionContext context = storyRegistryService.resolveCompanionChatContext(
                 storyId, sceneId, speakerId, caller);
         ConversationAttribution attribution = attributionParser.fromBody(body, ConversationInputMode.TEXT, caller);
-        DialogueInput dialogue = DialogueInput.fromBody(body);
-        if (learningAgeResolver != null) {
+        if (dialogue.isActivity() && !context.story().catalog().activities().contains(dialogue.activity())) {
+            throw ApiException.contractError(ErrorCode.STORY_CONTEXT_NOT_ALLOWED, "이 작품은 해당 활동이 열려 있지 않아요.");
+        }
+        if (dialogue.workshop() != null) dialogue = dialogue.withWorkshopFacts(activityContext.facts(context.story()));
+        if (!dialogue.isActivity() && learningAgeResolver != null) {
             var learning = learningAgeResolver.apply(dialogue.learning(), attribution);
-            if (learning != dialogue.learning()) {
-                dialogue = new DialogueInput(dialogue.history(), dialogue.scene(), dialogue.executedActions(),
-                        dialogue.anchorId(), dialogue.wrapUp(), dialogue.help(), dialogue.attempt(), learning);
-            }
+            if (learning != dialogue.learning()) dialogue = dialogue.withLearning(learning);
         }
         Anchor inviteAnchor = dialogue.isInvite()
                 ? storyRegistryService.inviteAnchor(context.story(), dialogue.anchorId(), sceneId)
@@ -197,9 +203,8 @@ public class CompanionChatController {
 
     @Operation(
             summary = "Transcribe a base64-encoded audio recording for companion chat",
-            description = "JSON body {audioBase64, mimeType, storyId, sceneId} - the anchor-free counterpart of "
-                    + "POST /v1/transcriptions/base64. No anchorId/questionRound field (companion chat never "
-                    + "branches).")
+            description = "JSON body {audioBase64, mimeType, storyId, sceneId}. No anchorId/questionRound field "
+                    + "(companion chat never branches).")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Transcript"),
             @ApiResponse(responseCode = "400", description = "Malformed base64, empty audio, or invalid/missing context fields",
@@ -215,8 +220,7 @@ public class CompanionChatController {
             HttpServletRequest request, HttpServletResponse response) throws IOException {
         HttpBodyReader.DecodedAudio decoded =
                 HttpBodyReader.readBase64AudioBody(request, objectMapper, config.maxAudioBytes());
-        QuestionContractValidator.CompanionAudioContext header =
-                contractValidator.parseCompanionAudioContextFromBody(decoded.body(), decoded.mimeType());
+        CompanionAudioRequest header = CompanionAudioRequest.fromBody(decoded.body(), decoded.mimeType());
         var caller = currentUserResolver.currentOrNull();
         ResolvedCompanionContext context = storyRegistryService.resolveCompanionChatContext(
                 header.storyId(), header.sceneId(), null, caller);

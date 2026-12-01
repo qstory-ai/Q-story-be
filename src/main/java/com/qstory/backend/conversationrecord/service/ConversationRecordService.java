@@ -1,13 +1,11 @@
 package com.qstory.backend.conversationrecord.service;
 
-import com.qstory.backend.common.enums.ConversationInputMode;
-import com.qstory.backend.common.enums.ConversationRecordKind;
+import com.qstory.backend.conversationrecord.ConversationInputMode;
+import com.qstory.backend.conversationrecord.ConversationRecordKind;
 import com.qstory.backend.common.util.ContactInfoMasker;
 import com.qstory.backend.conversationrecord.ConversationAttribution;
 import com.qstory.backend.conversationrecord.entity.ConversationRecord;
 import com.qstory.backend.conversationrecord.repository.ConversationRecordRepository;
-import com.qstory.backend.provider.openrouter.RouteDecision;
-import com.qstory.backend.provider.openrouter.RouteOption;
 import com.qstory.backend.provider.openrouter.util.OpenRouterClient;
 import java.time.Instant;
 import java.util.LinkedHashMap;
@@ -22,7 +20,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 대화 원장(conversation_record)에 쓰는 유일한 경로. 읽기 메서드는 의도적으로 없다. 아이 발화는 저장 전에
+ * 대화 원장(conversation_record)에 쓰는 유일한 경로. 읽기는 활동 결과를 만들 때만 ActivityRecordReader가 한다. 아이 발화는 저장 전에
  * 연락처(전화번호·이메일·주민번호)만 가린다(ContactInfoMasker).
  *
  * <p>모든 메서드는 예외를 삼키고 로그만 남긴다 - 기록이 실패했다고 아이의 질문 응답이 실패해서는
@@ -45,42 +43,6 @@ public class ConversationRecordService {
         this.repository = repository;
         this.transaction = new TransactionTemplate(transactionManager);
         this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-    }
-
-    /** 질문 지점 녹음의 STT 결과. 아직 답은 없다. */
-    public void recordQuestionTranscript(
-            String storyId, String sceneId, String anchorId, int questionRound,
-            String transcript, String locale, String sourceMimeType, ConversationAttribution attribution) {
-        save(base(ConversationRecordKind.QUESTION_TRANSCRIPT, storyId, sceneId, attribution.withInputMode(ConversationInputMode.VOICE))
-                .anchorId(anchorId)
-                .questionRound(questionRound)
-                .locale(locale)
-                .sourceMimeType(sourceMimeType)
-                .childText(ContactInfoMasker.mask(transcript))
-                .build());
-    }
-
-    /** 질문 지점의 발화가 라우팅되어 캐릭터의 답이 정해진 결과. */
-    public void recordQuestionRoute(
-            String storyId, String sceneId, String anchorId, int questionRound,
-            String transcript, String locale, String sourceMimeType,
-            RouteDecision decision, ConversationAttribution attribution) {
-        save(base(ConversationRecordKind.QUESTION_ROUTE, storyId, sceneId, attribution)
-                .anchorId(anchorId)
-                .questionRound(questionRound)
-                .locale(locale)
-                .sourceMimeType(sourceMimeType)
-                .childText(ContactInfoMasker.mask(transcript))
-                .responseText(decision.responseText())
-                .speakerId(decision.speakerId())
-                .route(decision.route())
-                .actionFamilyId(decision.actionFamilyId())
-                .coverageStatus(decision.coverageStatus())
-                .childRelevantMeaning(truncate(ContactInfoMasker.mask(decision.childRelevantMeaning()), 500))
-                .options(optionsOf(decision.options()))
-                .modelId(decision.modelId())
-                .promptVersion(decision.storyVersions() == null ? null : decision.storyVersions().promptVersion())
-                .build());
     }
 
     /** 상시 대화 녹음의 STT 결과. */
@@ -124,7 +86,39 @@ public class ConversationRecordService {
                 .toneTag(reply.toneTag())
                 .valueTag(reply.valueTag())
                 .promptVersion(promptVersion)
+                // 설정한 기본 모델이 아니라 실제로 답한 모델 - 예비 모델이 답한 턴을 원장에서 가려 볼 수 있게(Q-67).
+                .modelId(reply.modelId())
                 .build());
+    }
+
+    /** 독서 후 활동에서 인물(speakerId)이나 큐돌이가 먼저 건넨 질문. 아이 말은 아직 없어 child_text는 빈 글이다. */
+    public void recordActivityQuestion(
+            String storyId, String activity, String speakerId, String question, String promptVersion,
+            ConversationAttribution attribution) {
+        save(base(ConversationRecordKind.ACTIVITY_QUESTION, storyId, activitySceneId(activity), attribution)
+                .childText("")
+                .responseText(question)
+                .speakerId(speakerId)
+                .promptVersion(promptVersion)
+                .build());
+    }
+
+    /** 아이가 활동 결과에 넣기로 한 자기 생각(꼬마 기자단의 기자의 생각 한마디). */
+    public void recordActivityThought(String storyId, String activity, String thought, ConversationAttribution attribution) {
+        save(base(ConversationRecordKind.ACTIVITY_THOUGHT, storyId, activitySceneId(activity), attribution)
+                .childText(ContactInfoMasker.mask(thought))
+                .build());
+    }
+
+    /** 활동 대화는 scene_id 자리에 활동 이름을 쓴다(DialogueInput.activitySceneId). 독서 전만 이름이 다르다. */
+    static String activitySceneId(String activity) {
+        return "PRE_READING".equals(activity) ? "PRE-READING" : activity;
+    }
+
+    /** scene_id가 활동 자리면 그 활동, 이야기 장면이면 null. */
+    static String activityOf(String sceneId) {
+        if ("PRE-READING".equals(sceneId)) return "PRE_READING";
+        return java.util.Set.of("REPORTER", "AUTHOR", "ROBOT").contains(sceneId) ? sceneId : null;
     }
 
     static String companionRoute(OpenRouterClient.CompanionReply reply, Integer attemptTurn) {
@@ -161,6 +155,7 @@ public class ConversationRecordService {
                 .sessionId(attribution.sessionId())
                 .storyId(storyId)
                 .sceneId(sceneId)
+                .activity(activityOf(sceneId))
                 .inputMode(attribution.inputMode() == null ? ConversationInputMode.TEXT : attribution.inputMode())
                 .userId(attribution.userId())
                 .userRole(attribution.userRole())
@@ -178,19 +173,6 @@ public class ConversationRecordService {
             log.warn("conversation-record.failed kind={} storyId={} reason={}",
                     record.getKind(), record.getStoryId(), error.toString());
         }
-    }
-
-    private static List<Map<String, Object>> optionsOf(List<RouteOption> options) {
-        if (options == null || options.isEmpty()) return null;
-        return options.stream().map(option -> {
-            Map<String, Object> map = new LinkedHashMap<>();
-            map.put("id", option.id());
-            map.put("label", option.label());
-            map.put("meaning", option.meaning());
-            map.put("actionFamilyId", option.actionFamilyId());
-            map.put("branchLine", option.branchLine());
-            return map;
-        }).toList();
     }
 
     private static String truncate(String value, int max) {

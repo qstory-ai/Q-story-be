@@ -11,9 +11,10 @@ import static org.mockito.Mockito.when;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qstory.backend.common.error.ProviderErrorCode;
 import com.qstory.backend.common.error.ProviderException;
-import com.qstory.backend.common.util.PcmLoudness;
+import com.qstory.backend.provider.audio.PcmLoudness;
 import com.qstory.backend.common.util.RequestDeadline;
 import com.qstory.backend.config.AppProperties;
+import com.qstory.backend.provider.audio.SpeechInput;
 import com.qstory.backend.provider.openrouter.SynthesizedAudioStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -26,6 +27,8 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
 /** 그레텔 답 음성 스트리밍 - Gemini SSE를 받는 대로 PCM으로 내보내고, 첫 소리 전 실패는 예외로 올린다. */
@@ -100,7 +103,7 @@ class GeminiTtsStreamingTest {
         HttpClient httpClient = httpReturning(200, sse(audioEvent(new byte[] {9, 9}, "audio/l16; rate=24000")), request);
 
         SynthesizedAudioStream audio = client(httpClient).synthesizeStream(
-                "line", "Leda", 1.0, RequestDeadline.startingNow(10_000));
+                new SpeechInput("line", null), "Leda", 1.0, RequestDeadline.startingNow(10_000));
 
         assertThat(request.getValue().uri().toString())
                 .isEqualTo("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-tts-preview:streamGenerateContent?alt=sse");
@@ -109,19 +112,41 @@ class GeminiTtsStreamingTest {
         assertThat(audio.stream().readAllBytes()).containsExactly(9, 9);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"})
+    void streamedDialogueDoesNotIncludeEnglishDirections(String model) throws Exception {
+        ArgumentCaptor<HttpRequest> request = ArgumentCaptor.forClass(HttpRequest.class);
+        HttpClient http = httpReturning(200, sse(audioEvent(new byte[] {9, 9}, "audio/l16; rate=24000")), request);
+        AppProperties config = mock(AppProperties.class, RETURNS_DEEP_STUBS);
+        when(config.providers().gemini().ttsVoice()).thenReturn("Sulafat");
+        GeminiTtsClient client = new GeminiTtsClient(http, objectMapper, config, model, "key", true, null);
+        SpeechInput input = new SpeechInput("표지에서 뭐가 눈에 들어왔어?", "Speak warmly and curiously.");
+
+        try (var audio = client.synthesizeStream(input, "Leda", 1.0, RequestDeadline.startingNow(10_000)).stream()) {
+            assertThat(audio.readAllBytes()).containsExactly(9, 9);
+        }
+
+        var sent = objectMapper.readTree(GeminiTtsFormatTest.requestBody(request.getValue()));
+        assertThat(sent.at("/contents/0/parts").size()).isEqualTo(1);
+        assertThat(sent.at("/contents/0/parts/0/text").asText()).isEqualTo(input.text());
+        assertThat(sent.at("/contents/0/parts/0/speechMetadata/style").asText()).isEqualTo(input.style());
+        assertThat(sent.at("/generationConfig/speechConfig/voiceConfig/prebuiltVoiceConfig/voiceName").asText())
+                .isEqualTo("Leda");
+    }
+
     @Test
     void failureBeforeTheFirstAudioIsAProviderError() throws Exception {
         ArgumentCaptor<HttpRequest> request = ArgumentCaptor.forClass(HttpRequest.class);
         GeminiTtsClient quotaHit = client(httpReturning(
                 429, new ByteArrayInputStream("{\"error\":{\"code\":429}}".getBytes(StandardCharsets.UTF_8)), request));
-        assertThatThrownBy(() -> quotaHit.synthesizeStream("line", "Leda", 1.0, RequestDeadline.startingNow(10_000)))
+        assertThatThrownBy(() -> quotaHit.synthesizeStream(new SpeechInput("line", null), "Leda", 1.0, RequestDeadline.startingNow(10_000)))
                 .isInstanceOfSatisfying(ProviderException.class, error -> {
                     assertThat(error.code()).isEqualTo(ProviderErrorCode.GEMINI_TTS_FAILED);
                     assertThat(error.retryable()).isTrue();
                 });
 
         GeminiTtsClient silent = client(httpReturning(200, sse("data: {\"candidates\": []}\n\n"), request));
-        assertThatThrownBy(() -> silent.synthesizeStream("line", "Leda", 1.0, RequestDeadline.startingNow(10_000)))
+        assertThatThrownBy(() -> silent.synthesizeStream(new SpeechInput("line", null), "Leda", 1.0, RequestDeadline.startingNow(10_000)))
                 .isInstanceOfSatisfying(ProviderException.class,
                         error -> assertThat(error.code()).isEqualTo(ProviderErrorCode.GEMINI_TTS_EMPTY));
     }
@@ -149,7 +174,7 @@ class GeminiTtsStreamingTest {
         when(config.providers().gemini().ttsVoice()).thenReturn("Sulafat");
         GeminiTtsClient leveling = new GeminiTtsClient(httpClient, objectMapper, config, "key", true, -17.0);
 
-        byte[] out = leveling.synthesizeStream("line", "Leda", 1.0, RequestDeadline.startingNow(10_000))
+        byte[] out = leveling.synthesizeStream(new SpeechInput("line", null), "Leda", 1.0, RequestDeadline.startingNow(10_000))
                 .stream().readAllBytes();
 
         assertThat(out).hasSameSizeAs(pcm);

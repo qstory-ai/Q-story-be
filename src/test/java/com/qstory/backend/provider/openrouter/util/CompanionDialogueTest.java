@@ -8,7 +8,6 @@ import static org.mockito.Mockito.when;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.qstory.backend.choicecopy.service.ChoiceCopyService;
 import com.qstory.backend.companionchat.DialogueInput;
 import com.qstory.backend.config.AppProperties;
 import com.qstory.backend.story.ActionFamily;
@@ -27,10 +26,9 @@ class CompanionDialogueTest {
 
     private OpenRouterClient client() {
         RoutePromptService prompts = mock(RoutePromptService.class);
-        when(prompts.requirePrompt(anyString()))
-                .thenReturn(new RoutePromptService.Prompt("system", "instruction", "위험한 행동은 막는다."));
+        when(prompts.requireCompanionSafetyFragment(anyString())).thenReturn("위험한 행동은 막는다.");
         return new OpenRouterClient(
-                HttpClient.newHttpClient(), objectMapper, new RouteResultValidator(mock(ChoiceCopyService.class)),
+                HttpClient.newHttpClient(), objectMapper, new ResponseTextNormalizer(),
                 prompts, mock(AppProperties.class, RETURNS_DEEP_STUBS));
     }
 
@@ -104,10 +102,10 @@ class CompanionDialogueTest {
         assertThat(chat).contains("사실은 1~2문장으로 짧게");
         assertThat(chat).contains("생각을 아이에게 돌려줄 수 있다");
         // V2_2: 되묻기는 두 번에 한 번쯤, 쉬운 말(10/19 QA).
-        assertThat(chat).contains("두 번에 한 번쯤만");
+        assertThat(chat).contains("아이가 더 탐색하려 할 때만");
         assertThat(chat).contains("매번 '너는 ~ 것 같아?'로 끝내지 않고");
         assertThat(chat).contains("'손을 늘리다', '밑기둥'");
-        assertThat(chat).contains("막다른 답으로 끝내지 않는다");
+        assertThat(chat).contains("모르는 사실은 솔직히 말한다");
         assertThat(chat).contains("앞에서 한 답을 되풀이하지 않는다");
         // 매번 묻지는 않는다 - 감정·작별·이야기 계속에는 질문하지 않는다.
         assertThat(chat).contains("매번 질문하지는 않는다");

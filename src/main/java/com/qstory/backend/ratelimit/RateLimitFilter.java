@@ -37,14 +37,15 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private static final String UUID = "[0-9a-fA-F-]{36}";
 
     static final List<Route> ROUTES = List.of(
+            new Route("POST", "^/v1/stories/[A-Za-z0-9_-]+/activity-questions$", RateLimitRule.ACTIVITY_QUESTION),
+            new Route("POST", "^/v1/stories/[A-Za-z0-9_-]+/activity-hints$", RateLimitRule.ACTIVITY_QUESTION),
+            new Route("POST", "^/v1/stories/[A-Za-z0-9_-]+/activity-results$", RateLimitRule.ACTIVITY_WORK, RateLimitRule.ACTIVITY_WORK_GLOBAL),
             // 돈·한도를 쓰는 호출
             new Route("POST", "^/v1/narrations(/stream)?$", RateLimitRule.TTS),
             new Route("POST", "^/v1/companion-chat/messages$",
                     RateLimitRule.COMPANION_CHAT, RateLimitRule.COMPANION_CHAT_GLOBAL),
-            new Route("POST", "^/v1/(transcriptions(/base64)?|companion-chat/transcriptions/base64|stt/stream-tickets)$",
+            new Route("POST", "^/v1/(companion-chat/transcriptions/base64|stt/stream-tickets)$",
                     RateLimitRule.STT, RateLimitRule.STT_GLOBAL),
-            new Route("POST", "^/v1/questions/route$",
-                    RateLimitRule.QUESTION_ROUTE, RateLimitRule.QUESTION_ROUTE_GLOBAL),
             // 로그인·가입·비밀번호
             new Route("POST", "^/v1/auth/(login|oauth/google|oauth/kakao)$", RateLimitRule.LOGIN_CLIENT),
             new Route("POST", "^/v1/auth/signup/(organization|parent|tutor)$", RateLimitRule.SIGNUP),
@@ -57,7 +58,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
             new Route("POST", "^/v1/session-recordings/chunks$", RateLimitRule.RECORDING_CHUNKS),
             new Route("POST", "^/v1/play-sessions/" + UUID + "/turns$", RateLimitRule.PLAY_SESSION_TURNS),
             new Route("POST", "^/v1/beta-events$", RateLimitRule.BETA_EVENTS),
-            new Route("POST", "^/v1/client-errors$", RateLimitRule.CLIENT_ERRORS),
+            new Route("POST", "^/v1/client-errors$", RateLimitRule.CLIENT_ERRORS, RateLimitRule.CLIENT_ERRORS_GLOBAL),
             new Route("POST", "^/v1/(recording-consents|me/recording-consent)$", RateLimitRule.RECORDING_CONSENTS),
             new Route("POST", "^/v1/launch-notifications$", RateLimitRule.LAUNCH_NOTIFICATIONS),
             new Route("POST", "^/v1/partnership-inquiries$", RateLimitRule.PARTNERSHIP_INQUIRIES),

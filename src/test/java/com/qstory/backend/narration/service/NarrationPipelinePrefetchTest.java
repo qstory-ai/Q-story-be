@@ -17,6 +17,7 @@ import com.qstory.backend.common.error.ApiException;
 import com.qstory.backend.common.error.ErrorCode;
 import com.qstory.backend.common.util.RequestDeadline;
 import com.qstory.backend.config.AppProperties;
+import com.qstory.backend.provider.audio.SpeechInput;
 import com.qstory.backend.provider.gemini.util.GeminiTtsClient;
 import com.qstory.backend.provider.openrouter.SynthesizedAudioStream;
 import com.qstory.backend.story.CastEntry;
@@ -35,8 +36,8 @@ class NarrationPipelinePrefetchTest {
 
     private NarrationPipelineService pipeline(String prefetchKey) {
         AppProperties config = mock(AppProperties.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
-        when(config.providers().gemini()).thenReturn(new AppProperties.Gemini("main-key", "model", "voice", prefetchKey));
-        when(voiceCast.buildGeminiTtsPerformanceInput(anyString(), anyString(), anyString())).thenReturn("input");
+        when(config.providers().gemini()).thenReturn(new AppProperties.Gemini("main-key", "model", "narration-model", "voice", prefetchKey));
+        when(voiceCast.buildGeminiTtsPerformanceInput(anyString(), anyString(), anyString())).thenReturn(new SpeechInput("text", "warm"));
         when(cast.voice()).thenReturn("Sulafat");
         return new NarrationPipelineService(config, mainClient, prefetchClient, voiceCast);
     }
@@ -61,7 +62,7 @@ class NarrationPipelinePrefetchTest {
     void prefetchWithKeyUsesPrefetchClient() {
         NarrationPipelineService service = pipeline("pk");
         SynthesizedAudioStream stream = audio();
-        when(prefetchClient.synthesizeStream(anyString(), eq("Sulafat"), anyDouble(), any())).thenReturn(stream);
+        when(prefetchClient.synthesizeStream(any(SpeechInput.class), eq("Sulafat"), anyDouble(), any())).thenReturn(stream);
 
         NarrationPipelineService.StreamResult result =
                 service.processStream(context, "s", "sp", "text", RequestDeadline.startingNow(1000), true);
@@ -74,7 +75,7 @@ class NarrationPipelinePrefetchTest {
     void withoutPrefetchUsesMainClient() {
         NarrationPipelineService service = pipeline("");
         SynthesizedAudioStream stream = audio();
-        when(mainClient.synthesizeStream(anyString(), eq("Sulafat"), anyDouble(), any())).thenReturn(stream);
+        when(mainClient.synthesizeStream(any(SpeechInput.class), eq("Sulafat"), anyDouble(), any())).thenReturn(stream);
 
         NarrationPipelineService.StreamResult result =
                 service.processStream(context, "s", "sp", "text", RequestDeadline.startingNow(1000), false);

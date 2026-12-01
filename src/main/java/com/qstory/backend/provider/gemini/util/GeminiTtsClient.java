@@ -1,14 +1,16 @@
 package com.qstory.backend.provider.gemini.util;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.qstory.backend.provider.audio.SpeechInput;
+import com.qstory.backend.common.log.LogEvents;
+import com.qstory.backend.provider.ProviderHttp;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
-import com.qstory.backend.common.error.AbortException;
 import com.qstory.backend.common.error.ProviderErrorCode;
 import com.qstory.backend.common.error.ProviderException;
-import com.qstory.backend.common.util.PcmLoudness;
+import com.qstory.backend.provider.audio.PcmLoudness;
 import com.qstory.backend.common.util.RequestDeadline;
-import com.qstory.backend.common.util.WavPcmUtil;
+import com.qstory.backend.provider.audio.WavPcmUtil;
 import com.qstory.backend.config.AppProperties;
 import com.qstory.backend.provider.openrouter.SynthesizedAudio;
 import com.qstory.backend.provider.openrouter.SynthesizedAudioStream;
@@ -18,21 +20,23 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.net.http.HttpTimeoutException;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Base64;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Primary;
 import org.springframework.stereotype.Component;
 
 /**
- * Gemini TTS를 직접 호출하는 클라이언트. google/gemini-*-tts-preview 모델과 Sulafat 등 프리셋 목소리는
+ * Gemini TTS를 직접 호출하는 클라이언트. Gemini TTS 모델과 Sulafat 등 프리셋 목소리는
  * Gemini 자체 API 전용이라 OpenRouter를 거치지 않는다.
+ *
+ * <p>모델은 인스턴스마다 정한다. 기본 인스턴스(실시간 답 음성)는 qstory.providers.gemini.tts-model을,
+ * 나레이션 인스턴스(선택지 미리 만들기·관리자 다시 만들기, GeminiTtsConfig)는 narration-tts-model을 쓴다.
  *
  * <p>synthesize()(전체를 한 번에)는 Interactions API를 쓴다. synthesizeStream()은 스트리밍이 켜져 있으면
  * (qstory.voice-streaming.tts) models/{model}:streamGenerateContent?alt=sse로 소리를 만들어지는 대로 내보낸다 -
@@ -66,18 +70,11 @@ public class GeminiTtsClient {
     /** 호출 수 세기(하루 한도 경고) - 기본 키 인스턴스에만 GeminiTtsUsageTracker가 건다. 바로 돌아와야 한다. */
     private volatile GeminiTtsUsageListener usageListener = GeminiTtsUsageListener.NONE;
 
+    /** 기본 키 인스턴스 - 스트리밍·음량 설정은 qstory.voice-streaming / qstory.voice-loudness에서 읽는다. */
     @Autowired
-    public GeminiTtsClient(
-            HttpClient httpClient, ObjectMapper objectMapper, AppProperties config,
-            @Value("${qstory.voice-streaming.tts:true}") boolean streaming,
-            @Value("${qstory.voice-loudness.enabled:true}") boolean loudnessEnabled,
-            @Value("${qstory.voice-loudness.target-lufs:-17}") double loudnessTargetLufs) {
-        this(httpClient, objectMapper, config, config.providers().gemini().apiKey(), streaming,
-                loudnessEnabled ? loudnessTargetLufs : null);
-    }
-
     public GeminiTtsClient(HttpClient httpClient, ObjectMapper objectMapper, AppProperties config) {
-        this(httpClient, objectMapper, config, config.providers().gemini().apiKey(), false);
+        this(httpClient, objectMapper, config, config.providers().gemini().apiKey(), config.voiceStreaming().tts(),
+                config.voiceLoudness().targetOrNull());
     }
 
     /**
@@ -93,10 +90,17 @@ public class GeminiTtsClient {
     public GeminiTtsClient(
             HttpClient httpClient, ObjectMapper objectMapper, AppProperties config, String apiKey, boolean streaming,
             Double loudnessTargetLufs) {
+        this(httpClient, objectMapper, config, config.providers().gemini().ttsModel(), apiKey, streaming, loudnessTargetLufs);
+    }
+
+    /** @param ttsModel 이 인스턴스가 부를 모델 - 나레이션 인스턴스는 narration-tts-model을 넘긴다. */
+    public GeminiTtsClient(
+            HttpClient httpClient, ObjectMapper objectMapper, AppProperties config, String ttsModel, String apiKey,
+            boolean streaming, Double loudnessTargetLufs) {
         this.httpClient = httpClient;
         this.objectMapper = objectMapper;
         this.apiKey = apiKey;
-        this.ttsModel = config.providers().gemini().ttsModel();
+        this.ttsModel = ttsModel;
         this.ttsVoice = config.providers().gemini().ttsVoice();
         this.streaming = streaming;
         this.loudnessTargetLufs = loudnessTargetLufs;
@@ -111,8 +115,8 @@ public class GeminiTtsClient {
     }
 
     /** speed는 호출부 호환용으로만 받는다 - Gemini Interactions API에 대응 파라미터가 없다. */
-    public SynthesizedAudio synthesize(String text, String voice, double speed, RequestDeadline deadline) {
-        byte[] pcm = leveled(fetchPcm("synthesize", text, voice, deadline));
+    public SynthesizedAudio synthesize(SpeechInput input, String voice, double speed, RequestDeadline deadline) {
+        byte[] pcm = leveled(fetchPcm("synthesize", input, voice, deadline));
         byte[] wav = WavPcmUtil.wrapPcmAsWav(pcm, PCM_SAMPLE_RATE, PCM_CHANNELS, PCM_BIT_DEPTH);
         return new SynthesizedAudio(wav, "audio/wav", null);
     }
@@ -122,37 +126,37 @@ public class GeminiTtsClient {
      * 조각이 올 때까지만 기다려 반환하므로, 그 전의 실패(4xx/5xx, 빈 응답)는 예전처럼 예외로 올라가 JSON 실패 응답이
      * 된다. 그 뒤의 실패는 소리가 거기서 끝나는 것으로 나타난다.
      */
-    public SynthesizedAudioStream synthesizeStream(String text, String voice, double speed, RequestDeadline deadline) {
+    public SynthesizedAudioStream synthesizeStream(SpeechInput input, String voice, double speed, RequestDeadline deadline) {
         if (streaming) {
-            return openPcmStream(text, voice, deadline);
+            return openPcmStream(input, voice, deadline);
         }
-        byte[] pcm = leveled(fetchPcm("synthesizeStream", text, voice, deadline));
+        byte[] pcm = leveled(fetchPcm("synthesizeStream", input, voice, deadline));
         return new SynthesizedAudioStream(
                 new ByteArrayInputStream(pcm), "audio/pcm", PCM_SAMPLE_RATE, PCM_CHANNELS, PCM_BIT_DEPTH, null);
     }
 
-    private SynthesizedAudioStream openPcmStream(String text, String voice, RequestDeadline deadline) {
+    private SynthesizedAudioStream openPcmStream(SpeechInput input, String voice, RequestDeadline deadline) {
         long startedAt = System.nanoTime();
         InputStream body = null;
         try {
             usageListener.onCall();
             HttpResponse<InputStream> response = httpClient.send(
-                    buildStreamHttpRequest(text, voice, deadline), HttpResponse.BodyHandlers.ofInputStream());
+                    buildStreamHttpRequest(input, voice, deadline), HttpResponse.BodyHandlers.ofInputStream());
             body = response.body();
             if (response.statusCode() == 429) {
                 usageListener.onRateLimited();
             }
             if (response.statusCode() / 100 != 2) {
                 byte[] failureBody = body.readNBytes(FAILURE_BODY_LOG_LIMIT * 4);
-                logProviderHttpFailure("synthesizeStream", response.statusCode(), failureBody);
+                ProviderHttp.logHttpFailure(log, LogEvents.GEMINI_HTTP_FAILED, "synthesizeStream", response.statusCode(), failureBody);
                 throw new ProviderException(
                         ProviderErrorCode.GEMINI_TTS_FAILED, "답변 음성을 만들지 못했어요.", response.statusCode() >= 429);
             }
             long[] firstAudioMs = {-1};
             GeminiSsePcmStream pcm = new GeminiSsePcmStream(body, objectMapper, PCM_SAMPLE_RATE, summary ->
                     // 호출 한 번마다 한 줄 - Grafana가 하루 사용량을 한도와 비교한다(synthesize()와 같은 태그). 문장은 남기지 않는다.
-                    log.info("gemini-tts.ok context=synthesizeStream model={} chars={} audio_bytes={} first_audio_ms={} total_ms={} completed={}",
-                            ttsModel, text.length(), summary.audioBytes(), firstAudioMs[0],
+                    log.info(LogEvents.GEMINI_TTS_OK + " context=synthesizeStream model={} chars={} audio_bytes={} first_audio_ms={} total_ms={} completed={}",
+                            ttsModel, input.text().length(), summary.audioBytes(), firstAudioMs[0],
                             (System.nanoTime() - startedAt) / 1_000_000, summary.completed()));
             // 소리가 멈춘 채 연결만 남는 경우를 대비해 요청 시간 예산이 끝나면 닫는다 - HttpClient의 timeout은
             // 응답 헤더까지만 적용된다. 닫으면 막혀 있던 read가 끝나고 클라이언트는 받은 데까지 듣는다.
@@ -160,7 +164,7 @@ public class GeminiTtsClient {
                     .execute(() -> closeQuietly(pcm));
             if (!pcm.awaitFirstAudio()) {
                 closeQuietly(pcm);
-                log.warn("gemini-tts.empty-audio context=synthesizeStream status={}", response.statusCode());
+                log.warn(LogEvents.GEMINI_TTS_EMPTY_AUDIO + " context=synthesizeStream status={}", response.statusCode());
                 throw new ProviderException(ProviderErrorCode.GEMINI_TTS_EMPTY, "답변 음성이 비어 있어요.");
             }
             firstAudioMs[0] = (System.nanoTime() - startedAt) / 1_000_000;
@@ -168,26 +172,26 @@ public class GeminiTtsClient {
                     ? pcm
                     : PcmLoudness.leveling(pcm, pcm.sampleRate(), loudnessTargetLufs);
             return new SynthesizedAudioStream(audio, "audio/pcm", pcm.sampleRate(), PCM_CHANNELS, PCM_BIT_DEPTH, null);
-        } catch (ProviderException | AbortException known) {
-            closeQuietly(body);
-            throw known;
-        } catch (HttpTimeoutException timeout) {
-            closeQuietly(body);
-            throw new AbortException("request-timeout");
         } catch (Exception error) {
             closeQuietly(body);
-            log.warn("gemini-tts.stream-failed context=synthesizeStream reason={}", error.toString());
-            throw new ProviderException(
-                    ProviderErrorCode.GEMINI_TTS_NETWORK_FAILED, "답변 음성 서버에 연결하지 못했어요.", true, error);
+            if (ProviderHttp.isUnexpected(error)) {
+                log.warn(LogEvents.GEMINI_TTS_STREAM_FAILED + " context=synthesizeStream reason={}", error.toString());
+            }
+            throw ProviderHttp.asProviderFailure(
+                    error, ProviderErrorCode.GEMINI_TTS_NETWORK_FAILED, "답변 음성 서버에 연결하지 못했어요.");
         }
     }
 
     /** Interactions API(synthesize)와 같은 모델·목소리·입력 문장 - 목소리 설정이 두 길에서 갈리지 않게 한다. */
-    private HttpRequest buildStreamHttpRequest(String text, String voice, RequestDeadline deadline) {
+    private HttpRequest buildStreamHttpRequest(SpeechInput input, String voice, RequestDeadline deadline) {
         ObjectNode body = objectMapper.createObjectNode();
         ObjectNode content = body.putArray("contents").addObject();
         content.put("role", "user");
-        content.putArray("parts").addObject().put("text", text);
+        ObjectNode part = content.putArray("parts").addObject();
+        part.put("text", transcript(input));
+        if (usesSpeechMetadata() && !input.style().isBlank()) {
+            part.putObject("speechMetadata").put("style", input.style());
+        }
         ObjectNode generationConfig = body.putObject("generationConfig");
         generationConfig.putArray("responseModalities").add("AUDIO");
         generationConfig.putObject("speechConfig").putObject("voiceConfig").putObject("prebuiltVoiceConfig")
@@ -212,16 +216,16 @@ public class GeminiTtsClient {
         }
     }
 
-    private byte[] fetchPcm(String context, String text, String voice, RequestDeadline deadline) {
+    private byte[] fetchPcm(String context, SpeechInput input, String voice, RequestDeadline deadline) {
         try {
-            HttpRequest httpRequest = buildSpeechHttpRequest(text, voice, deadline);
+            HttpRequest httpRequest = buildSpeechHttpRequest(input, voice, deadline);
             usageListener.onCall();
             HttpResponse<byte[]> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofByteArray());
             if (response.statusCode() == 429) {
                 usageListener.onRateLimited();
             }
             if (response.statusCode() / 100 != 2) {
-                logProviderHttpFailure(context, response.statusCode(), response.body());
+                ProviderHttp.logHttpFailure(log, LogEvents.GEMINI_HTTP_FAILED, context, response.statusCode(), response.body());
                 throw new ProviderException(
                         ProviderErrorCode.GEMINI_TTS_FAILED, "답변 음성을 만들지 못했어요.", response.statusCode() >= 429);
             }
@@ -231,22 +235,20 @@ public class GeminiTtsClient {
                 throw new ProviderException(ProviderErrorCode.GEMINI_TTS_EMPTY, "답변 음성이 비어 있어요.");
             }
             // 호출 한 번마다 한 줄 - Grafana가 하루 사용량을 한도(무료 100회/일)와 비교한다. 문장은 남기지 않는다.
-            log.info("gemini-tts.ok context={} model={} chars={} audio_bytes={}", context, ttsModel, text.length(), pcm.length);
+            log.info(LogEvents.GEMINI_TTS_OK + " context={} model={} chars={} audio_bytes={}", context, ttsModel, input.text().length(), pcm.length);
             return pcm;
-        } catch (ProviderException | AbortException known) {
-            throw known;
-        } catch (HttpTimeoutException timeout) {
-            throw new AbortException("request-timeout");
         } catch (Exception error) {
-            throw new ProviderException(
-                    ProviderErrorCode.GEMINI_TTS_NETWORK_FAILED, "답변 음성 서버에 연결하지 못했어요.", true, error);
+            throw ProviderHttp.asProviderFailure(error, ProviderErrorCode.GEMINI_TTS_NETWORK_FAILED, "답변 음성 서버에 연결하지 못했어요.");
         }
     }
 
     /**
      * 응답 JSON에서 raw PCM(base64)을 뽑는다 - 실제 응답 구조는
-     * {"steps":[{"content":[{"data":"<base64 pcm>"}]}]} 다.
+     * {"steps":[{"type":"model_output","content":[{"type":"audio","mime_type":"audio/l16; rate=24000; channels=1","data":"<base64>"}]}]} 다.
      * steps/content 둘 다 배열이라 첫 번째 항목만 보지 않고 data가 채워진 첫 항목을 찾는다.
+     *
+     * <p>3.8 모델은 WAV(RIFF 헤더 포함)를 주고 3.1 preview는 raw PCM을 준다. WAV면 헤더를 벗긴다.
+     * 헤더를 소리로 이어 붙이면 앞에 잡음이 끼고 길이 계산이 틀어진다.
      */
     private byte[] decodeAudioData(byte[] responseBody) throws Exception {
         JsonNode payload = objectMapper.readTree(responseBody);
@@ -254,17 +256,76 @@ public class GeminiTtsClient {
             for (JsonNode content : step.path("content")) {
                 String base64 = content.path("data").asText(null);
                 if (base64 != null && !base64.isBlank()) {
-                    return Base64.getDecoder().decode(base64);
+                    return stripWavHeader(Base64.getDecoder().decode(base64));
                 }
             }
         }
         return new byte[0];
     }
 
-    private HttpRequest buildSpeechHttpRequest(String text, String voice, RequestDeadline deadline) {
+    /** RIFF/WAVE면 data 청크의 PCM만 돌려준다. 아니면 그대로 둔다(이미 raw PCM). */
+    static byte[] stripWavHeader(byte[] audio) {
+        if (audio.length < 12 || !hasTag(audio, 0, "RIFF") || !hasTag(audio, 8, "WAVE")) {
+            return audio;
+        }
+        int offset = 12;
+        while (offset + 8 <= audio.length) {
+            long size = (audio[offset + 4] & 0xffL) | (audio[offset + 5] & 0xffL) << 8
+                    | (audio[offset + 6] & 0xffL) << 16 | (audio[offset + 7] & 0xffL) << 24;
+            int start = offset + 8;
+            if (hasTag(audio, offset, "data")) {
+                // 스트리밍으로 만든 WAV는 크기 칸이 0이나 0xFFFFFFFF일 수 있다. 그러면 끝까지 읽는다.
+                int end = size == 0 || start + size > audio.length ? audio.length : (int) (start + size);
+                return Arrays.copyOfRange(audio, start, end);
+            }
+            if (start + size > audio.length) {
+                break;
+            }
+            offset = (int) (start + size + (size & 1));
+        }
+        return audio;
+    }
+
+    private static boolean hasTag(byte[] bytes, int offset, String tag) {
+        for (int i = 0; i < tag.length(); i++) {
+            if (bytes[offset + i] != tag.charAt(i)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    // Only the explicitly supported older models use prompt-style TTS. Gemini 3.8 and newer
+    // treat text as a verbatim transcript; directions belong in speech metadata.
+    private boolean usesSpeechMetadata() {
+        return !ttsModel.startsWith("gemini-2.5-") && !ttsModel.startsWith("gemini-3.1-");
+    }
+
+    private String transcript(SpeechInput input) {
+        if (usesSpeechMetadata() || input.style().isBlank()) {
+            return input.text();
+        }
+        return input.style() + "\n"
+                + "Read the following Korean line aloud exactly as written, in natural Korean, and say nothing else:\n"
+                + input.text();
+    }
+
+    private HttpRequest buildSpeechHttpRequest(SpeechInput input, String voice, RequestDeadline deadline) {
         ObjectNode body = objectMapper.createObjectNode();
         body.put("model", ttsModel);
-        body.put("input", text);
+        if (usesSpeechMetadata()) {
+            ObjectNode turn = body.putArray("input").addObject().put("type", "user_input");
+            ObjectNode content = turn.putArray("content").addObject()
+                    .put("type", "text").put("text", input.text());
+            if (!input.style().isBlank()) {
+                content.putArray("annotations").addObject()
+                        .put("type", "speech_metadata").put("style", input.style());
+            }
+        } else {
+            body.put("input", transcript(input));
+        }
+        // mime_type은 넣지 않는다. 3.1 preview는 audio/l16을 400으로 거절한다(2026-11-21 실측).
+        // 그래서 env로 3.1에 되돌려도 깨지지 않게, 3.8이 주는 WAV는 decodeAudioData()에서 헤더를 벗긴다.
         body.putObject("response_format").put("type", "audio");
         ObjectNode generationConfig = body.putObject("generation_config");
         generationConfig.putArray("speech_config").addObject().put("voice", voice == null ? ttsVoice : voice);
@@ -288,22 +349,8 @@ public class GeminiTtsClient {
             bodySnippet = bodySnippet.substring(0, limit) + "...(truncated)";
         }
         log.warn(
-                "gemini-tts.empty-audio context={} status={} responseBody={}",
+                LogEvents.GEMINI_TTS_EMPTY_AUDIO + " context={} status={} responseBody={}",
                 context, statusCode, bodySnippet);
     }
 
-    /**
-     * 2xx가 아닌 실패의 실제 원인을 서버 로그에 남긴다 - OpenRouterClient.logProviderHttpFailure와
-     * 같은 이유(사용자에게는 고정 안전 문구만 내려가므로, 이 로그가 없으면 401/400 같은 설정
-     * 오류인지조차 운영 중엔 알 수 없다). API 키는 헤더에만 실리므로 본문을 그대로 남겨도 새지 않는다.
-     */
-    private void logProviderHttpFailure(String context, int statusCode, byte[] responseBody) {
-        String bodySnippet = new String(responseBody, StandardCharsets.UTF_8);
-        if (bodySnippet.length() > FAILURE_BODY_LOG_LIMIT) {
-            bodySnippet = bodySnippet.substring(0, FAILURE_BODY_LOG_LIMIT) + "...(truncated)";
-        }
-        log.warn(
-                "gemini-http.failed context={} status={} retryable={} responseBody={}",
-                context, statusCode, statusCode >= 429, bodySnippet);
-    }
 }

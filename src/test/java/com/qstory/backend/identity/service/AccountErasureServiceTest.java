@@ -14,7 +14,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.qstory.backend.bookmark.repository.BookmarkRepository;
-import com.qstory.backend.common.util.SupabaseStorageClient;
+import com.qstory.backend.common.storage.SupabaseStorageClient;
 import com.qstory.backend.config.AppProperties;
 import com.qstory.backend.conversationrecord.repository.ConversationRecordRepository;
 import com.qstory.backend.feedback.repository.ImprovementFeedbackRepository;
@@ -51,6 +51,10 @@ class AccountErasureServiceTest {
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final PasswordResetTokenRepository resetTokens = mock(PasswordResetTokenRepository.class);
     private final BookmarkRepository bookmarks = mock(BookmarkRepository.class);
+    private final com.qstory.backend.childstory.repository.ChildReadingProgressRepository readingProgress =
+            mock(com.qstory.backend.childstory.repository.ChildReadingProgressRepository.class);
+    private final com.qstory.backend.childstory.repository.ChildStoryActivityRepository storyActivities =
+            mock(com.qstory.backend.childstory.repository.ChildStoryActivityRepository.class);
     private final NotificationRepository notifications = mock(NotificationRepository.class);
     private final NotificationSettingsRepository notificationSettings = mock(NotificationSettingsRepository.class);
     private final ImprovementFeedbackRepository improvementFeedback = mock(ImprovementFeedbackRepository.class);
@@ -65,8 +69,8 @@ class AccountErasureServiceTest {
     private final OrganizationTutorService orgTutorService = mock(OrganizationTutorService.class);
     private final SupabaseStorageClient storage = mock(SupabaseStorageClient.class);
     private final AppProperties config = mock(AppProperties.class);
-    private final com.qstory.backend.common.util.StorageDeletionRetry deletionRetry =
-            mock(com.qstory.backend.common.util.StorageDeletionRetry.class);
+    private final com.qstory.backend.identity.service.StorageDeletionRetry deletionRetry =
+            mock(com.qstory.backend.identity.service.StorageDeletionRetry.class);
     private final RecordingConsentService recordingConsent = mock(RecordingConsentService.class);
     private final InteractionService interactions = mock(InteractionService.class);
     private final PushDeviceTokenRepository pushTokens = mock(PushDeviceTokenRepository.class);
@@ -78,7 +82,7 @@ class AccountErasureServiceTest {
             users, resetTokens, bookmarks, notifications, notificationSettings, improvementFeedback,
             conversationRecords, completions, children, students, lessons, classGroups, homeroomHistory,
             orgTutors, orgTutorService, storage, deletionRetry, config, recordingConsent, interactions, pushTokens,
-            jdbc, tokenVersions);
+            jdbc, tokenVersions, readingProgress, storyActivities);
 
     private AppUser user(Role role) {
         return AppUser.builder()
@@ -191,6 +195,9 @@ class AccountErasureServiceTest {
         verify(completions).clearParentAccessOf(id);
         verify(completions, never()).deletePersonalSessionsOfTutor(any());
         verify(children).maskAllOfParent(eq(id), eq("삭제됨"), eq("fox"), any(Instant.class));
+        // 105: 아이별 읽기 진행과 활동 기록도 남기지 않는다.
+        verify(readingProgress).deleteAllOfParent(id);
+        verify(storyActivities).deleteAllOfParent(id);
         // 반 명단 연결은 기존처럼 해제한다.
         assertNull(linked.getLinkedParentUser());
         assertNull(linked.getChild());
@@ -260,7 +267,7 @@ class AccountErasureServiceTest {
         String objectName = "profiles/" + tutor.getId() + "/a.png";
         tutor.setProfileImageObjectName(objectName);
         tutor.setProfileImageUrl("https://x/" + objectName);
-        when(config.supabase()).thenReturn(new AppProperties.Supabase("u", "k", null, null, null, null, "profile-images"));
+        when(config.supabase()).thenReturn(new AppProperties.Supabase("u", "k", null, null, null, "profile-images"));
         when(storage.delete("profile-images", objectName)).thenReturn(true);
 
         service.erase(tutor);
@@ -276,7 +283,7 @@ class AccountErasureServiceTest {
         AppUser tutor = user(Role.TUTOR);
         String objectName = "profiles/" + tutor.getId() + "/a.png";
         tutor.setProfileImageObjectName(objectName);
-        when(config.supabase()).thenReturn(new AppProperties.Supabase("u", "k", null, null, null, null, "profile-images"));
+        when(config.supabase()).thenReturn(new AppProperties.Supabase("u", "k", null, null, null, "profile-images"));
         when(storage.delete("profile-images", objectName)).thenReturn(false);
 
         service.erase(tutor);

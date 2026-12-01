@@ -21,12 +21,13 @@ public enum RateLimitRule {
     TTS("tts", 40, Duration.ofMinutes(10), Scope.PER_CLIENT),
     /** 기본 Gemini 키(하루 100회, 데모 실시간 음성과 공유)를 쓰는 익명 TTS - 서버 전체 1시간 상한. 하루 상한은 따로(tts-anonymous-daily). */
     TTS_ANONYMOUS_HOURLY("tts-anonymous-hourly", 60, Duration.ofHours(1), Scope.GLOBAL_ANONYMOUS),
+    ACTIVITY_QUESTION("activity-question", 40, Duration.ofMinutes(10), Scope.PER_CLIENT),
+    ACTIVITY_WORK("activity-work", 12, Duration.ofMinutes(10), Scope.PER_CLIENT),
+    ACTIVITY_WORK_GLOBAL("activity-work-global", 240, Duration.ofHours(1), Scope.GLOBAL),
     COMPANION_CHAT("companion-chat", 30, Duration.ofMinutes(5), Scope.PER_CLIENT),
     COMPANION_CHAT_GLOBAL("companion-chat-global", 1200, Duration.ofHours(1), Scope.GLOBAL),
     STT("stt", 40, Duration.ofMinutes(5), Scope.PER_CLIENT),
     STT_GLOBAL("stt-global", 1500, Duration.ofHours(1), Scope.GLOBAL),
-    QUESTION_ROUTE("question-route", 30, Duration.ofMinutes(5), Scope.PER_CLIENT),
-    QUESTION_ROUTE_GLOBAL("question-route-global", 1200, Duration.ofHours(1), Scope.GLOBAL),
 
     // ---- 로그인·가입·비밀번호(보안 점검 M2)
     /** 로그인·소셜 로그인 - 주소마다. */
@@ -50,6 +51,8 @@ public enum RateLimitRule {
     PLAY_SESSION_TURNS("play-session-turns", 60, Duration.ofMinutes(1), Scope.PER_CLIENT),
     BETA_EVENTS("beta-events", 120, Duration.ofMinutes(1), Scope.PER_CLIENT),
     CLIENT_ERRORS("client-errors", 120, Duration.ofMinutes(1), Scope.PER_CLIENT),
+    /** 주소를 바꿔 가며 보내도 에러 로그가 넘치지 않게 - 서버 전체. */
+    CLIENT_ERRORS_GLOBAL("client-errors-global", 600, Duration.ofMinutes(1), Scope.GLOBAL),
     RECORDING_CONSENTS("recording-consents", 30, Duration.ofHours(1), Scope.PER_CLIENT),
     LAUNCH_NOTIFICATIONS("launch-notifications", 10, Duration.ofHours(1), Scope.PER_CLIENT),
     PARTNERSHIP_INQUIRIES("partnership-inquiries", 5, Duration.ofHours(1), Scope.PER_CLIENT),

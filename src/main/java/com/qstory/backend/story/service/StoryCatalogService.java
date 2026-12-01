@@ -1,14 +1,18 @@
 package com.qstory.backend.story.service;
+import com.qstory.backend.story.StoryActivityType;
+import com.qstory.backend.story.StoryCatalogExtras;
 import com.qstory.backend.story.StoryManifest;
 
-import com.qstory.backend.common.enums.StoryAvailability;
+import com.qstory.backend.story.StoryAvailability;
 import com.qstory.backend.common.error.ApiException;
 import com.qstory.backend.common.error.ErrorCode;
 import com.qstory.backend.entitlement.service.EntitlementService;
 import com.qstory.backend.identity.security.CurrentUser;
 import com.qstory.backend.story.dto.StoryCatalogEntry;
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.stereotype.Service;
 
 /** StoryRegistry에 대한 공개 목록 조회/단건 조회로, 카탈로그 메타데이터로 축소된 형태다 (StoryCatalogEntry 참고). */
@@ -53,10 +57,33 @@ public class StoryCatalogService {
 
     /** 커버 이미지는 DB의 예전 public/ 경로가 아니라 삽화 버킷의 공개 URL로 내려간다(StoryAssetUrls.forCover). */
     private StoryCatalogEntry toEntry(StoryManifest story) {
+        StoryCatalogExtras catalog = story.catalog();
         return new StoryCatalogEntry(
                 story.storyId(), story.slug(), story.title(), story.availability(),
                 story.contentVersion(), story.castVersion(),
                 assetUrls.forCover(story.slug(), story.coverImageUrl()), story.description(), story.category(),
-                story.requiresEntitlement());
+                story.requiresEntitlement(),
+                catalog.author(), catalog.keywords(), catalog.chapters().size(), activitiesOf(catalog));
+    }
+
+    /** 책 상세의 챕터 보기. 장면 제목만 내려가고 본문은 /content에서만 받는다. 404와 402는 단건 조회와 같다. */
+    public List<StoryCatalogExtras.Chapter> chapters(String storyId, CurrentUser callerOrNull) {
+        get(storyId, callerOrNull);
+        return registry.get(storyId).catalog().chapters();
+    }
+
+    /** DB에 적힌 이름 가운데 지금 코드가 아는 활동만 내보낸다. 모르는 이름은 조용히 뺀다. */
+    static StoryCatalogEntry.Activities activitiesOf(StoryCatalogExtras catalog) {
+        List<StoryActivityType> types = catalog.activities().stream()
+                .map(StoryActivityType::parse)
+                .flatMap(Optional::stream)
+                .distinct()
+                .toList();
+        return new StoryCatalogEntry.Activities(
+                types.contains(StoryActivityType.PRE_READING),
+                Arrays.stream(StoryActivityType.values())
+                        .filter(type -> type.afterReadingSlug() != null && types.contains(type))
+                        .map(StoryActivityType::afterReadingSlug)
+                        .toList());
     }
 }
