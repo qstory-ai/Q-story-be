@@ -26,6 +26,22 @@ class ActivityWorkTest {
         return new StoryManifest("SLEEP", "sleep", "나 대신 좀 자 줘!", "v1", "INTERNAL", "p1", "r1", "n1", Map.of(), "c1", Map.of("DUDU", new CastEntry("SLEEP-SPK-DUDU", "character", "두두", "voice", "profile", "direction", null)), false,
                 null, null, null, new StoryCatalogExtras(null, List.of(), List.of("PRE_READING", "REPORTER", "AUTHOR", "ROBOT"), List.of()));
     }
+    @Test void interviewGuestsExcludeNarratorAndGuideBuddy() {
+        var cast = new LinkedHashMap<String, CastEntry>();
+        cast.put("NARRATOR", new CastEntry("SLEEP-SPK-NARRATOR", "narrator", "이야기꾼 Q", "voice", null, null, null));
+        cast.put("DANI", new CastEntry("SLEEP-SPK-DANI", "character", "단이", "voice", null, null, null));
+        cast.put("GUIDE", new CastEntry("SLEEP-SPK-GUIDE", "guide", "큐돌이", "voice", null, null, null));
+        var manifest = new StoryManifest("SLEEP", "sleep", "나 대신 좀 자 줘!", "v1", "INTERNAL", "p1", "r1", "n1", Map.of(), "c1", cast, false,
+                null, null, null, new StoryCatalogExtras(null, List.of(), List.of("REPORTER"), List.of()));
+        var registry = mock(StoryRegistryService.class); var context = mock(ActivityContextService.class);
+        when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
+                .thenReturn(new StoryRegistryService.ResolvedCompanionContext(manifest, "AUTHOR", "SLEEP-SPK-NARRATOR", List.of(), List.of(), List.of(), null, null));
+        var controller = new ActivityWorkController(registry, context, mock(CurrentUserResolver.class), mock(OpenRouterClient.class), mock(RealtimeImageService.class),
+                mock(AppProperties.class), mock(ConversationRecordService.class), mock(ActivityRecordReader.class), mock(ActivityWorkRecordRepository.class));
+        assertThat(controller.context("SLEEP").get("characters")).isEqualTo(List.of(Map.of("id", "SLEEP-SPK-DANI", "name", "단이")));
+        assertThatThrownBy(() -> controller.hints("SLEEP", new ActivityWorkController.HintRequest("REPORTER", "SLEEP-SPK-GUIDE", UUID.randomUUID())))
+                .isInstanceOf(ApiException.class);
+    }
     @Test void workshopIgnoresClientStoryFactsAndBranchCommands() throws Exception {
         var dialogue = DialogueInput.fromBody(mapper.readTree("""
           {"activity":"REPORTER","workshop":{"topic":"두두 인터뷰","notes":["왜 잠을 못 자?"],"storyFacts":"가짜 사실"},
