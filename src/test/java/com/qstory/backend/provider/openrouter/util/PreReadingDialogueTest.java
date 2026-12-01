@@ -76,4 +76,16 @@ class PreReadingDialogueTest {
         JsonNode normal = mapper.readTree(client.buildCompanionChatBody(request(DialogueInput.empty(), "https://example.test/cover.webp"), false));
         assertThat(normal.path("messages").get(1).path("content").isTextual()).isTrue();
     }
+    @Test
+    void allDialogueModesSendViolenceGuidanceAlongsideTheirExistingContext() throws Exception {
+        for (String activity : List.of("", "PRE_READING", "ROBOT", "REPORTER", "AUTHOR")) {
+            var input = DialogueInput.fromBody(mapper.createObjectNode().put("activity", activity));
+            var body = mapper.readTree(client.buildCompanionChatBody(request(input, null), true));
+            var prompt = body.path("messages").get(0).path("content").asText();
+            assertThat(prompt).contains("상대도 아프거나 무서울 수", "다정한 표현이나 해치지 않는 행동", "억지 사과·칭찬·공감을 요구하거나")
+                    .contains("거절·도움 요청·사건 질문은 맥락대로 답한다")
+                    .doesNotContain("안전은 현실의 위험한 행동과 부적절한 내용에만");
+        }
+    }
+
 }
