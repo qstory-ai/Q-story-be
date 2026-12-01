@@ -278,7 +278,7 @@ public class CompanionChatPipelineService {
         if (!deferAudio) {
             try {
                 var cast = voiceCastService.voiceCastForSpeaker(context.story().storyId(), reply.speakerId());
-                String ttsInput = voiceCastService.buildGeminiTtsPerformanceInput(
+                var ttsInput = voiceCastService.buildGeminiTtsPerformanceInput(
                         context.story().storyId(), reply.speakerId(), reply.responseText());
                 generatedAudio = geminiTtsClient.synthesize(ttsInput, cast.voice(), 1.0, deadline);
             } catch (ProviderException error) {
