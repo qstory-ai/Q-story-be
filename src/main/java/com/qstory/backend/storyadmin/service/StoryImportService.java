@@ -381,8 +381,19 @@ public class StoryImportService {
                     .direction(requireText(speakerNode, "direction"))
                     .samePersonKey(optionalText(speakerNode, "samePersonKey"))
                     .mainCharacter(speakerNode.path("mainCharacter").asBoolean(false))
+                    .intro(castIntro(speakerNode))
                     .build());
         }
+    }
+
+    /** 인물 한 줄 소개(117). 없으면 null. 80자를 넘으면 묶음이 잘못된 것이라 임포트를 멈춘다. */
+    private String castIntro(JsonNode speakerNode) {
+        String intro = optionalText(speakerNode, "intro");
+        if (intro == null || intro.isBlank()) return null;
+        if (intro.strip().length() > 80) {
+            throw ApiException.contractError(ErrorCode.INVALID_PAYLOAD, "인물 소개는 80자 이내로 적어 주세요.");
+        }
+        return intro.strip();
     }
 
     private int importAssets(JsonNode assets, Story story) {
