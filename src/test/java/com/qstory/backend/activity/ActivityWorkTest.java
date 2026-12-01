@@ -93,10 +93,17 @@ class ActivityWorkTest {
         when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
                 .thenReturn(new StoryRegistryService.ResolvedCompanionContext(story(), "AUTHOR", "SLEEP-SPK-NARRATOR", List.of(), List.of(), List.of(), null, null));
         when(context.facts(any())).thenReturn("실제 책 대본"); when(config.requestTimeoutMs()).thenReturn(40_000L);
-        when(ai.generateActivityWork(eq("AUTHOR"), anyString(), eq("실제 책 대본"), eq(List.of("초록 날개로 달에 갔어")), any()))
-                .thenReturn(mapper.readTree("{\"title\":\"달 여행\",\"body\":\"초록 날개로 달에 갔어.\",\"imagePrompt\":\"A green winged robot on the moon\"}"));
+        when(ai.generateAuthorBook(anyString(), eq("실제 책 대본"), isNull(), eq(List.of("초록 날개로 달에 갔어")), any()))
+                .thenReturn(new OpenRouterClient.AuthorBook("달 여행", List.of(
+                        new OpenRouterClient.AuthorPanel(null, "로봇이 잠자리에 들었어."),
+                        new OpenRouterClient.AuthorPanel(0, "초록 날개로 달에 갔어.")), "A green winged robot on the moon"));
         var result = controller.generate("SLEEP", new ActivityWorkController.WorkRequest("AUTHOR", List.of("초록 날개로 달에 갔어"), UUID.randomUUID()));
-        assertThat(result.get("body")).isEqualTo("초록 날개로 달에 갔어.");
+        assertThat(result.get("body")).isEqualTo("로봇이 잠자리에 들었어.\n\n초록 날개로 달에 갔어.");
+        @SuppressWarnings("unchecked") var panels = (List<Map<String, Object>>) result.get("panels");
+        assertThat(panels).hasSize(2);
+        assertThat(panels.get(0).get("turn")).isNull();
+        assertThat(panels.get(1)).containsEntry("turn", 0).containsEntry("text", "초록 날개로 달에 갔어.");
+        verify(ai, never()).generateActivityWork(anyString(), anyString(), anyString(), anyList(), any());
         assertThat(result.get("imageJobId")).isNull();
         verify(images, never()).generateAsync(any(), anyString(), anyList());
         verify(images, never()).generateAsync(any(), any(java.util.function.Supplier.class), anyList(), any());
@@ -136,8 +143,8 @@ class ActivityWorkTest {
         when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
                 .thenReturn(new StoryRegistryService.ResolvedCompanionContext(story(), "AUTHOR", "SLEEP-SPK-NARRATOR", List.of(), List.of(), List.of(), null, null));
         when(context.facts(any())).thenReturn("대본"); when(config.requestTimeoutMs()).thenReturn(40_000L);
-        when(ai.generateActivityWork(eq("AUTHOR"), anyString(), anyString(), anyList(), any()))
-                .thenReturn(mapper.readTree("{\"title\":\"빨래섬\",\"body\":\"빨래섬에 갔어.\",\"imagePrompt\":\"laundry island\"}"));
+        when(ai.generateAuthorBook(anyString(), anyString(), any(), anyList(), any()))
+                .thenReturn(new OpenRouterClient.AuthorBook("빨래섬", List.of(new OpenRouterClient.AuthorPanel(0, "빨래섬에 갔어.")), "laundry island"));
         UUID session = UUID.randomUUID();
         var last = com.qstory.backend.realtimeimage.entity.RealtimeImage.builder().imageUrl("https://cdn/turn-2.jpg").build();
         when(images.countActive(session, RealtimeImageService.AUTHOR_TURN_ANCHOR)).thenReturn(2L);
