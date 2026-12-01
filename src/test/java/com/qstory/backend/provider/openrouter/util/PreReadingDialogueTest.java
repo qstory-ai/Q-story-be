@@ -77,6 +77,17 @@ class PreReadingDialogueTest {
         assertThat(normal.path("messages").get(1).path("content").isTextual()).isTrue();
     }
     @Test
+    void relativeCoverPathIsNotSentBecauseOpenRouterRejectsTheWholeRequest() throws Exception {
+        DialogueInput input = DialogueInput.fromBody(mapper.readTree("{\"activity\":\"PRE_READING\"}"));
+        String relative = "/story/sleep-for-me/illustrations/sleep-cover-v2.webp";
+        JsonNode body = mapper.readTree(client.buildCompanionChatBody(request(input, relative), false));
+        assertThat(body.path("messages").get(1).path("content").isTextual()).isTrue();
+        assertThat(client.companionUserPayload(request(input, relative)).path("coverProvided").asBoolean()).isFalse();
+        assertThat(OpenRouterClient.isFetchableImageUrl(relative)).isFalse();
+        assertThat(OpenRouterClient.isFetchableImageUrl("https://example.test/cover.webp")).isTrue();
+    }
+
+    @Test
     void allDialogueModesSendViolenceGuidanceAlongsideTheirExistingContext() throws Exception {
         for (String activity : List.of("", "PRE_READING", "ROBOT", "REPORTER", "AUTHOR")) {
             var input = DialogueInput.fromBody(mapper.createObjectNode().put("activity", activity));

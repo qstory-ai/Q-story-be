@@ -12,6 +12,7 @@ import com.qstory.backend.story.entity.Story;
 import com.qstory.backend.story.entity.StoryActionFamily;
 import com.qstory.backend.story.entity.StoryAnchor;
 import com.qstory.backend.story.entity.StoryCast;
+import com.qstory.backend.story.service.StoryAssetUrls;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,12 +30,14 @@ public class StoryContentRepository {
     private final StoryActionFamilyRepository familyRepository;
     private final StoryCastRepository castRepository;
     private final StorySceneRepository sceneRepository;
+    private final StoryAssetUrls assetUrls;
 
     public StoryContentRepository(
             StoryRepository storyRepository, StoryAnchorRepository anchorRepository,
             StoryActionFamilyRepository familyRepository, StoryCastRepository castRepository,
-            StorySceneRepository sceneRepository) {
+            StorySceneRepository sceneRepository, StoryAssetUrls assetUrls) {
         this.sceneRepository = sceneRepository;
+        this.assetUrls = assetUrls;
         this.storyRepository = storyRepository;
         this.anchorRepository = anchorRepository;
         this.familyRepository = familyRepository;
@@ -72,7 +75,9 @@ public class StoryContentRepository {
                 storyEntity.getAvailability(), storyEntity.getRoutePromptVersion(),
                 storyEntity.getRoutePolicyVersion(), storyEntity.getResponseTextNormalizationVersion(),
                 anchors, storyEntity.getCastVersion(), cast, storyEntity.isRequiresEntitlement(),
-                storyEntity.getCoverImageUrl(), storyEntity.getDescription(), storyEntity.getCategory(),
+                // 표지는 DB에 /story/<slug>/... 상대 경로로 남은 것이 있다. 독서 전 대화가 표지를 AI에 보낼 때
+                // 상대 경로면 OpenRouter가 400을 돌려주므로 여기서 삽화 버킷 URL로 바꿔 둔다(카탈로그와 같은 규칙).
+                assetUrls.forCover(storyEntity.getSlug(), storyEntity.getCoverImageUrl()), storyEntity.getDescription(), storyEntity.getCategory(),
                 catalogOf(storyEntity), knowledgeBoundaries(storyEntity));
     }
 
