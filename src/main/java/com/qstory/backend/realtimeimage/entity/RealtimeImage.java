@@ -1,6 +1,7 @@
 package com.qstory.backend.realtimeimage.entity;
 
 import com.qstory.backend.realtimeimage.RealtimeImageKind;
+import com.qstory.backend.realtimeimage.RealtimeImageStage;
 import com.qstory.backend.realtimeimage.RealtimeImageStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -48,6 +49,11 @@ public class RealtimeImage {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 16)
     private RealtimeImageStatus status;
+
+    /** 지금 하는 단계(db/schema/119). 이 칼럼이 생기기 전 행은 null이다. */
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16)
+    private RealtimeImageStage stage;
 
     @Column(name = "provider_request_id")
     private String providerRequestId;

@@ -1,6 +1,7 @@
 package com.qstory.backend.realtimeimage.service;
 
 import com.qstory.backend.realtimeimage.RealtimeImageKind;
+import com.qstory.backend.realtimeimage.RealtimeImageStage;
 import com.qstory.backend.realtimeimage.RealtimeImageStatus;
 import com.qstory.backend.config.AppProperties;
 import com.qstory.backend.config.RealtimeImageProperties;
@@ -135,6 +136,7 @@ public class RealtimeImageService {
                 .kind(kind)
                 .promptVersion(RealtimeImagePrompts.versionFor(kind, anchorId))
                 .status(RealtimeImageStatus.QUEUED)
+                .stage(RealtimeImageStage.QUEUED)
                 .createdAt(now)
                 .updatedAt(now)
                 .build());
@@ -167,11 +169,15 @@ public class RealtimeImageService {
         long startedAt = System.currentTimeMillis();
         reservation.setPromptHash(sha256(prompt).substring(0, 16));
         reservation.setPromptVersion(RealtimeImagePrompts.versionFor(reservation.getKind(), reservation.getAnchorId()));
+        reservation.setStage(RealtimeImageStage.DRAWING);
         update(reservation, RealtimeImageStatus.GENERATING, null);
         try {
-            HiggsfieldImageClient.Image image = ImageShrinker.shrink(client.generate(
+            HiggsfieldImageClient.Image drawn = client.generate(
                     prompt, referenceUrls, sha256(reservation.getId() + "|" + prompt), properties.pollTimeoutMs(),
-                    options.resolution(), options.quality()), options.maxWidth());
+                    options.resolution(), options.quality());
+            reservation.setStage(RealtimeImageStage.SAVING);
+            update(reservation, RealtimeImageStatus.GENERATING, null);
+            HiggsfieldImageClient.Image image = ImageShrinker.shrink(drawn, options.maxWidth());
             String bucket = config.supabase().storyImageBucket();
             String objectName = "realtime/" + reservation.getKind().name().toLowerCase(Locale.ROOT) + "/"
                     + reservation.getId() + "." + extension(image.mimeType());
@@ -185,6 +191,7 @@ public class RealtimeImageService {
             reservation.setBucket(bucket);
             reservation.setObjectName(objectName);
             reservation.setImageUrl(url);
+            reservation.setStage(RealtimeImageStage.DONE);
             update(reservation, RealtimeImageStatus.READY, null);
             log.info("realtime-image.ready id={} kind={} anchorId={} ms={}", reservation.getId(), reservation.getKind(),
                     reservation.getAnchorId(), System.currentTimeMillis() - startedAt);
@@ -217,6 +224,8 @@ public class RealtimeImageService {
     public void generateAsync(RealtimeImage reservation, Supplier<String> prompt, List<String> referenceUrls, Options options) {
         executor.execute(() -> {
             String text;
+            reservation.setStage(RealtimeImageStage.PROMPT);
+            update(reservation, RealtimeImageStatus.QUEUED, null);
             try {
                 text = prompt.get();
             } catch (Exception error) {
