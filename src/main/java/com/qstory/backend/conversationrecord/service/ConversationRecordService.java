@@ -20,7 +20,7 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 대화 원장(conversation_record)에 쓰는 유일한 경로. 읽기 메서드는 의도적으로 없다. 아이 발화는 저장 전에
+ * 대화 원장(conversation_record)에 쓰는 유일한 경로. 읽기는 활동 결과를 만들 때만 ActivityRecordReader가 한다. 아이 발화는 저장 전에
  * 연락처(전화번호·이메일·주민번호)만 가린다(ContactInfoMasker).
  *
  * <p>모든 메서드는 예외를 삼키고 로그만 남긴다 - 기록이 실패했다고 아이의 질문 응답이 실패해서는
@@ -91,6 +91,36 @@ public class ConversationRecordService {
                 .build());
     }
 
+    /** 독서 후 활동에서 인물(speakerId)이나 큐돌이가 먼저 건넨 질문. 아이 말은 아직 없어 child_text는 빈 글이다. */
+    public void recordActivityQuestion(
+            String storyId, String activity, String speakerId, String question, String promptVersion,
+            ConversationAttribution attribution) {
+        save(base(ConversationRecordKind.ACTIVITY_QUESTION, storyId, activitySceneId(activity), attribution)
+                .childText("")
+                .responseText(question)
+                .speakerId(speakerId)
+                .promptVersion(promptVersion)
+                .build());
+    }
+
+    /** 아이가 활동 결과에 넣기로 한 자기 생각(꼬마 기자단의 기자의 생각 한마디). */
+    public void recordActivityThought(String storyId, String activity, String thought, ConversationAttribution attribution) {
+        save(base(ConversationRecordKind.ACTIVITY_THOUGHT, storyId, activitySceneId(activity), attribution)
+                .childText(ContactInfoMasker.mask(thought))
+                .build());
+    }
+
+    /** 활동 대화는 scene_id 자리에 활동 이름을 쓴다(DialogueInput.activitySceneId). 독서 전만 이름이 다르다. */
+    static String activitySceneId(String activity) {
+        return "PRE_READING".equals(activity) ? "PRE-READING" : activity;
+    }
+
+    /** scene_id가 활동 자리면 그 활동, 이야기 장면이면 null. */
+    static String activityOf(String sceneId) {
+        if ("PRE-READING".equals(sceneId)) return "PRE_READING";
+        return java.util.Set.of("REPORTER", "AUTHOR", "ROBOT").contains(sceneId) ? sceneId : null;
+    }
+
     static String companionRoute(OpenRouterClient.CompanionReply reply, Integer attemptTurn) {
         if (OpenRouterClient.TRY_FAIL.equals(reply.replyKind())) {
             return TRY_AND_FAIL_ROUTE;
@@ -125,6 +155,7 @@ public class ConversationRecordService {
                 .sessionId(attribution.sessionId())
                 .storyId(storyId)
                 .sceneId(sceneId)
+                .activity(activityOf(sceneId))
                 .inputMode(attribution.inputMode() == null ? ConversationInputMode.TEXT : attribution.inputMode())
                 .userId(attribution.userId())
                 .userRole(attribution.userRole())

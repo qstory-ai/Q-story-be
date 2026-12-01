@@ -38,6 +38,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     static final List<Route> ROUTES = List.of(
             new Route("POST", "^/v1/stories/[A-Za-z0-9_-]+/activity-questions$", RateLimitRule.ACTIVITY_QUESTION),
+            new Route("POST", "^/v1/stories/[A-Za-z0-9_-]+/activity-hints$", RateLimitRule.ACTIVITY_QUESTION),
             new Route("POST", "^/v1/stories/[A-Za-z0-9_-]+/activity-results$", RateLimitRule.ACTIVITY_WORK, RateLimitRule.ACTIVITY_WORK_GLOBAL),
             // 돈·한도를 쓰는 호출
             new Route("POST", "^/v1/narrations(/stream)?$", RateLimitRule.TTS),
