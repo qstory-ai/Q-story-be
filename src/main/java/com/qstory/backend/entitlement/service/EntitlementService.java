@@ -61,6 +61,7 @@ public class EntitlementService {
 
     /** 화면이 잠금을 판단하는 "지금 전체 이야기를 이용할 수 있는가" - 개인 구독과 기관 구독을 합친 값이다. */
     public boolean hasAccess(AppUser user) {
+        if (user.getQaAccessStatus() == com.qstory.backend.identity.QaAccessStatus.APPROVED) return true;
         if (betaOpen(user.getRole())) {
             return true;
         }
@@ -102,7 +103,7 @@ public class EntitlementService {
 
     private boolean personalGrantsAccess(CurrentUser caller) {
         AppUser user = appUserRepository.findById(caller.userId()).orElse(null);
-        return user != null && user.getSubscriptionStatus()
-                .grantsAccessAt(user.getSubscriptionExpiresAt(), Instant.now());
+        return user != null && user.getDeletedAt() == null && (user.getQaAccessStatus() == com.qstory.backend.identity.QaAccessStatus.APPROVED
+                || user.getSubscriptionStatus().grantsAccessAt(user.getSubscriptionExpiresAt(), Instant.now()));
     }
 }

@@ -147,6 +147,11 @@ public class AuthService {
         return createAccount(Role.STAFF, request);
     }
 
+    @Transactional
+    public AuthResponse signupQa(SignupOrganizationOwnerRequest request) {
+        return createAccount(Role.QA, request);
+    }
+
     private AuthResponse createAccount(Role role, SignupOrganizationOwnerRequest request) {
         return issueResponse(registerAccount(role, request, "SIGNUP"));
     }
@@ -159,7 +164,7 @@ public class AuthService {
     public AppUser registerAccount(Role role, SignupOrganizationOwnerRequest request, String consentSource) {
         validator.validateSignup(request);
         // STAFF는 내부 계정이라 고객 약관 동의 대상이 아니다.
-        boolean needsConsent = role != Role.STAFF;
+        boolean needsConsent = role != Role.STAFF && role != Role.QA;
         if (needsConsent) {
             consentService.requireSignupConsents(request.consents(), role);
         }
@@ -173,6 +178,10 @@ public class AuthService {
                 .displayName(request.displayName().trim())
                 .createdAt(Instant.now())
                 .build();
+        if (role == Role.QA) {
+            user.setQaAccessStatus(com.qstory.backend.identity.QaAccessStatus.PENDING);
+            user.setQaRequestedAt(Instant.now());
+        }
         user = userRepository.saveOrThrowDuplicate(user, "이미 사용 중인 아이디예요.");
         if (needsConsent) {
             consentService.recordSignup(user, request.consents(), consentSource);

@@ -96,6 +96,12 @@ public class AuthController {
         return authService.signupStaff(request);
     }
 
+    @PostMapping("/v1/auth/signup/qa")
+    @ResponseStatus(HttpStatus.CREATED)
+    public AuthResponse signupQa(@RequestBody SignupOrganizationOwnerRequest request) {
+        return authService.signupQa(request);
+    }
+
     @Operation(summary = "Log in", description = "loginId is the free-form id the user chose at signup. rememberMe "
             + "(default true) picks the token lifetime: true = qstory.auth.remember-me-ttl-days, false = "
             + "qstory.auth.session-ttl-hours.")

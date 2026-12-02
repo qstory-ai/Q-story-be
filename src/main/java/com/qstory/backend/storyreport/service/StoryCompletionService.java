@@ -340,13 +340,9 @@ public class StoryCompletionService {
      */
     @Transactional(readOnly = true)
     public StoryCompletionDetail get(CurrentUser caller, UUID id) {
-        StoryCompletion completion = repository.findById(id)
-                .orElseThrow(() -> ApiException.contractError(ErrorCode.NOT_FOUND, "기록을 찾을 수 없어요.", 404));
+        StoryCompletion completion = requireAccessibleCompletion(caller, id);
         boolean isSessionOwner = completion.getUser().getId().equals(caller.userId());
         boolean isDirector = isVisibleToDirector(caller, completion);
-        if (!isSessionOwner && !isDirector && !isVisibleToParent(id, caller)) {
-            throw ApiException.contractError(ErrorCode.NOT_FOUND, "기록을 찾을 수 없어요.", 404);
-        }
         boolean staffView = isDirector || (isSessionOwner && completion.sessionKind() != SessionKind.HOME);
         // 대화는 기록을 남긴 계정의 회차일 때만 붙인다(보안 점검 H1) - 기록에 남의 회차 id가 적혀 있어도 읽히지 않는다.
         UUID recordOwnerId = completion.getUser().getId();
@@ -365,6 +361,18 @@ public class StoryCompletionService {
         return StoryCompletionDetail.of(
                 completion, turns, turnsAvailable, note, reportAnalysisStore.find(completion.getId()), linkedChildren,
                 isSessionOwner);
+    }
+
+    /** Shared authorization for detail and printed links, without loading dialogue or analysis. */
+    @Transactional(readOnly = true)
+    public StoryCompletion requireAccessibleCompletion(CurrentUser caller, UUID id) {
+        StoryCompletion completion = repository.findById(id)
+                .orElseThrow(() -> ApiException.contractError(ErrorCode.NOT_FOUND, "기록을 찾을 수 없어요.", 404));
+        if (!completion.getUser().getId().equals(caller.userId())
+                && !isVisibleToDirector(caller, completion) && !isVisibleToParent(id, caller)) {
+            throw ApiException.contractError(ErrorCode.NOT_FOUND, "기록을 찾을 수 없어요.", 404);
+        }
+        return completion;
     }
 
     /** 부모 열람 - 참여 학생에 연결됐거나(기존), 그 반에 연결된 부모(Q-39, 연결 전 반 수업 포함). */

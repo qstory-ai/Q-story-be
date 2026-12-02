@@ -2,6 +2,7 @@ package com.qstory.backend.identity.entity;
 
 import com.qstory.backend.identity.OAuthProvider;
 import com.qstory.backend.identity.Role;
+import com.qstory.backend.identity.QaAccessStatus;
 import com.qstory.backend.org.SubscriptionStatus;
 import com.qstory.backend.org.entity.Organization;
 import jakarta.persistence.Column;
@@ -47,6 +48,18 @@ public class AppUser {
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private Role role;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "qa_access_status")
+    private QaAccessStatus qaAccessStatus;
+
+    private Instant qaRequestedAt;
+    private Instant qaReviewedAt;
+    private UUID qaReviewedBy;
+
+    @Column(name = "qa_account_manager", nullable = false)
+    @Builder.Default
+    private boolean qaAccountManager = false;
 
     /**
      * 사용자가 직접 정하는 자유 형식 로그인 아이디. 실제 이메일은 아래 email 컬럼에 별도로 저장한다.
