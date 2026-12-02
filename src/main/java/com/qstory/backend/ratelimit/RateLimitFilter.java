@@ -52,7 +52,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
                     RateLimitRule.STT, RateLimitRule.STT_GLOBAL),
             // 로그인·가입·비밀번호
             new Route("POST", "^/v1/auth/(login|oauth/google|oauth/kakao)$", RateLimitRule.LOGIN_CLIENT),
-            new Route("POST", "^/v1/auth/signup/(organization|parent|tutor)$", RateLimitRule.SIGNUP),
+            new Route("POST", "^/v1/auth/signup/(organization|parent|tutor|qa)$", RateLimitRule.SIGNUP),
             new Route("POST", "^/v1/auth/signup/staff$", RateLimitRule.SIGNUP_STAFF),
             new Route("POST", "^/v1/auth/password-reset/request$", RateLimitRule.PASSWORD_RESET_REQUEST),
             new Route("POST", "^/v1/auth/password-reset/confirm$", RateLimitRule.PASSWORD_RESET_CONFIRM),

@@ -16,5 +16,7 @@ public enum Role {
     DIRECTOR,
     PARENT,
     TUTOR,
-    STAFF
+    STAFF,
+    /** QA 가입 계정. 실제 QA 접근은 별도 승인 상태로 검사하며 STAFF 권한은 없다. */
+    QA
 }

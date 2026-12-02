@@ -51,7 +51,7 @@ class AuthServiceConsentTest {
     /** 계정 생성과 동의 기록이 한 트랜잭션이어야 동의 저장 실패 시 계정 행이 남지 않는다. */
     @Test
     void accountCreatingEntryPointsAreTransactional() throws Exception {
-        for (String name : new String[] {"signupOrganizationOwner", "signupParent", "signupTutor"}) {
+        for (String name : new String[] {"signupOrganizationOwner", "signupParent", "signupTutor", "signupQa"}) {
             org.junit.jupiter.api.Assertions.assertNotNull(
                     AuthService.class.getMethod(name, SignupOrganizationOwnerRequest.class)
                             .getAnnotation(org.springframework.transaction.annotation.Transactional.class), name);
@@ -74,6 +74,21 @@ class AuthServiceConsentTest {
         when(users.saveOrThrowDuplicate(any(), anyString())).thenAnswer(i -> i.getArgument(0));
         service.signupParent(signup(OK));
         verify(consents).recordSignup(any(AppUser.class), eq(OK), eq("SIGNUP"));
+    }
+
+    @Test
+    void qaSignupAlwaysStartsPendingWithNoManagementPrivileges() {
+        when(users.saveOrThrowDuplicate(any(), anyString())).thenAnswer(call -> {
+            AppUser user = call.getArgument(0);
+            assertEquals(Role.QA, user.getRole());
+            assertEquals(com.qstory.backend.identity.QaAccessStatus.PENDING, user.getQaAccessStatus());
+            org.junit.jupiter.api.Assertions.assertFalse(user.isQaAccountManager());
+            org.junit.jupiter.api.Assertions.assertNotNull(user.getQaRequestedAt());
+            return user;
+        });
+        service.signupQa(signup(null));
+        verify(users).saveOrThrowDuplicate(any(), anyString());
+        org.mockito.Mockito.verifyNoInteractions(consents);
     }
 
     @Test
