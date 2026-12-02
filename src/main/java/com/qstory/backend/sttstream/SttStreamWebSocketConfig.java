@@ -31,6 +31,7 @@ public class SttStreamWebSocketConfig implements WebSocketConfigurer, Disposable
     static final List<String> WEB_ORIGINS = List.of(
             "https://demo.qstory.ai.kr",
             "https://dev.qstory.ai.kr",
+            "https://admin.qstory.ai.kr",
             "https://play.qstory.ai.kr",
             "https://qstory.ai.kr",
             "https://www.qstory.ai.kr",
