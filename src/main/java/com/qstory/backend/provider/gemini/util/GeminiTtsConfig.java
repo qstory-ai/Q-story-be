@@ -22,12 +22,12 @@ public class GeminiTtsConfig {
                 config.voiceStreaming().tts(), config.voiceLoudness().targetOrNull());
     }
 
-    /** 관리자 나레이션 다시 만들기(NarrationRerenderService). 기본 키를 쓴다. */
+    /** 관리자 나레이션 다시 만들기(NarrationRerenderService). 기본 키를 쓰고 429면 예비 키로 넘어간다. */
     @Bean
     public GeminiTtsClient narrationGeminiTtsClient(HttpClient httpClient, ObjectMapper objectMapper, AppProperties config) {
         AppProperties.Gemini gemini = config.providers().gemini();
         return new GeminiTtsClient(
-                httpClient, objectMapper, config, gemini.narrationTtsModelOrDefault(), gemini.apiKey(),
+                httpClient, objectMapper, config, gemini.narrationTtsModelOrDefault(), gemini.apiKeys(),
                 config.voiceStreaming().tts(), config.voiceLoudness().targetOrNull());
     }
 }

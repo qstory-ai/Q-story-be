@@ -135,9 +135,9 @@ class GeminiTtsFormatTest {
 
     @Test
     void narrationModelFallsBackToRealtimeModel() {
-        assertThat(new AppProperties.Gemini("k", "lite", "flash", "Sulafat", "p").narrationTtsModelOrDefault()).isEqualTo("flash");
-        assertThat(new AppProperties.Gemini("k", "lite", " ", "Sulafat", "p").narrationTtsModelOrDefault()).isEqualTo("lite");
-        assertThat(new AppProperties.Gemini("k", "lite", null, "Sulafat", "p").narrationTtsModelOrDefault()).isEqualTo("lite");
+        assertThat(new AppProperties.Gemini("k", "lite", "flash", "Sulafat", "p", null).narrationTtsModelOrDefault()).isEqualTo("flash");
+        assertThat(new AppProperties.Gemini("k", "lite", " ", "Sulafat", "p", null).narrationTtsModelOrDefault()).isEqualTo("lite");
+        assertThat(new AppProperties.Gemini("k", "lite", null, "Sulafat", "p", null).narrationTtsModelOrDefault()).isEqualTo("lite");
     }
 
     private static AppProperties config() {

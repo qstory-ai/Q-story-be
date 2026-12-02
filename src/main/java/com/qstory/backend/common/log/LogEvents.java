@@ -38,6 +38,9 @@ public final class LogEvents {
     /** Gemini 스트리밍 도중 실패. */
     public static final String GEMINI_TTS_STREAM_FAILED = "gemini-tts.stream-failed";
 
+    /** Gemini TTS 키가 429(하루 한도)라 다음 키로 넘어감. 요청은 다음 키로 이어진다. */
+    public static final String GEMINI_TTS_KEY_SWITCHED = "gemini-tts.key-switched";
+
     /** RTZR STT HTTP 실패(RtzrSttClient). */
     public static final String RTZR_HTTP_FAILED = "rtzr-http.failed";
 
@@ -52,5 +55,5 @@ public final class LogEvents {
 
     /** 테스트용 - 여기 적힌 이름 전부. */
     public static final java.util.Set<String> ALL = java.util.Set.of(
-            HTTP_REQUEST, APP_HEARTBEAT, REQUEST_FAILED, CLIENT_ERROR, RATE_LIMIT_BLOCKED, OPENROUTER_HTTP_FAILED, GEMINI_HTTP_FAILED, GEMINI_TTS_OK, GEMINI_TTS_EMPTY_AUDIO, GEMINI_TTS_STREAM_FAILED, RTZR_HTTP_FAILED, RTZR_TRANSCRIPTION_FAILED, FCM_SEND_FAILED, COMPANION_CHAT_RETENTION_FAILED);
+            HTTP_REQUEST, APP_HEARTBEAT, REQUEST_FAILED, CLIENT_ERROR, RATE_LIMIT_BLOCKED, OPENROUTER_HTTP_FAILED, GEMINI_HTTP_FAILED, GEMINI_TTS_OK, GEMINI_TTS_EMPTY_AUDIO, GEMINI_TTS_STREAM_FAILED, GEMINI_TTS_KEY_SWITCHED, RTZR_HTTP_FAILED, RTZR_TRANSCRIPTION_FAILED, FCM_SEND_FAILED, COMPANION_CHAT_RETENTION_FAILED);
 }

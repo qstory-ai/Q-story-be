@@ -194,6 +194,8 @@ qstory:
     # 2026-11-21 dev 실측 첫 소리: 3.1 1.1초, 3.8-lite 0.8초, 3.8-flash 1.0초.
     gemini:
       api-key: ${GEMINI_API_KEY:}
+      # 기본 키가 429(프로젝트 하루 한도)를 받으면 이 키로 다시 부른다. 다른 Gemini 프로젝트의 키여야 한도가 나뉜다.
+      fallback-api-key: ${GEMINI_API_KEY_FALLBACK:}
       # 실시간 답 음성(큐돌이·그레텔 답). lite가 더 빠르지만 고정 나레이션과 목소리가 달라 flash로 맞췄다(2026-11-21 청취).
       # 빠르기가 더 중요해지면 gemini-3.8-flash-lite-tts로 바꾼다.
       tts-model: ${GEMINI_TTS_MODEL:gemini-3.8-flash-tts}
