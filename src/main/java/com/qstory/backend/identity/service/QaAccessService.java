@@ -106,6 +106,16 @@ public class QaAccessService {
         return users.findByIdAndDeletedAtIsNull(current.require().userId()).orElseThrow(QaAccessService::unauthenticated);
     }
 
+    /** Read the current database grant on every QA operation, including existing JWTs. */
+    @Transactional(readOnly = true)
+    public AppUser requireQa() {
+        AppUser user = activeCaller();
+        if (!accessOf(user).canUseQa()) {
+            throw ApiException.contractError(ErrorCode.FORBIDDEN, "승인된 QA 계정만 사용할 수 있어요.", 403);
+        }
+        return user;
+    }
+
     private static ApiException unauthenticated() {
         return ApiException.contractError(ErrorCode.UNAUTHENTICATED, "다시 로그인해 주세요.", 401);
     }

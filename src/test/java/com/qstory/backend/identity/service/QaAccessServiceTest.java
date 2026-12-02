@@ -45,6 +45,8 @@ class QaAccessServiceTest {
     void ordinaryQaUsersCannotListOrApproveAccounts(QaAccessStatus status) {
         caller(Role.QA, status, false);
         assertEquals(status == QaAccessStatus.APPROVED, service.access().canUseQa());
+        if (status == QaAccessStatus.APPROVED) assertNotNull(service.requireQa());
+        else assertEquals(403, assertThrows(ApiException.class, service::requireQa).statusCode());
         assertFalse(service.access().canManageAccounts());
         assertEquals(403, assertThrows(ApiException.class, () -> service.accounts(0)).statusCode());
         assertEquals(403, assertThrows(ApiException.class, () -> service.review(UUID.randomUUID(),
@@ -139,6 +141,7 @@ class QaAccessServiceTest {
     void deletedCallerIsUnauthenticatedEvenWithAValidClaim() {
         when(current.require()).thenReturn(new CurrentUser(UUID.randomUUID(), Role.STAFF, null));
         assertEquals(401, assertThrows(ApiException.class, service::access).statusCode());
+        assertEquals(401, assertThrows(ApiException.class, service::requireQa).statusCode());
         assertEquals(401, assertThrows(ApiException.class, () -> service.accounts(0)).statusCode());
     }
 }
