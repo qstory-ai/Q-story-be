@@ -273,6 +273,18 @@ class ActivityWorkTest {
         controller.list("SLEEP"); verify(records).findTop50ByOwnerIdAndStoryIdOrderByCreatedAtDesc(caller.userId(), "SLEEP");
     }
 
+    @Test void authorQuestionIsAlsoReadInTheGuideVoice() {
+        var registry = mock(StoryRegistryService.class); var config = mock(AppProperties.class); var ai = mock(OpenRouterClient.class);
+        when(config.requestTimeoutMs()).thenReturn(40_000L);
+        when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
+            .thenReturn(new StoryRegistryService.ResolvedCompanionContext(guided(), "AUTHOR", "SLEEP-SPK-NARRATOR", List.of(), List.of(), List.of(), null, null));
+        when(ai.generateActivityQuestion(any(), any())).thenReturn("두두의 쇠 발은 어떻게 생겼을까?");
+        var controller = new ActivityWorkController(registry, mock(ActivityContextService.class), mock(CurrentUserResolver.class), ai, mock(RealtimeImageService.class), config, mock(ConversationRecordService.class), mock(ActivityRecordReader.class), mock(ActivityWorkRecordRepository.class));
+        var input = new ActivityWorkController.QuestionRequest("AUTHOR", "이어지는 이야기", "ENDING", List.of(), List.of());
+        // 후속 활동 질문도 큐돌이가 한다. 화면이 안내자(guide) 목소리로 읽는다.
+        assertThat(controller.question("SLEEP", input).get("speakerId")).isEqualTo("SLEEP-SPK-GUIDE");
+    }
+
     @Test void liveCoverQuestionNeverReceivesThePlotAndAlwaysUsesNewVariation() {
         var registry = mock(StoryRegistryService.class); var context = mock(ActivityContextService.class);
         var ai = mock(OpenRouterClient.class); var config = mock(AppProperties.class);
