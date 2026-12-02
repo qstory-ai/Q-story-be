@@ -108,7 +108,8 @@ public class ActivityWorkController {
                 || invalidTextList(input.notes(), 10, 1000) || invalidTextList(input.previousQuestions(), 12, 240))
             throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "질문을 준비할 활동을 확인해 줘.");
         CurrentUser caller = users.currentOrNull();
-        var story = stories.resolveCompanionChatContext(storyId, input.activity(), null, caller).story();
+        var chat = stories.resolveCompanionChatContext(storyId, input.activity(), null, caller);
+        var story = chat.story();
         if (!story.catalog().activities().contains(input.activity()))
             throw ApiException.contractError(ErrorCode.STORY_CONTEXT_NOT_ALLOWED, "이 이야기에는 없는 활동이에요.");
         String topic = input.topic();
@@ -131,13 +132,17 @@ public class ActivityWorkController {
                 attribution(input.sessionId(), input.childId(), input.tutorStudentId(), input.lessonId(), caller));
         String question = ai.generateActivityQuestion(new OpenRouterClient.ActivityQuestionInput(input.activity(), story.title(),
                 pre ? story.coverImageUrl() : null, pre ? "" : context.facts(story), topic,
-                input.notes(), input.previousQuestions(), UUID.randomUUID().toString(), age.ageBand()),
+                input.notes(), input.previousQuestions(), UUID.randomUUID().toString(), age.ageBand(),
+                pre ? context.questionInvites(story.storyId()) : List.of()),
                 RequestDeadline.startingNow(config.requestTimeoutMs()));
         if (input.sessionId() != null && records != null) {
             records.recordActivityQuestion(story.storyId(), input.activity(), speakerId, question,
                     OpenRouterClient.ACTIVITY_QUESTION_VERSION, attribution(input.sessionId(), input.childId(),
                             input.tutorStudentId(), input.lessonId(), caller));
         }
+        // 독서 전 질문은 화면이 큐돌이 목소리로 읽는다. 독서 전 대화 답과 같은 목소리(장면 앵커가 없어 내레이터)를 알려 준다.
+        if (pre && chat.primarySpeakerId() != null)
+            return Map.of("question", question, "version", OpenRouterClient.ACTIVITY_QUESTION_VERSION, "speakerId", chat.primarySpeakerId());
         return Map.of("question", question, "version", OpenRouterClient.ACTIVITY_QUESTION_VERSION);
     }
 

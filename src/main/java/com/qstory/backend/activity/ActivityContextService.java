@@ -72,6 +72,24 @@ public class ActivityContextService {
         return null;
     }
 
+    /**
+     * 책을 읽는 중에 건네는 질문 초대 대사(segment role이 QUESTION_INVITE:로 시작). 독서 전 표지 질문이 이 질문과
+     * 겹치지 않게 질문 만들기에 넘긴다. 따옴표는 떼고 비어 있는 줄은 뺀다.
+     */
+    public List<String> questionInvites(String storyId) {
+        JsonNode data = content.get(storyId);
+        if (data == null) return List.of();
+        var invites = new ArrayList<String>();
+        for (JsonNode scene : data.path("generatedContent").path("scenes")) {
+            for (JsonNode segment : scene.path("segments")) {
+                if (!segment.path("role").asText("").startsWith("QUESTION_INVITE:")) continue;
+                String text = segment.path("text").asText("").replace("“", "").replace("”", "").trim();
+                if (!text.isBlank()) invites.add(text);
+            }
+        }
+        return List.copyOf(invites);
+    }
+
     public String facts(StoryManifest story) {
         StringBuilder facts = new StringBuilder(story.title()).append('\n');
         story.cast().values().forEach(cast -> facts.append(cast.speakerId()).append(" = ").append(cast.displayName()).append('\n'));
