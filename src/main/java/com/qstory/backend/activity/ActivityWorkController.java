@@ -140,11 +140,11 @@ public class ActivityWorkController {
                     OpenRouterClient.ACTIVITY_QUESTION_VERSION, attribution(input.sessionId(), input.childId(),
                             input.tutorStudentId(), input.lessonId(), caller));
         }
-        // 독서 전 질문은 화면이 큐돌이 목소리로 읽는다. 독서 전 대화 답과 같은 목소리(장면 앵커가 없어 내레이터)를 알려 준다.
-        // 독서 전 질문과 답은 큐돌이가 한다. 이야기 밖 안내자(role guide)가 있으면 그 목소리, 없으면 대화 기본 화자(내레이터).
-        String voice = pre ? story.cast().values().stream().filter(entry -> "guide".equals(entry.role()))
-                .map(entry -> entry.speakerId()).findFirst().orElse(chat.primarySpeakerId()) : null;
-        if (voice != null)
+        // 활동 질문은 모두 큐돌이가 하고 화면이 큐돌이 목소리로 읽는다(독서 전 표지 질문, 꼬마 기자·동화 작가 질문).
+        // 이야기 밖 안내자(role guide)가 있으면 그 목소리, 없으면 대화 기본 화자(내레이터).
+        String voice = story.cast().values().stream().filter(entry -> "guide".equals(entry.role()))
+                .map(entry -> entry.speakerId()).findFirst().orElse(chat.primarySpeakerId());
+        if (voice != null && !voice.isBlank())
             return Map.of("question", question, "version", OpenRouterClient.ACTIVITY_QUESTION_VERSION, "speakerId", voice);
         return Map.of("question", question, "version", OpenRouterClient.ACTIVITY_QUESTION_VERSION);
     }
