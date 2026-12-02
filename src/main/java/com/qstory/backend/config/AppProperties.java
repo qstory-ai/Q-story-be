@@ -128,11 +128,21 @@ public record AppProperties(
     public record Gemini(
             String apiKey, String ttsModel, String narrationTtsModel, String ttsVoice, String prefetchApiKey,
             String fallbackApiKey) {
-        /** 기본 키가 429(하루 한도)일 때 이어서 쓸 키. 비어 있으면 기본 키 하나만 쓴다. */
+        /**
+         * 기본 키 다음에 예비 키를 적힌 순서대로 붙인 목록. 예비 키는 쉼표로 여러 개 적는다(GEMINI_API_KEY_FALLBACK=a,b,c).
+         * 지금 키가 429(하루 한도)면 다음 키로 넘어가고, 마지막 키 다음은 다시 기본 키다. 빈 값과 겹치는 키는 뺀다.
+         */
         public java.util.List<String> apiKeys() {
-            return notBlank(fallbackApiKey) && !fallbackApiKey.equals(apiKey)
-                    ? java.util.List.of(apiKey, fallbackApiKey)
-                    : java.util.List.of(apiKey == null ? "" : apiKey);
+            java.util.LinkedHashSet<String> keys = new java.util.LinkedHashSet<>();
+            keys.add(apiKey == null ? "" : apiKey.trim());
+            if (notBlank(fallbackApiKey)) {
+                for (String key : fallbackApiKey.split(",")) {
+                    if (notBlank(key)) {
+                        keys.add(key.trim());
+                    }
+                }
+            }
+            return java.util.List.copyOf(keys);
         }
 
         public String narrationTtsModelOrDefault() {

@@ -85,6 +85,31 @@ class GeminiTtsKeyFallbackTest {
         assertThat(gemini("main", "backup").apiKeys()).containsExactly("main", "backup");
     }
 
+    @Test
+    void fallbackKeysAreCommaSeparatedInOrder() {
+        assertThat(gemini("main", "b1, b2 ,,b3").apiKeys()).containsExactly("main", "b1", "b2", "b3");
+        assertThat(gemini("main", "b1,main,b1,b2").apiKeys()).containsExactly("main", "b1", "b2");
+    }
+
+    @Test
+    void rotatesThroughSeveralFallbackKeysInOrder() throws Exception {
+        List<String> usedKeys = new ArrayList<>();
+        HttpClient http = httpByKey(Map.of("main", 429, "b1", 429, "b2", 200, "b3", 200), usedKeys);
+        GeminiTtsClient client = client(http, gemini("main", "b1,b2,b3").apiKeys());
+
+        try {
+            client.synthesize(new SpeechInput("안녕", null), null, 1.0, RequestDeadline.startingNow(30_000));
+        } catch (ProviderException ignored) {
+            // 가짜 응답 본문이 오디오가 아니어도 된다 - 어떤 키를 썼는지만 본다.
+        }
+        try {
+            client.synthesize(new SpeechInput("또", null), null, 1.0, RequestDeadline.startingNow(30_000));
+        } catch (ProviderException ignored) {
+        }
+        // 첫 요청은 main, b1이 429라 b2까지 가고, 다음 요청은 b2부터 시작한다.
+        assertThat(usedKeys).containsExactly("main", "b1", "b2", "b2");
+    }
+
     private static AppProperties.Gemini gemini(String key, String fallback) {
         return new AppProperties.Gemini(key, "model", null, "Sulafat", null, fallback);
     }
