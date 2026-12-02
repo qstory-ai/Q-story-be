@@ -91,4 +91,37 @@ class RobotChatControllerTest {
         var input = com.qstory.backend.companionchat.CompanionAudioRequest.fromBody(body, "audio/webm;codecs=opus");
         assertThat(input.sceneId()).isEqualTo("ROBOT");
     }
+
+    @Test
+    void authorAndRobotRepliesUseTheGuideVoiceWhenTheStoryHasOne() {
+        var guide = new com.qstory.backend.story.CastEntry("SLEEP-SPK-GUIDE", "guide", "큐돌이", "Fenrir", null, null, null);
+        var narrator = new com.qstory.backend.story.CastEntry("SLEEP-SPK-NARRATOR", "narrator", "이야기꾼 Q", "Sulafat", null, null, null);
+        StoryManifest withGuide = new StoryManifest("SLEEP", "sleep", "나 대신 좀 자 줘!", "v1", "INTERNAL",
+                "p1", "r1", "n1", Map.of(), "c1", Map.of("n", narrator, "g", guide), false,
+                null, null, null, new StoryCatalogExtras(null, List.of(), List.of("AUTHOR", "ROBOT", "REPORTER"), List.of()));
+        var narratorContext = new ResolvedCompanionContext(withGuide, "AUTHOR", "SLEEP-SPK-NARRATOR",
+                List.of("SLEEP-SPK-NARRATOR"), List.of(), List.of(), null, null);
+        for (String activity : List.of("AUTHOR", "ROBOT")) {
+            var dialogue = com.qstory.backend.companionchat.DialogueInput.fromBody(json("{\"activity\":\"" + activity + "\"}"));
+            var resolved = CompanionChatController.guideVoice(dialogue, narratorContext);
+            assertThat(resolved.primarySpeakerId()).isEqualTo("SLEEP-SPK-GUIDE");
+            assertThat(resolved.allowedSpeakerIds()).containsExactly("SLEEP-SPK-GUIDE");
+        }
+        // 기자단은 아이가 고른 인물 목소리, 활동이 아닌 대화는 장면 화자를 그대로 쓴다.
+        var reporter = com.qstory.backend.companionchat.DialogueInput.fromBody(json("{\"activity\":\"REPORTER\"}"));
+        assertThat(CompanionChatController.guideVoice(reporter, narratorContext)).isSameAs(narratorContext);
+        var reading = com.qstory.backend.companionchat.DialogueInput.fromBody(json("{}"));
+        assertThat(CompanionChatController.guideVoice(reading, narratorContext)).isSameAs(narratorContext);
+        // 안내자가 없는 이야기는 예전처럼 내레이터 목소리다.
+        var noGuide = new ResolvedCompanionContext(new StoryManifest("HG", "hg", "t", "v1", "INTERNAL",
+                "p1", "r1", "n1", Map.of(), "c1", Map.of("n", narrator), false, null, null, null,
+                new StoryCatalogExtras(null, List.of(), List.of("ROBOT"), List.of())), "ROBOT", "SLEEP-SPK-NARRATOR",
+                List.of("SLEEP-SPK-NARRATOR"), List.of(), List.of(), null, null);
+        var robot = com.qstory.backend.companionchat.DialogueInput.fromBody(json("{\"activity\":\"ROBOT\"}"));
+        assertThat(CompanionChatController.guideVoice(robot, noGuide)).isSameAs(noGuide);
+    }
+
+    private static com.fasterxml.jackson.databind.JsonNode json(String text) {
+        try { return new ObjectMapper().readTree(text); } catch (Exception error) { throw new IllegalStateException(error); }
+    }
 }
