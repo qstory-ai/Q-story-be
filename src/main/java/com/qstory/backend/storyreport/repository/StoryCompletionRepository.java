@@ -12,6 +12,22 @@ import org.springframework.data.repository.query.Param;
 
 public interface StoryCompletionRepository extends JpaRepository<StoryCompletion, UUID> {
 
+    java.util.Optional<StoryCompletion> findByParentReportToken(String token);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select c from StoryCompletion c where c.id = :id")
+    java.util.Optional<StoryCompletion> lockById(@Param("id") UUID id);
+
+    /** Date-bounded export without the recent-list limit of 50. */
+    @EntityGraph(attributePaths = {"user", "tutorStudent"})
+    @Query("select c from StoryCompletion c where c.classGroup.id = :classId "
+            + "and c.groupSession = false and c.tutorStudent is not null "
+            + "and (:userId is null or c.user.id = :userId) "
+            + "and c.completedAt >= :from and c.completedAt < :until order by c.completedAt desc, c.id")
+    List<StoryCompletion> findIndividualClassReportsBetween(
+            @Param("classId") UUID classId, @Param("userId") UUID userId,
+            @Param("from") java.time.Instant from, @Param("until") java.time.Instant until);
+
     List<StoryCompletion> findByUser_IdOrderByCompletedAtDesc(UUID userId);
 
     /** 최근 N회 누적 트렌드 계산용 - user_id, completed_at desc 복합 인덱스로 커버된다. */
