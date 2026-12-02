@@ -14,6 +14,7 @@ import com.qstory.backend.story.FamilyOrigin;
 import com.qstory.backend.story.entity.Story;
 import com.qstory.backend.story.entity.StoryAnchor;
 import com.qstory.backend.story.entity.StoryAsset;
+import com.qstory.backend.story.entity.StoryCast;
 import com.qstory.backend.story.entity.StoryActionFamily;
 import com.qstory.backend.story.repository.RoutePromptRepository;
 import com.qstory.backend.story.repository.StoryActionFamilyRepository;
@@ -188,5 +189,48 @@ class StoryImportServiceTest {
         ArgumentCaptor<List<StoryAsset>> deletedAssets = ArgumentCaptor.forClass(List.class);
         verify(assetRepository).deleteAll(deletedAssets.capture());
         assertThat(deletedAssets.getValue()).contains(staleArt).doesNotContain(keptArt);
+    }
+    @Test
+    void castIntroAndMainCharacterSurviveImport() throws Exception {
+        // 꼬마 기자 인물 카드 소개(117)는 이야기 묶음 cast에서 온다. 다시 올려도 값이 유지되어야 한다.
+        String storyId = "HG";
+        when(storyRepository.findById(storyId)).thenReturn(Optional.empty());
+        when(storyRepository.save(any(Story.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(anchorRepository.findByStory_Id(storyId)).thenReturn(List.of());
+        when(familyRepository.findByAnchor_Story_IdAndOrigin(storyId, FamilyOrigin.LIVE_GENERATED)).thenReturn(List.of());
+        when(assetRepository.findByStory_IdOrderBySlugAsc(storyId)).thenReturn(List.of());
+        when(routePromptRepository.findByVersion(anyString())).thenReturn(Optional.empty());
+        when(sceneRepository.findByStory_IdOrderBySequenceAsc(storyId)).thenReturn(List.of());
+        when(castRepository.findByStory_Id(storyId)).thenReturn(List.of());
+
+        JsonNode body = objectMapper.readTree("""
+                {
+                  "generatedContent": {"story": {"id": "HG"}, "scenes": [], "fallbacks": []},
+                  "packageData": {
+                    "story": {"slug": "hansel-gretel", "title": "Hansel & Gretel", "contentVersion": "v1", "availability": "ACTIVE"},
+                    "routeContext": {
+                      "routePromptVersion": "v1", "routePolicyVersion": "v1",
+                      "responseTextNormalizationVersion": "v1", "anchors": {}
+                    },
+                    "cast": {"castVersion": "v1", "speakers": {
+                      "HANSEL": {"speakerId": "HG-SPK-HANSEL", "role": "character", "displayName": "헨젤", "voice": "v",
+                        "profile": "p", "direction": "d", "mainCharacter": true, "intro": " 조약돌로 집에 오는 길을 찾은 오빠 "},
+                      "WITCH": {"speakerId": "HG-SPK-WITCH", "role": "character", "displayName": "마녀", "voice": "v",
+                        "profile": "p", "direction": "d"}
+                    }},
+                    "assets": [],
+                    "prompt": {"version": "v1", "system": ["hi"], "instruction": ["hi"]}
+                  }
+                }
+                """);
+
+        service.importStory(body);
+
+        ArgumentCaptor<StoryCast> saved = ArgumentCaptor.forClass(StoryCast.class);
+        verify(castRepository, org.mockito.Mockito.times(2)).save(saved.capture());
+        assertThat(saved.getAllValues()).extracting(StoryCast::getSpeakerId, StoryCast::isMainCharacter, StoryCast::getIntro)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple("HG-SPK-HANSEL", true, "조약돌로 집에 오는 길을 찾은 오빠"),
+                        org.assertj.core.groups.Tuple.tuple("HG-SPK-WITCH", false, null));
     }
 }

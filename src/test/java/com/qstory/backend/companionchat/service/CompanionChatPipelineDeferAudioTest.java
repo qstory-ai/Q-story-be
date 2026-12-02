@@ -8,6 +8,7 @@ import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.qstory.backend.common.util.RequestDeadline;
@@ -66,12 +67,72 @@ class CompanionChatPipelineDeferAudioTest {
         assertThat(result.get("responseText")).isEqualTo("처음 보는 할머니야. 너는 어떤 분 같아?");
         assertThat(result.get("audioDeferred")).isEqualTo(true);
         assertThat(result).doesNotContainKeys("audio", "ttsFailureCode");
-        verify(tts, never()).synthesize(anyString(), anyString(), anyDouble(), any());
+        verify(tts, never()).synthesize(any(), anyString(), anyDouble(), any());
         // 대화 원장에는 라우팅 프롬프트와 그레텔 대화 프롬프트 버전이 함께 남는다(실패해 보기 스위치를 끄면 V2).
         verify(records).recordCompanionTurn(
                 any(), any(), any(), any(), any(),
                 org.mockito.ArgumentMatchers.eq("QSTORY_ROUTE_PROMPT_V7_COVERAGE+" + OpenRouterClient.COMPANION_PROMPT_VERSION),
                 any(), org.mockito.ArgumentMatchers.isNull());
+    }
+
+    @Test
+    void preReadingMarksItsRealReplyAndRecordsTheDedicatedPromptVersion() {
+        when(config.providers().openRouter().llmConfigured()).thenReturn(true);
+        when(config.providers().gemini().ttsConfigured()).thenReturn(true);
+        when(openRouter.generateCompanionReply(any(), any())).thenReturn(new OpenRouterClient.CompanionReply(
+                "ANSWER", "표지 속 로봇이 눈에 들어왔구나. 어떤 친구일지 같이 생각해 볼까?", "HG-SPK-GRETEL",
+                null, null, null, "ANSWER", false, "로봇이 궁금함", false, null));
+        DialogueInput dialogue = new DialogueInput(List.of(), null, List.of(), null, "NONE", null, null, true);
+        Map<String, Object> result = pipeline.respond(context(), UUID.randomUUID(), "로봇이 보여", dialogue,
+                null, true, RequestDeadline.startingNow(30_000), mock(ConversationAttribution.class));
+        assertThat(result.get("activity")).isEqualTo("PRE_READING");
+        assertThat(result.get("responseText")).asString().contains("로봇");
+        verify(records).recordCompanionTurn(any(), any(), any(), any(), any(),
+                org.mockito.ArgumentMatchers.eq("QSTORY_ROUTE_PROMPT_V7_COVERAGE+" + OpenRouterClient.PRE_READING_PROMPT_VERSION),
+                any(), org.mockito.ArgumentMatchers.isNull());
+    }
+
+    @Test
+    void preReadingProviderFailureDoesNotBecomeAPretendSuccessfulReply() {
+        when(config.providers().openRouter().llmConfigured()).thenReturn(true);
+        when(config.providers().gemini().ttsConfigured()).thenReturn(true);
+        when(openRouter.generateCompanionReply(any(), any())).thenThrow(new IllegalStateException("provider unavailable"));
+        DialogueInput dialogue = new DialogueInput(List.of(), null, List.of(), null, "NONE", null, null, true);
+        Map<String, Object> result = pipeline.respond(context(), UUID.randomUUID(), "로봇이 보여", dialogue,
+                null, true, RequestDeadline.startingNow(30_000), mock(ConversationAttribution.class));
+        assertThat(result.get("ok")).isEqualTo(false);
+        assertThat(result).doesNotContainKeys("responseText", "fallback");
+        verifyNoInteractions(records);
+    }
+
+    @Test
+    void robotMarksItsRealReplyAndRecordsTheDedicatedPromptVersion() {
+        when(config.providers().openRouter().llmConfigured()).thenReturn(true);
+        when(config.providers().gemini().ttsConfigured()).thenReturn(true);
+        when(openRouter.generateCompanionReply(any(), any())).thenReturn(new OpenRouterClient.CompanionReply(
+                "ANSWER", "표지 속 로봇이 눈에 들어왔구나. 어떤 친구일지 같이 생각해 볼까?", "HG-SPK-GRETEL",
+                null, null, null, "ANSWER", false, "로봇이 궁금함", false, null));
+        DialogueInput dialogue = new DialogueInput(List.of(), null, List.of(), null, "NONE", null, null, false, new DialogueInput.Robot("APPEARANCE", List.of("", "", "")));
+        Map<String, Object> result = pipeline.respond(context(), UUID.randomUUID(), "로봇이 보여", dialogue,
+                null, true, RequestDeadline.startingNow(30_000), mock(ConversationAttribution.class));
+        assertThat(result.get("activity")).isEqualTo("ROBOT");
+        assertThat(result.get("responseText")).asString().contains("로봇");
+        verify(records).recordCompanionTurn(any(), any(), any(), any(), any(),
+                org.mockito.ArgumentMatchers.eq("QSTORY_ROUTE_PROMPT_V7_COVERAGE+" + OpenRouterClient.ROBOT_PROMPT_VERSION),
+                any(), org.mockito.ArgumentMatchers.isNull());
+    }
+
+    @Test
+    void robotProviderFailureDoesNotBecomeAPretendSuccessfulReply() {
+        when(config.providers().openRouter().llmConfigured()).thenReturn(true);
+        when(config.providers().gemini().ttsConfigured()).thenReturn(true);
+        when(openRouter.generateCompanionReply(any(), any())).thenThrow(new IllegalStateException("provider unavailable"));
+        DialogueInput dialogue = new DialogueInput(List.of(), null, List.of(), null, "NONE", null, null, false, new DialogueInput.Robot("APPEARANCE", List.of("", "", "")));
+        Map<String, Object> result = pipeline.respond(context(), UUID.randomUUID(), "로봇이 보여", dialogue,
+                null, true, RequestDeadline.startingNow(30_000), mock(ConversationAttribution.class));
+        assertThat(result.get("ok")).isEqualTo(false);
+        assertThat(result).doesNotContainKeys("responseText", "fallback");
+        verifyNoInteractions(records);
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.qstory.backend.conversationrecord.service;
 
+import com.qstory.backend.activity.ActivitySessionRecorder;
 import com.qstory.backend.conversationrecord.ConversationInputMode;
 import com.qstory.backend.conversationrecord.ConversationRecordKind;
 import com.qstory.backend.common.util.ContactInfoMasker;
@@ -14,13 +15,14 @@ import java.util.Map;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * 대화 원장(conversation_record)에 쓰는 유일한 경로. 읽기 메서드는 의도적으로 없다. 아이 발화는 저장 전에
+ * 대화 원장(conversation_record)에 쓰는 유일한 경로. 읽기는 활동 결과를 만들 때만 ActivityRecordReader가 한다. 아이 발화는 저장 전에
  * 연락처(전화번호·이메일·주민번호)만 가린다(ContactInfoMasker).
  *
  * <p>모든 메서드는 예외를 삼키고 로그만 남긴다 - 기록이 실패했다고 아이의 질문 응답이 실패해서는
@@ -43,6 +45,14 @@ public class ConversationRecordService {
         this.repository = repository;
         this.transaction = new TransactionTemplate(transactionManager);
         this.transaction.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    }
+
+    /** 활동 대화를 세션별로 짝지어 남기는 곳(db/schema/109). 없으면(단위 테스트) 원장에만 쓴다. */
+    private ActivitySessionRecorder activitySessions;
+
+    @Autowired(required = false)
+    public void setActivitySessions(ActivitySessionRecorder activitySessions) {
+        this.activitySessions = activitySessions;
     }
 
     /** 상시 대화 녹음의 STT 결과. */
@@ -77,11 +87,14 @@ public class ConversationRecordService {
                 : new ConversationAttribution(
                         conversationId, attribution.childId(), attribution.tutorStudentId(), attribution.lessonId(),
                         attribution.inputMode(), attribution.userId(), attribution.userRole());
+        String childText = ContactInfoMasker.mask(transcript);
+        String route = companionRoute(reply, attemptTurn);
+        String responseText = responseWithScene(reply);
         save(base(ConversationRecordKind.COMPANION_TURN, storyId, sceneId, withSession)
-                .childText(ContactInfoMasker.mask(transcript))
-                .responseText(responseWithScene(reply))
+                .childText(childText)
+                .responseText(responseText)
                 .speakerId(reply.speakerId())
-                .route(companionRoute(reply, attemptTurn))
+                .route(route)
                 .topicTag(reply.topicTag())
                 .toneTag(reply.toneTag())
                 .valueTag(reply.valueTag())
@@ -89,6 +102,43 @@ public class ConversationRecordService {
                 // 설정한 기본 모델이 아니라 실제로 답한 모델 - 예비 모델이 답한 턴을 원장에서 가려 볼 수 있게(Q-67).
                 .modelId(reply.modelId())
                 .build());
+        String activity = activityOf(sceneId);
+        if (activitySessions != null && activity != null) {
+            ConversationInputMode mode = withSession.inputMode() == null ? ConversationInputMode.TEXT : withSession.inputMode();
+            activitySessions.answer(storyId, activity, childText, responseText, reply.speakerId(), route, mode.name(), withSession);
+        }
+    }
+
+    /** 독서 후 활동에서 인물(speakerId)이나 큐돌이가 먼저 건넨 질문. 아이 말은 아직 없어 child_text는 빈 글이다. */
+    public void recordActivityQuestion(
+            String storyId, String activity, String speakerId, String question, String promptVersion,
+            ConversationAttribution attribution) {
+        save(base(ConversationRecordKind.ACTIVITY_QUESTION, storyId, activitySceneId(activity), attribution)
+                .childText("")
+                .responseText(question)
+                .speakerId(speakerId)
+                .promptVersion(promptVersion)
+                .build());
+        if (activitySessions != null) activitySessions.question(storyId, activity, speakerId, question, attribution);
+    }
+
+    /** 아이가 활동 결과에 넣기로 한 자기 생각(꼬마 기자단의 기자의 생각 한마디). */
+    public void recordActivityThought(String storyId, String activity, String thought, ConversationAttribution attribution) {
+        save(base(ConversationRecordKind.ACTIVITY_THOUGHT, storyId, activitySceneId(activity), attribution)
+                .childText(ContactInfoMasker.mask(thought))
+                .build());
+        if (activitySessions != null) activitySessions.thought(storyId, activity, ContactInfoMasker.mask(thought), attribution);
+    }
+
+    /** 활동 대화는 scene_id 자리에 활동 이름을 쓴다(DialogueInput.activitySceneId). 독서 전만 이름이 다르다. */
+    static String activitySceneId(String activity) {
+        return "PRE_READING".equals(activity) ? "PRE-READING" : activity;
+    }
+
+    /** scene_id가 활동 자리면 그 활동, 이야기 장면이면 null. */
+    static String activityOf(String sceneId) {
+        if ("PRE-READING".equals(sceneId)) return "PRE_READING";
+        return java.util.Set.of("REPORTER", "AUTHOR", "ROBOT").contains(sceneId) ? sceneId : null;
     }
 
     static String companionRoute(OpenRouterClient.CompanionReply reply, Integer attemptTurn) {
@@ -125,6 +175,7 @@ public class ConversationRecordService {
                 .sessionId(attribution.sessionId())
                 .storyId(storyId)
                 .sceneId(sceneId)
+                .activity(activityOf(sceneId))
                 .inputMode(attribution.inputMode() == null ? ConversationInputMode.TEXT : attribution.inputMode())
                 .userId(attribution.userId())
                 .userRole(attribution.userRole())

@@ -222,6 +222,19 @@ public class TutorStudentService {
         return student;
     }
 
+    /**
+     * 보호자가 아직 없는 학생에게 보호자 연결 코드를 보장한다. 이미 코드가 있으면 그대로 두고, 없으면 새로 만든다.
+     * 선생님이 리포트를 인쇄해 가입 QR을 붙일 때 쓴다. 호출하는 쪽이 반 권한과 미연결 여부를 먼저 확인한다.
+     */
+    @Transactional
+    public TutorStudent ensureParentClaimCode(TutorStudent student) {
+        if (student.getParentClaimCode() != null && !student.getParentClaimCode().isBlank()) {
+            return student;
+        }
+        student.setParentClaimCode(newClaimCode());
+        return tutorStudentRepository.saveAndFlush(student);
+    }
+
     private String newClaimCode() {
         for (int attempt = 0; attempt < 5; attempt++) {
             StringBuilder code = new StringBuilder(CLAIM_CODE_LENGTH);

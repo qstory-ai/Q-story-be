@@ -22,7 +22,7 @@ public interface ChildRepository extends JpaRepository<Child, UUID> {
      */
     @Modifying
     @Query("update Child c set c.name = :name, c.birthYear = null, c.gender = null, c.avatarKey = :avatarKey, "
-            + "c.updatedAt = :now where c.parent.id = :parentId")
+            + "c.photoUpdatedAt = null, c.updatedAt = :now where c.parent.id = :parentId")
     int maskAllOfParent(@Param("parentId") UUID parentId, @Param("name") String name,
             @Param("avatarKey") String avatarKey, @Param("now") Instant now);
 }

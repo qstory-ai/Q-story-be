@@ -69,6 +69,10 @@ public class Child {
     /** 선택 - 지금 리포트/큐레이션에는 쓰이지 않고 프로필 화면에서만 표시한다. */
     private String gender;
 
+    /** Set while the child has a profile photo (114, child_photo). Null means no photo. */
+    @Column(name = "photo_updated_at")
+    private Instant photoUpdatedAt;
+
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 

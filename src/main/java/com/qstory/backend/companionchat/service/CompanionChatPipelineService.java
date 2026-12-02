@@ -93,16 +93,15 @@ public class CompanionChatPipelineService {
     public Map<String, Object> transcribe(
             ResolvedCompanionContext context, String sourceMimeType, byte[] audio, RequestDeadline deadline,
             ConversationAttribution attribution) {
-        if (!ProviderReadiness.of(config).stt()) {
+        if (!com.qstory.backend.extension.learning.WhisperAddon.ready(ProviderReadiness.of(config).stt())) {
             return failureEnvelope(
                     ProviderErrorCode.STT_PROVIDER_NOT_CONFIGURED, "stt", false,
                     "실제 음성 인식 공급자가 아직 연결되지 않았어요.");
         }
         try {
             NormalizedAudio normalized = normalizer.normalize(audio, sourceMimeType, deadline);
-            RtzrTranscriptionResult speech = sttClient.transcribe(
-                    normalized.audio(), normalized.extension(), normalized.mimeType(),
-                    context.sttKeywords(), deadline);
+            RtzrTranscriptionResult speech = com.qstory.backend.extension.learning.WhisperAddon.transcribe(
+                    sttClient, normalized, context.sttKeywords(), deadline);
             if (speech.transcript() == null || speech.transcript().isEmpty()) {
                 return failureEnvelope(
                         ProviderErrorCode.NO_SPEECH_DETECTED, "stt", true,
@@ -183,7 +182,7 @@ public class CompanionChatPipelineService {
         } catch (Exception error) {
             Map<String, Object> failure = failedResult(error);
             // 도움(힌트) 요청은 프런트가 미리 녹음한 도움 대사로 돌아가므로 실패를 그대로 알린다.
-            if (textSent[0] || dialogue.isHelp()) {
+            if (textSent[0] || dialogue.isHelp() || dialogue.isActivity()) {
                 return failure;
             }
             return fallbackReply(context, deferAudio, failure, error);
@@ -242,7 +241,10 @@ public class CompanionChatPipelineService {
         OpenRouterClient.CompanionRequest request = new OpenRouterClient.CompanionRequest(
                 transcript, context.versions().promptVersion(), context.story().title(), context.primarySpeakerId(),
                 context.allowedSpeakerIds(), context.forbiddenKnowledge(), context.persona(), dialogue, inviteAnchor,
-                terms, attemptPolicy(context), liveBranchAvailable(context, inviteAnchor));
+                terms, attemptPolicy(context), liveBranchAvailable(context, inviteAnchor),
+                dialogue.preReading() ? context.story().coverImageUrl() : null,
+                dialogue.isActivity() ? List.of()
+                        : com.qstory.backend.story.StoryKnowledgeBoundary.hiddenAt(context.story(), context.sceneId()));
         OpenRouterClient.CompanionReply reply = onResponseText == null
                 ? openRouterClient.generateCompanionReply(request, deadline)
                 : openRouterClient.streamCompanionReply(request, deadline, onResponseText);
@@ -265,7 +267,12 @@ public class CompanionChatPipelineService {
         conversationRecordService.recordCompanionTurn(
                 context.story().storyId(), context.sceneId(), conversationId, transcript, reply,
                 context.versions().promptVersion() + "+"
-                        + OpenRouterClient.companionPromptVersion(dialogueProperties.tryAndFail()),
+                        + (dialogue.preReading() ? OpenRouterClient.PRE_READING_PROMPT_VERSION
+                            : dialogue.workshop() != null ? OpenRouterClient.WORKSHOP_PROMPT_VERSION
+                            : dialogue.robot() != null ? OpenRouterClient.ROBOT_PROMPT_VERSION
+                            : OpenRouterClient.companionPromptVersion(dialogueProperties.tryAndFail()))
+                        + (!dialogue.isActivity() && com.qstory.backend.extension.learning.ExtensionFlags.storyPal()
+                                ? "+" + com.qstory.backend.extension.learning.StoryPalAddon.VERSION : ""),
                 attribution, request.attemptActive() ? dialogue.attempt().active().turn() : null);
 
         SynthesizedAudio generatedAudio = null;
@@ -274,7 +281,7 @@ public class CompanionChatPipelineService {
         if (!deferAudio) {
             try {
                 var cast = voiceCastService.voiceCastForSpeaker(context.story().storyId(), reply.speakerId());
-                String ttsInput = voiceCastService.buildGeminiTtsPerformanceInput(
+                var ttsInput = voiceCastService.buildGeminiTtsPerformanceInput(
                         context.story().storyId(), reply.speakerId(), reply.responseText());
                 generatedAudio = geminiTtsClient.synthesize(ttsInput, cast.voice(), 1.0, deadline);
             } catch (ProviderException error) {
@@ -293,6 +300,7 @@ public class CompanionChatPipelineService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("ok", true);
         result.put("responseText", reply.responseText());
+        if (dialogue.isActivity()) result.put("activity", dialogue.activity());
         result.put("safety", Map.of("mode", reply.interactionMode()));
         // Q-31 대화 표시 - 클라이언트가 종료·도움·행동 확인 단계를 정하는 데 쓴다.
         Map<String, Object> dialogueResult = new LinkedHashMap<>();
@@ -323,7 +331,22 @@ public class CompanionChatPipelineService {
             attempt.put("imageJobId", imageJobId == null ? null : imageJobId.toString());
             dialogueResult.put("attempt", attempt);
         }
+        // 동화작가 - 아이가 이야기를 하나 더 지어 말했으면 그 장면을 그리기 시작한다(답과 같이 내려가고 그림은 뒤에서 그린다).
+        if (authorTurnWanted(dialogue, reply)) {
+            UUID turnImage = startAuthorTurnImage(context, dialogue, reply, transcript, attribution, conversationId);
+            dialogueResult.put("imageJobId", turnImage == null ? null : turnImage.toString());
+        }
         result.put("dialogue", dialogueResult);
+        // QStory Extension Kit: learning metadata cannot change story routing.
+        if (!dialogue.isActivity() && com.qstory.backend.extension.learning.ExtensionFlags.storyPal()) {
+            boolean protectedTurn = "GENTLE_REDIRECT".equals(reply.interactionMode())
+                    || List.of("TRY_FAIL", "ATTEMPT_END", "NEW_BRANCH", "CLOSE", "REDIRECT").contains(reply.replyKind())
+                    || reply.proposedActionFamilyId() != null || request.attemptActive();
+            var nextLearning = com.qstory.backend.extension.learning.LearningReducer.next(
+                    dialogue.learning(), reply.learningFeedback(), protectedTurn);
+            result.put("learning", com.qstory.backend.extension.learning.StoryPalAddon.stateMap(nextLearning));
+            result.put("learningPolicyVersion", com.qstory.backend.extension.learning.StoryPalAddon.VERSION);
+        }
         if (generatedAudio != null) {
             result.put("audio", AudioPayload.of(generatedAudio.mimeType(), generatedAudio.audio()));
         }
@@ -382,6 +405,46 @@ public class CompanionChatPipelineService {
             return reservation.getId();
         } catch (Exception error) {
             log.warn("realtime-image.attempt-start-failed storyId={} cause={}", context.story().storyId(), error.toString());
+            return null;
+        }
+    }
+
+    /** 그림으로 그릴 만한 답인지. 엉뚱한 말을 돌려세운 턴, 끝내자는 턴, 도와달라는 턴은 그리지 않는다. */
+    static boolean authorTurnWanted(DialogueInput dialogue, OpenRouterClient.CompanionReply reply) {
+        return dialogue.workshop() != null && "AUTHOR".equals(dialogue.workshop().activity())
+                && !"GENTLE_REDIRECT".equals(reply.interactionMode())
+                && !List.of("CLOSE", "REDIRECT").contains(reply.replyKind())
+                && !reply.asksForHelp() && !reply.childWantsToEnd();
+    }
+
+    /**
+     * 동화작가 답 그림. LLM을 더 부르지 않고 아이 말·뜻으로 프롬프트를 만들고, 고른 장면 원래 삽화와 앞 턴 그림을 참고 그림으로 붙인다.
+     * 1k·low로 그려 1280px JPEG로 줄여 올린다(장당 약 $0.075). 세션당 authorTurnMax장을 넘으면 null.
+     */
+    private UUID startAuthorTurnImage(ResolvedCompanionContext context, DialogueInput dialogue,
+            OpenRouterClient.CompanionReply reply, String transcript, ConversationAttribution attribution, UUID conversationId) {
+        if (realtimeImageService == null || !realtimeImageService.enabled() || transcript == null || transcript.isBlank()) {
+            return null;
+        }
+        try {
+            UUID sessionId = attribution != null && attribution.sessionId() != null ? attribution.sessionId() : conversationId;
+            String storyId = context.story().storyId();
+            var previous = realtimeImageService.latestReady(sessionId, RealtimeImageService.AUTHOR_TURN_ANCHOR);
+            RealtimeImage reservation = realtimeImageService.reserve(sessionId, storyId,
+                    RealtimeImageService.AUTHOR_TURN_ANCHOR, RealtimeImageKind.ACTIVITY, realtimeImageService.authorTurnMax());
+            if (reservation == null) {
+                return null;
+            }
+            List<String> references = new ArrayList<>();
+            String sceneArt = dialogue.workshop().sceneImageUrl();
+            if (sceneArt != null && !sceneArt.isBlank()) references.add(sceneArt);
+            previous.map(RealtimeImage::getImageUrl).filter(url -> url != null && !url.isBlank()).ifPresent(references::add);
+            String prompt = RealtimeImagePrompts.authorTurnPrompt(context.story().title(), dialogue.workshop().topic(),
+                    transcript, reply.childMeaning(), previous.isPresent());
+            realtimeImageService.generateAsync(reservation, prompt, references, realtimeImageService.authorTurnOptions());
+            return reservation.getId();
+        } catch (Exception error) {
+            log.warn("realtime-image.author-turn-start-failed storyId={} cause={}", context.story().storyId(), error.toString());
             return null;
         }
     }

@@ -434,6 +434,26 @@ public class ClassService {
     }
 
     /**
+     * 담임·원장이 보호자가 아직 없는 반 학생의 보호자 연결 코드를 받는다. 없으면 새로 만든다.
+     * 리포트를 인쇄해 보낼 때 가입 QR(반 초대 링크 + claim 코드)에 쓴다. 지난 담임이나 보관된 반은 만들 수 없다.
+     */
+    @Transactional
+    public ClassStudentResponse ensureParentClaimCode(CurrentUser caller, UUID classId, UUID studentId) {
+        Access access = requireAccess(caller, classId);
+        if (access.level() == AccessLevel.FORMER_HOMEROOM || access.classGroup().getArchivedAt() != null) {
+            throw forbidden();
+        }
+        ClassGroup classGroup = access.classGroup();
+        TutorStudent student = tutorStudentRepository.lockById(studentId)
+                .filter(found -> found.getDeletedAt() == null && isInClass(found, classGroup))
+                .orElseThrow(() -> ApiException.contractError(ErrorCode.NOT_FOUND, "반 학생을 찾을 수 없어요.", 404));
+        if (student.getLinkedParentUser() != null) {
+            throw ApiException.contractError(ErrorCode.DUPLICATE_CHILD_LINK, "이미 보호자가 연결된 학생이에요.", 409);
+        }
+        return ClassStudentResponse.of(tutorStudentService.ensureParentClaimCode(student));
+    }
+
+    /**
      * 담임·원장이 반 학생의 보호자 연결을 끊는다(보안 점검 H3).
  반 코드만 알면 명단에서 남의 아이를 골라 이을 수 있어서, 확인
      * 알림(TutorStudentService.notifyRosterLinkToVerify)을 받은 선생님이 잘못된 연결을 되돌리는 경로다. 학생은 명단에 그대로
