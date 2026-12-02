@@ -342,6 +342,18 @@ public class ClassService {
         return completions.stream().map(ClassReportResponse::of).toList();
     }
 
+    /** Korean event day, with no recent-report cap, for the print selection screen. */
+    @Transactional(readOnly = true)
+    public List<ClassReportResponse> listPrintableReports(CurrentUser caller, UUID classId, java.time.LocalDate date) {
+        Access access = requireAccess(caller, classId);
+        var zone = java.time.ZoneId.of("Asia/Seoul");
+        var from = date.atStartOfDay(zone).toInstant();
+        var until = date.plusDays(1).atStartOfDay(zone).toInstant();
+        UUID owner = access.level() == AccessLevel.DIRECTOR ? null : caller.userId();
+        return storyCompletionRepository.findIndividualClassReportsBetween(classId, owner, from, until)
+                .stream().map(ClassReportResponse::of).toList();
+    }
+
     /** 반 코드로 학부모 계정을 만들고 아이를 그 반의 학생으로 올린다 - 가입과 동시에 연결된다. 계정 생성은 가입과 같은 길(AuthService). */
     @Transactional
     public AuthResponse join(JoinClassRequest request) {
