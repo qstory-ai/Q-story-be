@@ -39,6 +39,7 @@ class ClassServiceParentClaimCodeTest {
     private final ClassGroupRepository classGroups = mock(ClassGroupRepository.class);
     private final TutorStudentRepository students = mock(TutorStudentRepository.class);
     private final TutorStudentService tutorStudents = mock(TutorStudentService.class);
+    private final StoryCompletionRepository reports = mock(StoryCompletionRepository.class);
     private final ClassService service = new ClassService(
             classGroups,
             students,
@@ -48,7 +49,7 @@ class ClassServiceParentClaimCodeTest {
             mock(JoinCodeGenerator.class),
             mock(AuthService.class),
             tutorStudents,
-            mock(StoryCompletionRepository.class),
+            reports,
             mock(LessonRepository.class),
             mock(ClassHomeroomHistoryService.class),
             mock(NotificationPublisher.class),
@@ -115,5 +116,20 @@ class ClassServiceParentClaimCodeTest {
         ApiException e = assertThrows(ApiException.class, () -> service.ensureParentClaimCode(
                 new CurrentUser(tutor.getId(), Role.TUTOR, null), sunClass.getId(), student.getId()));
         assertEquals(404, e.statusCode());
+    }
+
+    @Test
+    void printExportUsesKoreanDayAndDoesNotLimitToFiftyRecords() {
+        var from = Instant.parse("2026-12-01T15:00:00Z");
+        var until = Instant.parse("2026-12-02T15:00:00Z");
+        var records = java.util.stream.IntStream.range(0, 61)
+                .mapToObj(i -> com.qstory.backend.storyreport.entity.StoryCompletion.builder()
+                        .id(UUID.randomUUID()).user(tutor).tutorStudent(student).storyId("SLEEP")
+                        .participants(java.util.Set.of(student)).completedAt(from.plusSeconds(i)).build()).toList();
+        when(reports.findIndividualClassReportsBetween(sunClass.getId(), tutor.getId(), from, until)).thenReturn(records);
+        var result = service.listPrintableReports(new CurrentUser(tutor.getId(), Role.TUTOR, null),
+                sunClass.getId(), java.time.LocalDate.parse("2026-12-02"));
+        assertEquals(61, result.size());
+        verify(reports).findIndividualClassReportsBetween(sunClass.getId(), tutor.getId(), from, until);
     }
 }

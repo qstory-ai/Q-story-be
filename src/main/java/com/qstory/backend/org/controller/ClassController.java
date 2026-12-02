@@ -185,6 +185,13 @@ public class ClassController {
         return service.listClassReports(currentUserResolver.require(), classId, limit);
     }
 
+    @GetMapping("/v1/classes/{classId}/reports/print")
+    public List<ClassReportResponse> listPrintableReports(@PathVariable UUID classId,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
+                    java.time.LocalDate date) {
+        return service.listPrintableReports(currentUserResolver.requireRole(Role.TUTOR, Role.DIRECTOR), classId, date);
+    }
+
     @Operation(summary = "Preview a class by its join code",
             description = "No authentication required. Class, organization, and homeroom tutor names for the class invite link.")
     @GetMapping("/v1/classes/by-code/{classCode}")

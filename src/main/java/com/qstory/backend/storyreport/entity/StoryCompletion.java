@@ -58,6 +58,14 @@ import org.hibernate.type.SqlTypes;
 @Builder
 public class StoryCompletion {
 
+    /** Persistent printed QR. Never grants anonymous report access. */
+    @Column(name = "parent_report_token", length = 43)
+    private String parentReportToken;
+
+    /** Claim at issuance: an old print cannot claim a student again after unlinking. */
+    @Column(name = "parent_report_claim_code", length = 16)
+    private String parentReportClaimCode;
+
     @Id
     @UuidGenerator
     private UUID id;
