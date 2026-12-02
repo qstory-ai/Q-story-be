@@ -26,6 +26,23 @@ class ActivityWorkTest {
         return new StoryManifest("SLEEP", "sleep", "나 대신 좀 자 줘!", "v1", "INTERNAL", "p1", "r1", "n1", Map.of(), "c1", Map.of("DUDU", new CastEntry("SLEEP-SPK-DUDU", "character", "두두", "voice", "profile", "direction", null)), false,
                 null, null, null, new StoryCatalogExtras(null, List.of(), List.of("PRE_READING", "REPORTER", "AUTHOR", "ROBOT"), List.of()));
     }
+    private StoryManifest guided() {
+        var cast = new LinkedHashMap<String, CastEntry>();
+        cast.put("NARRATOR", new CastEntry("SLEEP-SPK-NARRATOR", "narrator", "이야기꾼 Q", "Sulafat", null, null, null));
+        cast.put("GUIDE", new CastEntry("SLEEP-SPK-GUIDE", "guide", "큐돌이", "Fenrir", null, null, null));
+        return new StoryManifest("SLEEP", "sleep", "나 대신 좀 자 줘!", "v1", "INTERNAL", "p1", "r1", "n1", Map.of(), "c1", cast, false,
+                null, null, null, new StoryCatalogExtras(null, List.of(), List.of("PRE_READING", "REPORTER", "AUTHOR", "ROBOT"), List.of()));
+    }
+    @Test void coverQuestionWithoutGuideFallsBackToTheChatSpeaker() {
+        var registry = mock(StoryRegistryService.class); var config = mock(AppProperties.class); var ai = mock(OpenRouterClient.class);
+        when(config.requestTimeoutMs()).thenReturn(40_000L);
+        when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
+            .thenReturn(new StoryRegistryService.ResolvedCompanionContext(story(), "PRE_READING", "SLEEP-SPK-NARRATOR", List.of(), List.of(), List.of(), null, null));
+        when(ai.generateActivityQuestion(any(), any())).thenReturn("표지를 보고 어떤 모험이 떠올라?");
+        var controller = new ActivityWorkController(registry, mock(ActivityContextService.class), mock(CurrentUserResolver.class), ai, mock(RealtimeImageService.class), config, mock(ConversationRecordService.class), mock(ActivityRecordReader.class), mock(ActivityWorkRecordRepository.class));
+        var input = new ActivityWorkController.QuestionRequest("PRE_READING", "", null, List.of(), List.of());
+        assertThat(controller.question("SLEEP", input).get("speakerId")).isEqualTo("SLEEP-SPK-NARRATOR");
+    }
     @Test void interviewGuestsExcludeNarratorAndGuideBuddy() {
         var cast = new LinkedHashMap<String, CastEntry>();
         cast.put("NARRATOR", new CastEntry("SLEEP-SPK-NARRATOR", "narrator", "이야기꾼 Q", "voice", null, null, null));
@@ -261,15 +278,15 @@ class ActivityWorkTest {
         var ai = mock(OpenRouterClient.class); var config = mock(AppProperties.class);
         when(config.requestTimeoutMs()).thenReturn(40_000L);
         when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
-            .thenReturn(new StoryRegistryService.ResolvedCompanionContext(story(), "PRE_READING", "SLEEP-SPK-NARRATOR", List.of(), List.of(), List.of(), null, null));
+            .thenReturn(new StoryRegistryService.ResolvedCompanionContext(guided(), "PRE_READING", "SLEEP-SPK-NARRATOR", List.of(), List.of(), List.of(), null, null));
         when(ai.generateActivityQuestion(any(), any())).thenReturn("표지를 보고 어떤 모험이 떠올라?");
         when(context.questionInvites("SLEEP")).thenReturn(List.of("만약 네가 배를 만든다면 어떤 걸로 깃발을 만들고 싶어?"));
         var controller = new ActivityWorkController(registry, context, mock(CurrentUserResolver.class), ai, mock(RealtimeImageService.class), config, mock(ConversationRecordService.class), mock(ActivityRecordReader.class), mock(ActivityWorkRecordRepository.class));
         var input = new ActivityWorkController.QuestionRequest("PRE_READING", "", null, List.of(), List.of("지난 질문"));
         var first = controller.question("SLEEP", input);
         assertThat(first.get("question")).contains("모험");
-        // 화면이 질문을 큐돌이 목소리로 읽도록 독서 전 대화와 같은 화자를 알려 준다.
-        assertThat(first.get("speakerId")).isEqualTo("SLEEP-SPK-NARRATOR");
+        // 질문과 답은 큐돌이(안내자 guide) 목소리로 읽는다. 대화 기본 화자인 내레이터가 아니다.
+        assertThat(first.get("speakerId")).isEqualTo("SLEEP-SPK-GUIDE");
         controller.question("SLEEP", input);
         var captor = org.mockito.ArgumentCaptor.forClass(OpenRouterClient.ActivityQuestionInput.class);
         verify(ai, times(2)).generateActivityQuestion(captor.capture(), any());
