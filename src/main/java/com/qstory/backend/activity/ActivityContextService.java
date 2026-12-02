@@ -90,18 +90,37 @@ public class ActivityContextService {
         return List.copyOf(invites);
     }
 
+    /**
+     * 활동 AI에 넘기는 책 대본. 줄마다 말한 사람 이름을 붙인다(해설: / 단이: / 두두:).
+     * 콘텐츠는 말한 사람을 speaker(DUDU)로, 예전 형식은 speakerId(SLEEP-SPK-DUDU)로 적어서 둘 다 본다.
+     * 이름이 빠지면 AI가 단이 말과 두두 말을 구분하지 못해 줄거리를 잘못 이해했다.
+     * 책 속 질문 초대(QUESTION_INVITE:)는 이야기에서 일어난 일이 아니라서 뺀다.
+     */
     public String facts(StoryManifest story) {
         StringBuilder facts = new StringBuilder(story.title()).append('\n');
-        story.cast().values().forEach(cast -> facts.append(cast.speakerId()).append(" = ").append(cast.displayName()).append('\n'));
+        Map<String, String> names = new HashMap<>();
+        story.cast().forEach((key, cast) -> {
+            names.put(key, cast.displayName());
+            if (cast.speakerId() != null) names.put(cast.speakerId(), cast.displayName());
+            facts.append("등장인물: ").append(cast.displayName()).append('\n');
+        });
         JsonNode data = content.get(story.storyId());
         if (data != null) for (JsonNode scene : data.path("generatedContent").path("scenes")) {
-            facts.append(scene.path("title").asText()).append('\n');
+            facts.append("[장면] ").append(scene.path("title").asText()).append('\n');
             for (JsonNode segment : scene.path("segments")) {
-                if (segment.path("text").isTextual()) facts.append(segment.path("speakerId").asText())
-                        .append(": ").append(segment.path("text").asText()).append('\n');
+                if (!segment.path("text").isTextual()) continue;
+                if (segment.path("role").asText("").startsWith("QUESTION_INVITE:")) continue;
+                facts.append(speakerName(segment, names)).append(": ").append(segment.path("text").asText()).append('\n');
             }
         }
         if (facts.length() < 200) story.anchors().values().forEach(anchor -> facts.append(anchor.summary()).append('\n'));
         return facts.substring(0, Math.min(facts.length(), 18000));
+    }
+
+    static String speakerName(JsonNode segment, Map<String, String> names) {
+        String speaker = segment.path("speaker").asText("");
+        if (speaker.isBlank()) speaker = segment.path("speakerId").asText("");
+        if (speaker.isBlank() || "NARRATOR".equals(speaker) || speaker.endsWith("-NARRATOR")) return "해설";
+        return names.getOrDefault(speaker, speaker);
     }
 }

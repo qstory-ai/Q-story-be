@@ -168,6 +168,38 @@ public class ActivityWorkController {
         return Map.of("hints", hints, "version", OpenRouterClient.REPORTER_HINT_VERSION);
     }
 
+    public record AngleRequest(String activity, String selection) {}
+
+    /**
+     * 꼬마 기자단 취재 방향(QA 12-02). 고른 인물이 책에서 한 일을 짚는 방향 세 개를 AI가 만든다.
+     * AI가 실패하면 인물 이름으로 만든 기본 방향을 fallback=true로 내려 준다. 아이 화면이 여기서 멈추지 않게 하려는 것이다.
+     */
+    @PostMapping("/reporter-angles")
+    public Map<String, Object> angles(@PathVariable String storyId, @RequestBody AngleRequest input) {
+        if (input == null || !"REPORTER".equals(input.activity()) || input.selection() == null || input.selection().isBlank())
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "취재할 인물을 확인해 줘.");
+        var story = stories.resolveCompanionChatContext(storyId, "REPORTER", null, users.currentOrNull()).story();
+        if (!story.catalog().activities().contains("REPORTER"))
+            throw ApiException.contractError(ErrorCode.STORY_CONTEXT_NOT_ALLOWED, "이 이야기에는 없는 활동이에요.");
+        var cast = guest(story, input.selection());
+        var result = new LinkedHashMap<String, Object>();
+        try {
+            result.put("angles", ai.generateReporterAngles(story.title(), context.facts(story), cast.displayName(),
+                    RequestDeadline.startingNow(config.requestTimeoutMs())));
+            result.put("fallback", false);
+        } catch (RuntimeException failure) {
+            log.warn("reporter-angles.fallback storyId={} reason={}", story.storyId(), failure.getClass().getSimpleName());
+            result.put("angles", fallbackAngles(cast.displayName()));
+            result.put("fallback", true);
+        }
+        result.put("version", OpenRouterClient.REPORTER_ANGLE_VERSION);
+        return result;
+    }
+
+    static List<String> fallbackAngles(String name) {
+        return List.of(name + "의 그때 마음", name + "의 모험", name + "의 친구들");
+    }
+
     /** 인물 고르기 카드에 쓸 값. intro(117)는 있을 때만 넣는다. 예전 화면은 id · name만 읽는다. */
     static Map<String, Object> character(com.qstory.backend.story.CastEntry cast) {
         var item = new LinkedHashMap<String, Object>();
