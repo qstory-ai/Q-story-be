@@ -388,8 +388,20 @@ public class OpenRouterClient {
      * (RoutePrompt.companionSafetyFragment, systemPrompt()/companionSystemPrompt() 참고)을 재사용하므로
      * 두 프롬프트가 무엇을 안전하지 않다고 볼지에 대해 서로 어긋나는 일이 없다.
      */
+    /**
+     * bookQuestions는 책을 읽는 중에 따로 건네는 질문 초대(QUESTION_INVITE) 대사다. 독서 전 표지 질문이 이것과 겹치면
+     * 아이가 책 속에서 같은 질문을 두 번 받는다(2026-12-02 QA). 독서 전에만 채우고 다른 활동은 빈 목록이다.
+     */
     public record ActivityQuestionInput(String activity, String title, String coverImageUrl, String facts,
-            String topic, List<String> notes, List<String> previousQuestions, String variation, String ageBand) {
+            String topic, List<String> notes, List<String> previousQuestions, String variation, String ageBand,
+            List<String> bookQuestions) {
+        public ActivityQuestionInput {
+            bookQuestions = bookQuestions == null ? List.of() : List.copyOf(bookQuestions);
+        }
+        public ActivityQuestionInput(String activity, String title, String coverImageUrl, String facts,
+                String topic, List<String> notes, List<String> previousQuestions, String variation, String ageBand) {
+            this(activity, title, coverImageUrl, facts, topic, notes, previousQuestions, variation, ageBand, List.of());
+        }
         public ActivityQuestionInput(String activity, String title, String coverImageUrl, String facts,
                 String topic, List<String> notes, List<String> previousQuestions, String variation) {
             this(activity, title, coverImageUrl, facts, topic, notes, previousQuestions, variation, "UNKNOWN");
@@ -418,6 +430,7 @@ public class OpenRouterClient {
                     제목의 대사를 누가 누구에게 했는지 표지로 확인되지 않으면 상대를 지어내지 않는다.
                     확인되지 않은 사건과 관계는 질문의 전제로도 단정하지 않는다. 상상은 만약·네가 상상한다면처럼 가능성으로 초대한다.
                     앞 문장에서 이미 말한 관찰 사실을 정답처럼 다시 묻지 않는다.
+                    bookQuestions는 책을 읽는 중에 큐돌이가 따로 건넬 질문이다. 그 질문이 짚는 소재(물건·장면)와 묻는 내용을 쓰지 않는다. 말만 바꿔 미리 묻지도 않는다.
                     REPORTER: 선택한 인물과 실제 책 사건의 흥미로운 틈을 짚어 아이가 스스로 질문을 만들도록 초대한다.
                     아이 기자 자신이 더 알고 싶은 것을 묻는다. 다른 등장인물이 무엇을 궁금해할지 대신 추측하게 하지 않는다. 인터뷰 질문이나 답을 대신 만들어 주지 않는다. 큐돌이가 인터뷰 대상 인물인 척하지 않는다.
                     AUTHOR: 선택한 장면과 아이의 실제 생각에서 새 장면을 상상하도록 초대한다. 이미 말한 설정을 다시 묻지 않는다.

@@ -26,6 +26,23 @@ class ActivityWorkTest {
         return new StoryManifest("SLEEP", "sleep", "나 대신 좀 자 줘!", "v1", "INTERNAL", "p1", "r1", "n1", Map.of(), "c1", Map.of("DUDU", new CastEntry("SLEEP-SPK-DUDU", "character", "두두", "voice", "profile", "direction", null)), false,
                 null, null, null, new StoryCatalogExtras(null, List.of(), List.of("PRE_READING", "REPORTER", "AUTHOR", "ROBOT"), List.of()));
     }
+    private StoryManifest guided() {
+        var cast = new LinkedHashMap<String, CastEntry>();
+        cast.put("NARRATOR", new CastEntry("SLEEP-SPK-NARRATOR", "narrator", "이야기꾼 Q", "Sulafat", null, null, null));
+        cast.put("GUIDE", new CastEntry("SLEEP-SPK-GUIDE", "guide", "큐돌이", "Fenrir", null, null, null));
+        return new StoryManifest("SLEEP", "sleep", "나 대신 좀 자 줘!", "v1", "INTERNAL", "p1", "r1", "n1", Map.of(), "c1", cast, false,
+                null, null, null, new StoryCatalogExtras(null, List.of(), List.of("PRE_READING", "REPORTER", "AUTHOR", "ROBOT"), List.of()));
+    }
+    @Test void coverQuestionWithoutGuideFallsBackToTheChatSpeaker() {
+        var registry = mock(StoryRegistryService.class); var config = mock(AppProperties.class); var ai = mock(OpenRouterClient.class);
+        when(config.requestTimeoutMs()).thenReturn(40_000L);
+        when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
+            .thenReturn(new StoryRegistryService.ResolvedCompanionContext(story(), "PRE_READING", "SLEEP-SPK-NARRATOR", List.of(), List.of(), List.of(), null, null));
+        when(ai.generateActivityQuestion(any(), any())).thenReturn("표지를 보고 어떤 모험이 떠올라?");
+        var controller = new ActivityWorkController(registry, mock(ActivityContextService.class), mock(CurrentUserResolver.class), ai, mock(RealtimeImageService.class), config, mock(ConversationRecordService.class), mock(ActivityRecordReader.class), mock(ActivityWorkRecordRepository.class));
+        var input = new ActivityWorkController.QuestionRequest("PRE_READING", "", null, List.of(), List.of());
+        assertThat(controller.question("SLEEP", input).get("speakerId")).isEqualTo("SLEEP-SPK-NARRATOR");
+    }
     @Test void interviewGuestsExcludeNarratorAndGuideBuddy() {
         var cast = new LinkedHashMap<String, CastEntry>();
         cast.put("NARRATOR", new CastEntry("SLEEP-SPK-NARRATOR", "narrator", "이야기꾼 Q", "voice", null, null, null));
@@ -128,6 +145,17 @@ class ActivityWorkTest {
         assertThat(dialogue.scene()).isNull(); assertThat(dialogue.anchorId()).isNull();
         assertThat(dialogue.workshop().storyFacts()).isEmpty();
         assertThat(dialogue.withWorkshopFacts("실제 대본").workshop().storyFacts()).isEqualTo("실제 대본");
+    }
+    @Test void questionInvitesAreOnlyTheInBookInviteLines() throws Exception {
+        var assembly = mock(StoryContentAssemblyService.class);
+        when(assembly.get("SLEEP")).thenReturn((com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree("""
+          {"generatedContent":{"scenes":[
+            {"id":"SLEEP-F01","segments":[{"role":"NARRATION","text":"단이는 잠이 들었어요."},
+              {"role":"QUESTION_INVITE:SLEEP-Q1","text":"“네가 배를 만든다면 깃발은 뭘로 만들래?”"}]},
+            {"id":"SLEEP-F02","segments":[{"role":"QUESTION_INVITE:SLEEP-Q2","text":"  "}]}]}}
+          """));
+        assertThat(new ActivityContextService(assembly).questionInvites("SLEEP")).containsExactly("네가 배를 만든다면 깃발은 뭘로 만들래?");
+        assertThat(new ActivityContextService(assembly).questionInvites("NONE")).isEmpty();
     }
     @Test void factsContainOnlyTheSelectedBooksRegisteredNarration() throws Exception {
         var assembly = mock(StoryContentAssemblyService.class);
@@ -245,25 +273,43 @@ class ActivityWorkTest {
         controller.list("SLEEP"); verify(records).findTop50ByOwnerIdAndStoryIdOrderByCreatedAtDesc(caller.userId(), "SLEEP");
     }
 
+    @Test void authorQuestionIsAlsoReadInTheGuideVoice() {
+        var registry = mock(StoryRegistryService.class); var config = mock(AppProperties.class); var ai = mock(OpenRouterClient.class);
+        when(config.requestTimeoutMs()).thenReturn(40_000L);
+        when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
+            .thenReturn(new StoryRegistryService.ResolvedCompanionContext(guided(), "AUTHOR", "SLEEP-SPK-NARRATOR", List.of(), List.of(), List.of(), null, null));
+        when(ai.generateActivityQuestion(any(), any())).thenReturn("두두의 쇠 발은 어떻게 생겼을까?");
+        var controller = new ActivityWorkController(registry, mock(ActivityContextService.class), mock(CurrentUserResolver.class), ai, mock(RealtimeImageService.class), config, mock(ConversationRecordService.class), mock(ActivityRecordReader.class), mock(ActivityWorkRecordRepository.class));
+        var input = new ActivityWorkController.QuestionRequest("AUTHOR", "이어지는 이야기", "ENDING", List.of(), List.of());
+        // 후속 활동 질문도 큐돌이가 한다. 화면이 안내자(guide) 목소리로 읽는다.
+        assertThat(controller.question("SLEEP", input).get("speakerId")).isEqualTo("SLEEP-SPK-GUIDE");
+    }
+
     @Test void liveCoverQuestionNeverReceivesThePlotAndAlwaysUsesNewVariation() {
         var registry = mock(StoryRegistryService.class); var context = mock(ActivityContextService.class);
         var ai = mock(OpenRouterClient.class); var config = mock(AppProperties.class);
         when(config.requestTimeoutMs()).thenReturn(40_000L);
         when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
-            .thenReturn(new StoryRegistryService.ResolvedCompanionContext(story(), "PRE_READING", "SLEEP-SPK-NARRATOR", List.of(), List.of(), List.of(), null, null));
+            .thenReturn(new StoryRegistryService.ResolvedCompanionContext(guided(), "PRE_READING", "SLEEP-SPK-NARRATOR", List.of(), List.of(), List.of(), null, null));
         when(ai.generateActivityQuestion(any(), any())).thenReturn("표지를 보고 어떤 모험이 떠올라?");
+        when(context.questionInvites("SLEEP")).thenReturn(List.of("만약 네가 배를 만든다면 어떤 걸로 깃발을 만들고 싶어?"));
         var controller = new ActivityWorkController(registry, context, mock(CurrentUserResolver.class), ai, mock(RealtimeImageService.class), config, mock(ConversationRecordService.class), mock(ActivityRecordReader.class), mock(ActivityWorkRecordRepository.class));
         var input = new ActivityWorkController.QuestionRequest("PRE_READING", "", null, List.of(), List.of("지난 질문"));
-        assertThat(controller.question("SLEEP", input).get("question")).contains("모험");
+        var first = controller.question("SLEEP", input);
+        assertThat(first.get("question")).contains("모험");
+        // 질문과 답은 큐돌이(안내자 guide) 목소리로 읽는다. 대화 기본 화자인 내레이터가 아니다.
+        assertThat(first.get("speakerId")).isEqualTo("SLEEP-SPK-GUIDE");
         controller.question("SLEEP", input);
         var captor = org.mockito.ArgumentCaptor.forClass(OpenRouterClient.ActivityQuestionInput.class);
         verify(ai, times(2)).generateActivityQuestion(captor.capture(), any());
         assertThat(captor.getAllValues()).allSatisfy(value -> {
             assertThat(value.facts()).isEmpty(); assertThat(value.previousQuestions()).containsExactly("지난 질문");
             assertThat(value.title()).isEqualTo("나 대신 좀 자 줘!");
+            // 책 속 질문 초대만 "겹치지 말 것"으로 넘긴다. 줄거리(facts)는 여전히 받지 않는다.
+            assertThat(value.bookQuestions()).containsExactly("만약 네가 배를 만든다면 어떤 걸로 깃발을 만들고 싶어?");
         });
         assertThat(captor.getAllValues().get(0).variation()).isNotEqualTo(captor.getAllValues().get(1).variation());
-        verifyNoInteractions(context);
+        verify(context, never()).facts(any());
     }
     @Test void malformedQuestionInputCannotReachTheProvider() {
         var ai = mock(OpenRouterClient.class);
