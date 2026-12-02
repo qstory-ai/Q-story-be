@@ -222,6 +222,7 @@ public class AccountErasureService {
 
     private void eraseParentData(AppUser parent, Instant now) {
         UUID parentId = parent.getId();
+        jdbc.update("delete from tutor_student_photo where student_id in (select id from tutor_student where linked_parent_user_id = ?)", parentId);
         // 반 명단 연결 해제 - 그대로 두면 탈퇴 계정이 학생을 영구히 점유해 다른 보호자의 수락이 409로 막힌다.
         for (TutorStudent student : tutorStudentRepository.findByLinkedParentUser_Id(parentId)) {
             student.setLinkedParentUser(null);
@@ -241,6 +242,7 @@ public class AccountErasureService {
     }
 
     private void eraseTutorData(UUID tutorId) {
+        jdbc.update("delete from tutor_student_photo where student_id in (select id from tutor_student where tutor_id = ?)", tutorId);
         jdbc.update("delete from tutor_story_activity where owner_id = ?", tutorId);
         // 기관 반: 학생은 반에 남기고 담임만 비운다(기관 명단·수업·기록은 기관 것).
         organizationTutorRepository.findByTutor_IdOrderByJoinedAtAsc(tutorId)
