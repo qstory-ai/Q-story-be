@@ -102,7 +102,8 @@ public class ActivityContextService {
         story.cast().forEach((key, cast) -> {
             names.put(key, cast.displayName());
             if (cast.speakerId() != null) names.put(cast.speakerId(), cast.displayName());
-            facts.append("등장인물: ").append(cast.displayName()).append('\n');
+            // 안내자 큐돌이는 책 속 인물이 아니라서 등장인물로 적지 않는다.
+            if (!"guide".equals(cast.role())) facts.append("등장인물: ").append(cast.displayName()).append('\n');
         });
         JsonNode data = content.get(story.storyId());
         if (data != null) for (JsonNode scene : data.path("generatedContent").path("scenes")) {

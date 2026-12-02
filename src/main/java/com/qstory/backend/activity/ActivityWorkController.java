@@ -19,6 +19,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.slf4j.Logger;
@@ -69,6 +70,12 @@ public class ActivityWorkController {
         this(stories, context, users, ai, images, config, records, reader, works, null, null);
     }
 
+    /** 이야기 밖 안내자(role guide, 큐돌이)의 speakerId. 없는 이야기는 비어 있다. */
+    static Optional<String> guideSpeakerId(StoryManifest story) {
+        return story.cast().values().stream().filter(entry -> "guide".equals(entry.role()))
+                .map(entry -> entry.speakerId()).filter(id -> id != null && !id.isBlank()).findFirst();
+    }
+
     @GetMapping("/activity-context")
     public Map<String, Object> context(@PathVariable String storyId) {
         var resolved = stories.resolveCompanionChatContext(storyId, "AUTHOR", null, users.currentOrNull());
@@ -76,6 +83,8 @@ public class ActivityWorkController {
         var result = new LinkedHashMap<String, Object>();
         result.put("title", story.title()); result.put("coverImageUrl", story.coverImageUrl());
         result.put("narratorId", resolved.primarySpeakerId()); result.put("activities", story.catalog().activities());
+        // 후속 활동에서 큐돌이가 하는 말(안내, 질문, 답, 읽어 주기)은 이 목소리로 읽는다. 인터뷰 대상 목록에서는 큐돌이를 빼서 따로 준다.
+        guideSpeakerId(story).ifPresent(guide -> result.put("guideId", guide));
         // 인터뷰 대상은 이야기의 주인공만이다(115). 이야기꾼, 안내자 큐돌이, 조연(아빠 등)은 뺀다.
         result.put("characters", interviewees(story).stream()
                 .map(ActivityWorkController::character).toList());
@@ -142,8 +151,7 @@ public class ActivityWorkController {
         }
         // 활동 질문은 모두 큐돌이가 하고 화면이 큐돌이 목소리로 읽는다(독서 전 표지 질문, 꼬마 기자·동화 작가 질문).
         // 이야기 밖 안내자(role guide)가 있으면 그 목소리, 없으면 대화 기본 화자(내레이터).
-        String voice = story.cast().values().stream().filter(entry -> "guide".equals(entry.role()))
-                .map(entry -> entry.speakerId()).findFirst().orElse(chat.primarySpeakerId());
+        String voice = guideSpeakerId(story).orElse(chat.primarySpeakerId());
         if (voice != null && !voice.isBlank())
             return Map.of("question", question, "version", OpenRouterClient.ACTIVITY_QUESTION_VERSION, "speakerId", voice);
         return Map.of("question", question, "version", OpenRouterClient.ACTIVITY_QUESTION_VERSION);
