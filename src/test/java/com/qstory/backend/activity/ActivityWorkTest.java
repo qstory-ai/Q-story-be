@@ -79,6 +79,26 @@ class ActivityWorkTest {
         assertThatThrownBy(() -> controller.hints("SLEEP", new ActivityWorkController.HintRequest("REPORTER", "SLEEP-SPK-DAD", UUID.randomUUID())))
                 .isInstanceOf(ApiException.class).hasMessageContaining("인터뷰할 친구");
     }
+    @Test void reporterAnglesComeFromTheChosenGuestAndFallBackWhenAiFails() {
+        var cast = new LinkedHashMap<String, CastEntry>();
+        cast.put("DUDU", new CastEntry("SLEEP-SPK-DUDU", "character", "두두", "voice", null, null, null, true));
+        var manifest = new StoryManifest("SLEEP", "sleep", "나 대신 좀 자 줘!", "v1", "INTERNAL", "p1", "r1", "n1", Map.of(), "c1", cast, false,
+                null, null, null, new StoryCatalogExtras(null, List.of(), List.of("REPORTER"), List.of()));
+        var registry = mock(StoryRegistryService.class); var ai = mock(OpenRouterClient.class); var context = mock(ActivityContextService.class);
+        when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
+                .thenReturn(new StoryRegistryService.ResolvedCompanionContext(manifest, "REPORTER", "SLEEP-SPK-NARRATOR", List.of(), List.of(), List.of(), null, null));
+        when(context.facts(any())).thenReturn("두두: 난 깃발만 찾아서 달고 올게.");
+        var controller = new ActivityWorkController(registry, context, mock(CurrentUserResolver.class), ai, mock(RealtimeImageService.class),
+                mock(AppProperties.class), mock(ConversationRecordService.class), mock(ActivityRecordReader.class), mock(ActivityWorkRecordRepository.class));
+        when(ai.generateReporterAngles(anyString(), anyString(), eq("두두"), any())).thenReturn(List.of("두두가 깃발을 찾은 일", "두두의 잠옷", "단이와 두두"));
+        assertThat(controller.angles("SLEEP", new ActivityWorkController.AngleRequest("REPORTER", "SLEEP-SPK-DUDU")))
+                .containsEntry("angles", List.of("두두가 깃발을 찾은 일", "두두의 잠옷", "단이와 두두")).containsEntry("fallback", false);
+        when(ai.generateReporterAngles(anyString(), anyString(), anyString(), any())).thenThrow(new IllegalStateException("down"));
+        assertThat(controller.angles("SLEEP", new ActivityWorkController.AngleRequest("REPORTER", "SLEEP-SPK-DUDU")))
+                .containsEntry("angles", ActivityWorkController.fallbackAngles("두두")).containsEntry("fallback", true);
+        assertThatThrownBy(() -> controller.angles("SLEEP", new ActivityWorkController.AngleRequest("AUTHOR", "SLEEP-SPK-DUDU")))
+                .isInstanceOf(ApiException.class);
+    }
     @Test void characterCardCarriesTheCastIntroOnlyWhenPresent() {
         var cast = new LinkedHashMap<String, CastEntry>();
         cast.put("DANI", new CastEntry("SLEEP-SPK-DANI", "character", "단이", "voice", null, null, null, true, "곰돌이를 구하고 싶은 친구"));
@@ -165,10 +185,22 @@ class ActivityWorkTest {
            {"kind":"visual","assetId":"room"}]}]}}
           """));
         var service = new ActivityContextService(assembly);
-        assertThat(service.facts(story())).contains("나는 잠을 자지 않아.").doesNotContain("assetId");
+        assertThat(service.facts(story())).contains("두두: 나는 잠을 자지 않아.").doesNotContain("assetId");
         var scene = new java.util.HashMap<String, String>();
         scene.put("id", "SLEEP-F01"); scene.put("title", "잠자는 단이"); scene.put("imageUrl", null);
         assertThat(service.scenes("SLEEP")).containsExactly(scene);
+    }
+    @Test void factsNameWhoSpeaksEachLineAndSkipBookQuestions() throws Exception {
+        var assembly = mock(StoryContentAssemblyService.class);
+        when(assembly.get("SLEEP")).thenReturn((com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree("""
+          {"generatedContent":{"scenes":[{"id":"SLEEP-F04","title":"비밀 부탁","segments":[
+           {"kind":"utterance","role":"FIXED","speaker":"NARRATOR","text":"단이는 두두에게 잠옷을 입혔어."},
+           {"kind":"utterance","role":"DIALOGUE","speaker":"DUDU","text":"난 깃발만 찾아서 달고 올게."},
+           {"kind":"utterance","role":"QUESTION_INVITE:SLEEP-Q1","speaker":"GUIDE","text":"너도 더 놀고 싶었던 적 있어?"}]}]}}
+          """));
+        String facts = new ActivityContextService(assembly).facts(story());
+        assertThat(facts).contains("[장면] 비밀 부탁", "해설: 단이는 두두에게 잠옷을 입혔어.", "두두: 난 깃발만 찾아서 달고 올게.")
+                .doesNotContain("더 놀고 싶었던", "\n: ");
     }
     @Test void sceneImageIsTheLastRegisteredArtOfTheSceneAndEndingUsesTheLastScene() throws Exception {
         var assembly = mock(StoryContentAssemblyService.class);
