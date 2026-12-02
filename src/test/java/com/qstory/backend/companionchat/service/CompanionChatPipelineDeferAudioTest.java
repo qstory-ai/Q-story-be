@@ -66,6 +66,8 @@ class CompanionChatPipelineDeferAudioTest {
         assertThat(result.get("ok")).isEqualTo(true);
         assertThat(result.get("responseText")).isEqualTo("처음 보는 할머니야. 너는 어떤 분 같아?");
         assertThat(result.get("audioDeferred")).isEqualTo(true);
+        // 화면이 같은 목소리로 음성을 따로 받도록 서버가 읽었을 목소리를 알려 준다.
+        assertThat(result.get("speakerId")).isEqualTo("HG-SPK-GRETEL");
         assertThat(result).doesNotContainKeys("audio", "ttsFailureCode");
         verify(tts, never()).synthesize(any(), anyString(), anyDouble(), any());
         // 대화 원장에는 라우팅 프롬프트와 그레텔 대화 프롬프트 버전이 함께 남는다(실패해 보기 스위치를 끄면 V2).
