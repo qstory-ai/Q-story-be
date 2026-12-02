@@ -130,7 +130,7 @@ public class ConsentService {
      */
     @Transactional(readOnly = true)
     public List<String> pendingConsents(AppUser user) {
-        if (user.getRole() == null || user.getRole() == Role.STAFF || user.getId() == null) return List.of();
+        if (user.getRole() == null || user.getRole() == Role.STAFF || user.getRole() == Role.QA || user.getId() == null) return List.of();
         List<String> required = user.getRole() == Role.PARENT ? List.of(GUARDIAN, OVERSEAS_TRANSFER) : List.of(OVERSEAS_TRANSFER);
         Map<String, Boolean> latest = new HashMap<>();
         for (UserConsent consent : consentRepository.findByUserIdAndConsentTypeInOrderByCreatedAtDesc(user.getId(), required)) {
