@@ -23,8 +23,10 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,7 +63,9 @@ public class GeminiTtsClient {
 
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
-    private final String apiKey;
+    /** 앞에서부터 쓰는 키 목록. 지금 키가 429면 다음 키로 다시 부르고, 그 키를 이후 요청에도 계속 쓴다. */
+    private final List<String> apiKeys;
+    private final AtomicInteger activeKey = new AtomicInteger();
     private final String ttsModel;
     private final String ttsVoice;
     private final boolean streaming;
@@ -73,8 +77,8 @@ public class GeminiTtsClient {
     /** 기본 키 인스턴스 - 스트리밍·음량 설정은 qstory.voice-streaming / qstory.voice-loudness에서 읽는다. */
     @Autowired
     public GeminiTtsClient(HttpClient httpClient, ObjectMapper objectMapper, AppProperties config) {
-        this(httpClient, objectMapper, config, config.providers().gemini().apiKey(), config.voiceStreaming().tts(),
-                config.voiceLoudness().targetOrNull());
+        this(httpClient, objectMapper, config, config.providers().gemini().ttsModel(), config.providers().gemini().apiKeys(),
+                config.voiceStreaming().tts(), config.voiceLoudness().targetOrNull());
     }
 
     /**
@@ -97,9 +101,16 @@ public class GeminiTtsClient {
     public GeminiTtsClient(
             HttpClient httpClient, ObjectMapper objectMapper, AppProperties config, String ttsModel, String apiKey,
             boolean streaming, Double loudnessTargetLufs) {
+        this(httpClient, objectMapper, config, ttsModel, List.of(apiKey == null ? "" : apiKey), streaming, loudnessTargetLufs);
+    }
+
+    /** @param apiKeys 앞 키가 429(하루 한도)면 다음 키로 넘어간다 - 다른 Gemini 프로젝트의 키여야 한도가 나뉜다. */
+    public GeminiTtsClient(
+            HttpClient httpClient, ObjectMapper objectMapper, AppProperties config, String ttsModel, List<String> apiKeys,
+            boolean streaming, Double loudnessTargetLufs) {
         this.httpClient = httpClient;
         this.objectMapper = objectMapper;
-        this.apiKey = apiKey;
+        this.apiKeys = List.copyOf(apiKeys);
         this.ttsModel = ttsModel;
         this.ttsVoice = config.providers().gemini().ttsVoice();
         this.streaming = streaming;
@@ -139,12 +150,22 @@ public class GeminiTtsClient {
         long startedAt = System.nanoTime();
         InputStream body = null;
         try {
-            usageListener.onCall();
-            HttpResponse<InputStream> response = httpClient.send(
-                    buildStreamHttpRequest(input, voice, deadline), HttpResponse.BodyHandlers.ofInputStream());
-            body = response.body();
-            if (response.statusCode() == 429) {
+            HttpResponse<InputStream> response = null;
+            int firstKey = activeKey.get();
+            for (int attempt = 0; attempt < apiKeys.size(); attempt++) {
+                int key = (firstKey + attempt) % apiKeys.size();
+                usageListener.onCall();
+                response = httpClient.send(
+                        buildStreamHttpRequest(input, voice, deadline, apiKeys.get(key)), HttpResponse.BodyHandlers.ofInputStream());
+                body = response.body();
+                if (response.statusCode() != 429) {
+                    break;
+                }
                 usageListener.onRateLimited();
+                if (!switchKeyAfterRateLimit("synthesizeStream", key, attempt)) {
+                    break;
+                }
+                closeQuietly(body);
             }
             if (response.statusCode() / 100 != 2) {
                 byte[] failureBody = body.readNBytes(FAILURE_BODY_LOG_LIMIT * 4);
@@ -183,7 +204,7 @@ public class GeminiTtsClient {
     }
 
     /** Interactions API(synthesize)와 같은 모델·목소리·입력 문장 - 목소리 설정이 두 길에서 갈리지 않게 한다. */
-    private HttpRequest buildStreamHttpRequest(SpeechInput input, String voice, RequestDeadline deadline) {
+    private HttpRequest buildStreamHttpRequest(SpeechInput input, String voice, RequestDeadline deadline, String apiKey) {
         ObjectNode body = objectMapper.createObjectNode();
         ObjectNode content = body.putArray("contents").addObject();
         content.put("role", "user");
@@ -205,6 +226,21 @@ public class GeminiTtsClient {
                 .build();
     }
 
+    /**
+     * 429를 받은 key 다음 키가 남아 있으면 그 키로 바꾸고 true. 다음 요청도 바뀐 키로 시작한다.
+     * 그래서 한 키의 하루 한도가 끝나면 다른 키를 쓰고, 그 키도 끝나면 (그사이 초기화된) 앞 키로 돌아온다.
+     */
+    private boolean switchKeyAfterRateLimit(String context, int key, int attempt) {
+        if (attempt + 1 >= apiKeys.size()) {
+            return false;
+        }
+        int next = (key + 1) % apiKeys.size();
+        activeKey.compareAndSet(key, next);
+        // 키 값은 남기지 않고 몇 번째 키인지만 남긴다.
+        log.warn(LogEvents.GEMINI_TTS_KEY_SWITCHED + " context={} status=429 key_index={} next_key_index={}", context, key, next);
+        return true;
+    }
+
     private static void closeQuietly(InputStream stream) {
         if (stream == null) {
             return;
@@ -218,11 +254,20 @@ public class GeminiTtsClient {
 
     private byte[] fetchPcm(String context, SpeechInput input, String voice, RequestDeadline deadline) {
         try {
-            HttpRequest httpRequest = buildSpeechHttpRequest(input, voice, deadline);
-            usageListener.onCall();
-            HttpResponse<byte[]> response = httpClient.send(httpRequest, HttpResponse.BodyHandlers.ofByteArray());
-            if (response.statusCode() == 429) {
+            HttpResponse<byte[]> response = null;
+            int firstKey = activeKey.get();
+            for (int attempt = 0; attempt < apiKeys.size(); attempt++) {
+                int key = (firstKey + attempt) % apiKeys.size();
+                usageListener.onCall();
+                response = httpClient.send(
+                        buildSpeechHttpRequest(input, voice, deadline, apiKeys.get(key)), HttpResponse.BodyHandlers.ofByteArray());
+                if (response.statusCode() != 429) {
+                    break;
+                }
                 usageListener.onRateLimited();
+                if (!switchKeyAfterRateLimit(context, key, attempt)) {
+                    break;
+                }
             }
             if (response.statusCode() / 100 != 2) {
                 ProviderHttp.logHttpFailure(log, LogEvents.GEMINI_HTTP_FAILED, context, response.statusCode(), response.body());
@@ -310,7 +355,7 @@ public class GeminiTtsClient {
                 + input.text();
     }
 
-    private HttpRequest buildSpeechHttpRequest(SpeechInput input, String voice, RequestDeadline deadline) {
+    private HttpRequest buildSpeechHttpRequest(SpeechInput input, String voice, RequestDeadline deadline, String apiKey) {
         ObjectNode body = objectMapper.createObjectNode();
         body.put("model", ttsModel);
         if (usesSpeechMetadata()) {
