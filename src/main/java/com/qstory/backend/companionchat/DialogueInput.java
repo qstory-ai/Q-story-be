@@ -1,6 +1,8 @@
 package com.qstory.backend.companionchat;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.qstory.backend.extension.learning.LearningState;
+import com.qstory.backend.extension.learning.StoryPalAddon;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -30,7 +32,57 @@ public record DialogueInput(
         String anchorId,
         String wrapUp,
         Help help,
-        Attempt attempt) {
+        Attempt attempt,
+        boolean preReading,
+        Robot robot,
+        Workshop workshop,
+        LearningState learning) {
+
+    public DialogueInput(List<Turn> history, Scene scene, List<String> executedActions, String anchorId,
+            String wrapUp, Help help, Attempt attempt, boolean preReading, Robot robot, Workshop workshop) {
+        this(history, scene, executedActions, anchorId, wrapUp, help, attempt, preReading, robot, workshop, null);
+    }
+
+    public DialogueInput withLearning(LearningState learning) {
+        return new DialogueInput(history, scene, executedActions, anchorId, wrapUp, help, attempt, preReading, robot, workshop, learning);
+    }
+
+    /** 아이가 확인한 설계 노트와 현재 질문. 이야기 속 장면/분기와 분리한다. */
+    public record Robot(String topic, List<String> notes) {}
+    public static final Set<String> ROBOT_TOPICS = Set.of("APPEARANCE", "JOB", "REASON");
+    public static final String ROBOT_SCENE_ID = "ROBOT";
+
+    /**
+     * sceneId는 아이가 고른 장면. sceneImageUrl은 그 장면의 원래 삽화로, 서버가 sceneId로 찾아 채운다
+     * (동화작가는 답마다 그리는 그림의 참고 그림으로 쓴다). 없으면 null.
+     */
+    public record Workshop(String activity, String topic, List<String> notes, String storyFacts, String sceneId,
+            String sceneImageUrl) {
+        public Workshop(String activity, String topic, List<String> notes, String storyFacts) {
+            this(activity, topic, notes, storyFacts, null, null);
+        }
+    }
+    public DialogueInput(List<Turn> history, Scene scene, List<String> executedActions, String anchorId,
+            String wrapUp, Help help, Attempt attempt, boolean preReading, Robot robot) {
+        this(history, scene, executedActions, anchorId, wrapUp, help, attempt, preReading, robot, null);
+    }
+    public DialogueInput withWorkshopFacts(String facts) {
+        return withWorkshopFacts(facts, workshop == null ? null : workshop.sceneImageUrl());
+    }
+    public DialogueInput withWorkshopFacts(String facts, String sceneImageUrl) {
+        if (workshop == null) return this;
+        return new DialogueInput(history, scene, executedActions, anchorId, wrapUp, help, attempt, preReading, robot,
+                new Workshop(workshop.activity(), workshop.topic(), workshop.notes(), facts, workshop.sceneId(), sceneImageUrl),
+                learning);
+    }
+    public String activity() { return preReading ? "PRE_READING" : robot != null ? "ROBOT" : workshop != null ? workshop.activity() : null; }
+    public boolean isActivity() { return activity() != null; }
+    public String activitySceneId() { return preReading ? PRE_READING_SCENE_ID : activity(); }
+
+    public DialogueInput(List<Turn> history, Scene scene, List<String> executedActions, String anchorId,
+            String wrapUp, Help help, Attempt attempt, boolean preReading) {
+        this(history, scene, executedActions, anchorId, wrapUp, help, attempt, preReading, null);
+    }
 
     /**
      * @param tried     이 질문 지점에서 이미 만든 시도 장면 수
@@ -72,6 +124,21 @@ public record DialogueInput(
 
     public DialogueInput {
         attempt = attempt == null ? Attempt.NONE : attempt;
+        learning = learning == null ? LearningState.initial("UNKNOWN") : learning;
+        // 독서 전 활동에는 이야기 속 행동·장면·힌트가 없다. 요청에 섞여 와도 사용하지 않는다.
+        if (preReading || robot != null || workshop != null) {
+            scene = null;
+            executedActions = List.of();
+            anchorId = null;
+            help = null;
+            attempt = Attempt.NONE;
+        }
+    }
+
+    public DialogueInput(
+            List<Turn> history, Scene scene, List<String> executedActions, String anchorId, String wrapUp,
+            Help help, Attempt attempt) {
+        this(history, scene, executedActions, anchorId, wrapUp, help, attempt, false);
     }
 
     public DialogueInput(
@@ -91,6 +158,8 @@ public record DialogueInput(
     }
 
     public static final int MAX_HISTORY_TURNS = 12;
+    /** 음성 인식 식별자 규칙(대문자·숫자·하이픈)에 맞춘 활동 위치. */
+    public static final String PRE_READING_SCENE_ID = "PRE-READING";
     public static final int MAX_TEXT = 240;
     public static final Set<String> WRAP_UPS = Set.of("NONE", "SUGGEST_RETURN", "CLOSE");
 
@@ -146,7 +215,28 @@ public record DialogueInput(
         String wrapUp = body.path("wrapUp").asText("NONE");
         return new DialogueInput(
                 List.copyOf(history), scene, texts(body.path("executedActions"), 6), anchorId,
-                WRAP_UPS.contains(wrapUp) ? wrapUp : "NONE", help(body.path("help")), attempt(body.path("attempt")));
+                WRAP_UPS.contains(wrapUp) ? wrapUp : "NONE", help(body.path("help")), attempt(body.path("attempt")),
+                "PRE_READING".equals(body.path("activity").asText()), robot(body), workshop(body),
+                StoryPalAddon.readState(body.path("learning")));
+    }
+
+    private static Workshop workshop(JsonNode body) {
+        String activity = body.path("activity").asText();
+        if (!Set.of("REPORTER", "AUTHOR").contains(activity)) return null;
+        String sceneId = body.path("workshop").path("sceneId").asText("");
+        return new Workshop(activity, clip(body.path("workshop").path("topic").asText()),
+                texts(body.path("workshop").path("notes"), 8), "",
+                sceneId.matches("[A-Za-z0-9_-]{1,64}") ? sceneId : null, null);
+    }
+
+    private static Robot robot(JsonNode body) {
+        if (!"ROBOT".equals(body.path("activity").asText())) return null;
+        JsonNode node = body.path("robot");
+        List<String> notes = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            notes.add(clip(node.path("notes").path(i).asText(""), 722));
+        }
+        return new Robot(node.path("topic").asText(""), List.copyOf(notes));
     }
 
     /** 시도 장면 상태 - 형식이 어긋나면 시도 장면이 없는 것으로 본다(장면을 지어내지 않는다). */

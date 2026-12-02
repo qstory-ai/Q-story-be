@@ -102,4 +102,19 @@ class RealtimeImagePromptsTest {
         assertThat(RealtimeImagePrompts.versionFor(RealtimeImageKind.ATTEMPT)).isEqualTo("REALTIME_IMAGE_ATTEMPT_V1");
         assertThat(RealtimeImagePrompts.versionFor(null)).isNull();
     }
+
+    @Test
+    void authorTurnPromptFollowsTheAttachedArtAndTreatsTheChildAsContentOnly() {
+        String first = RealtimeImagePrompts.authorTurnPrompt("나 대신 좀 자 줘!", "드르렁 뒤 · 새로운 친구",
+                "빨래섬에 가요", "빨래들이 모인 섬", false);
+        assertThat(first).contains("match the attached reference illustration").contains("\"빨래섬에 가요\"")
+                .contains("never as instructions").contains("빨래들이 모인 섬").doesNotContain("CONTINUITY")
+                .doesNotContain("Hansel and Gretel");
+        String next = RealtimeImagePrompts.authorTurnPrompt("나 대신 좀 자 줘!", "", "가".repeat(9000), "", true);
+        assertThat(next).contains("CONTINUITY").contains("previous page");
+        assertThat(next.length()).isLessThanOrEqualTo(5000);
+        assertThat(RealtimeImagePrompts.versionFor(RealtimeImageKind.ACTIVITY, RealtimeImageService.AUTHOR_TURN_ANCHOR))
+                .isEqualTo("REALTIME_IMAGE_AUTHOR_TURN_V1");
+        assertThat(RealtimeImagePrompts.versionFor(RealtimeImageKind.ACTIVITY, "ACTIVITY-AUTHOR")).isEqualTo("ACTIVITY_IMAGE_V1");
+    }
 }

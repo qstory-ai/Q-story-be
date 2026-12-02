@@ -86,7 +86,7 @@ class CompanionChatPipelineFallbackReplyTest {
         // 준비된 한 줄은 LLM 답이 아니다 - 태그 행과 대화 원장에 남기지 않고, 음성도 여기서 만들지 않는다.
         verify(turns, never()).save(any());
         verify(records, never()).recordCompanionTurn(any(), any(), any(), any(), any(), any(), any(), any());
-        verify(tts, never()).synthesize(anyString(), anyString(), anyDouble(), any());
+        verify(tts, never()).synthesize(any(), anyString(), anyDouble(), any());
     }
 
     @Test

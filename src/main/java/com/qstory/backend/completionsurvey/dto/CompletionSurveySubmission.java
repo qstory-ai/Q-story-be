@@ -19,4 +19,6 @@ public record CompletionSurveySubmission(
         String reviewUsageConsent,
         String wantsNextStories,
         String contact,
-        String contactConsent) {}
+        String contactConsent,
+        /** 화면이 그린 문항 버전(GET /v1/completion-surveys/form). 예전 앱은 보내지 않는다. */
+        Integer formVersion) {}

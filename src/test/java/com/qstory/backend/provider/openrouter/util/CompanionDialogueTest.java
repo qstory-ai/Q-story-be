@@ -102,10 +102,10 @@ class CompanionDialogueTest {
         assertThat(chat).contains("사실은 1~2문장으로 짧게");
         assertThat(chat).contains("생각을 아이에게 돌려줄 수 있다");
         // V2_2: 되묻기는 두 번에 한 번쯤, 쉬운 말(10/19 QA).
-        assertThat(chat).contains("두 번에 한 번쯤만");
+        assertThat(chat).contains("아이가 더 탐색하려 할 때만");
         assertThat(chat).contains("매번 '너는 ~ 것 같아?'로 끝내지 않고");
         assertThat(chat).contains("'손을 늘리다', '밑기둥'");
-        assertThat(chat).contains("막다른 답으로 끝내지 않는다");
+        assertThat(chat).contains("모르는 사실은 솔직히 말한다");
         assertThat(chat).contains("앞에서 한 답을 되풀이하지 않는다");
         // 매번 묻지는 않는다 - 감정·작별·이야기 계속에는 질문하지 않는다.
         assertThat(chat).contains("매번 질문하지는 않는다");
@@ -128,7 +128,7 @@ class CompanionDialogueTest {
                 List.of(), null, "HG-F05-ENTER-HOUSE", null, List.of(), List.of(), false);
         String prompt = client.companionSystemPrompt(request(DialogueInput.empty(), talkOnly));
 
-        assertThat(prompt).contains("대화만 하는 곳이다");
+        assertThat(prompt).contains("아이의 경험과 상상을 듣는 질문초대");
         assertThat(prompt).contains("이야기에서 같이 보자");
     }
 

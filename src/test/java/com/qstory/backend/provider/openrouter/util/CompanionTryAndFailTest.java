@@ -443,8 +443,8 @@ class CompanionTryAndFailTest {
 
     @Test
     void ledgerVersionFollowsTheSwitch() {
-        assertThat(OpenRouterClient.companionPromptVersion(true)).isEqualTo("GRETEL_DIALOGUE_V9");
-        assertThat(OpenRouterClient.COMPANION_PROMPT_VERSION).isEqualTo("GRETEL_DIALOGUE_V2_2");
+        assertThat(OpenRouterClient.companionPromptVersion(true)).isEqualTo("GRETEL_DIALOGUE_V12");
+        assertThat(OpenRouterClient.COMPANION_PROMPT_VERSION).isEqualTo("CHILD_LED_DIALOGUE_V5");
         assertThat(OpenRouterClient.companionPromptVersion(false)).isEqualTo(OpenRouterClient.COMPANION_PROMPT_VERSION);
     }
     @Test
@@ -477,4 +477,20 @@ class CompanionTryAndFailTest {
         // 새 선택지를 못 만들 때는 지금처럼 목적이 같으면 준비된 행동으로 잇는다.
         assertThat(client.companionSystemPrompt(base)).doesNotContain("방법(누가, 무엇으로 하는지)까지 같다는 뜻이다");
     }
+    @Test
+    void safetyGuidanceCannotAlsoOfferAnActionOrHelpFlow() {
+        for (String mode : List.of("GENTLE_REDIRECT", "ANSWER")) {
+            var mixed = reply(mode, "다치게 하면 안 돼. 상대도 아플 수 있어. 다정하게 말해 보자.",
+                    "GENTLE_REDIRECT".equals(mode) ? "ANSWER" : "REDIRECT", "C_WAIT_FOR_WITCH_TURN", false, true);
+            mixed.putArray("attemptScene").addObject().put("speakerId", GRETEL).put("text", "실행하면 안 되는 장면");
+            var safe = client.validateCompanionReply(mixed, request("마녀를 때릴래", ON));
+            assertThat(safe.interactionMode()).isEqualTo("GENTLE_REDIRECT");
+            assertThat(safe.replyKind()).isEqualTo("REDIRECT");
+            assertThat(safe.proposedActionFamilyId()).isNull();
+            assertThat(safe.asksForHelp()).isFalse();
+            assertThat(safe.attemptScene()).isEmpty();
+            assertThat(safe.attemptBackdropId()).isNull();
+        }
+    }
+
 }

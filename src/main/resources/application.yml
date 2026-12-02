@@ -47,7 +47,23 @@ spring:
     sql-migration-prefix: ""
     sql-migration-separator: "-"
     baseline-on-migrate: true
+    # Flyway 변수(${...}) 치환을 끈다. 108은 JSON을 달러 인용($json${...}$json$)으로 넣는데, Flyway가 그 "${"를
+    # 변수 시작으로 읽어 부팅이 멈췄다. 마이그레이션에서 Flyway 변수는 쓰지 않는다.
+    placeholder-replacement: false
     baseline-version: 0
+  # 꼬마 기자단 기사 PDF를 보호자에게 보내는 SMTP. SMTP_HOST가 비어 있으면 보내지 않고 activity_report_mail에
+  # SKIPPED(mail-disabled)로만 남긴다. 보내는 주소는 REPORT_MAIL_FROM, 없으면 SMTP_USERNAME을 쓴다.
+  mail:
+    host: ${SMTP_HOST:}
+    port: ${SMTP_PORT:587}
+    username: ${SMTP_USERNAME:}
+    password: ${SMTP_PASSWORD:}
+    properties:
+      mail.smtp.auth: ${SMTP_AUTH:true}
+      mail.smtp.starttls.enable: ${SMTP_STARTTLS:true}
+      mail.smtp.connectiontimeout: 10000
+      mail.smtp.timeout: 20000
+      mail.smtp.writetimeout: 20000
   jpa:
     open-in-view: false
     hibernate:
@@ -103,6 +119,13 @@ qstory:
     quality: ${HIGGSFIELD_QUALITY:high}
     max-per-anchor-session: ${QSTORY_REALTIME_IMAGE_MAX_PER_ANCHOR_SESSION:3}
     poll-timeout-ms: ${HIGGSFIELD_POLL_TIMEOUT_MS:120000}
+    # 동화작가 활동에서 아이 답마다 그리는 그림. 1k·low(장당 약 $0.075)로 가볍게, 세션당 6장까지(최대 약 $0.45).
+    author-turn-max: ${QSTORY_AUTHOR_TURN_IMAGE_MAX:6}
+    author-turn-resolution: ${QSTORY_AUTHOR_TURN_IMAGE_RESOLUTION:1k}
+    author-turn-quality: ${QSTORY_AUTHOR_TURN_IMAGE_QUALITY:low}
+    # 읽은 뒤 활동(동화작가 · 로봇) 결과 그림. 2k·high는 40~70초라 1k·low(13초 안팎, 장당 약 $0.075)로 빨리 보여 준다.
+    activity-resolution: ${QSTORY_ACTIVITY_IMAGE_RESOLUTION:1k}
+    activity-quality: ${QSTORY_ACTIVITY_IMAGE_QUALITY:low}
   stt-stream:
     enabled: ${STT_STREAM_ENABLED:true}
     # RTZR 스트리밍 동시 채널 상한(유료 20) 안에서 우리가 쓸 몫. 넘치면 표를 주지 않아 배치로 간다.

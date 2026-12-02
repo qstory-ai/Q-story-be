@@ -145,6 +145,8 @@ public class StoryImportService {
         story.setRoutePolicyVersion(requireText(routeContext, "routePolicyVersion"));
         story.setResponseTextNormalizationVersion(requireText(routeContext, "responseTextNormalizationVersion"));
         story.setCastVersion(requireText(cast, "castVersion"));
+        // 서재 최신순 정렬 기준(db/schema/118). 처음 올라온 때만 적고 다시 임포트해도 그대로 둔다.
+        if (story.getPublishedAt() == null) story.setPublishedAt(java.time.Instant.now());
 
         Map<String, Object> extras = new LinkedHashMap<>();
         extras.put("source", toMap(generatedContent.path("source")));
@@ -343,6 +345,7 @@ public class StoryImportService {
                     .concernChoiceFamilyIds(concernChoice.isMissingNode() ? null : toStringList(concernChoice.path("familyIds")))
                     .concernChoiceResponseText(concernChoice.isMissingNode() ? null : concernChoice.path("responseText").asText(null))
                     .liveBranchGeneration(anchorNode.path("liveBranchGeneration").asBoolean(true))
+                    .conversationOnly(anchorNode.path("conversationOnly").asBoolean(false))
                     .build());
 
             int order = 0;
@@ -379,8 +382,20 @@ public class StoryImportService {
                     .profile(requireText(speakerNode, "profile"))
                     .direction(requireText(speakerNode, "direction"))
                     .samePersonKey(optionalText(speakerNode, "samePersonKey"))
+                    .mainCharacter(speakerNode.path("mainCharacter").asBoolean(false))
+                    .intro(castIntro(speakerNode))
                     .build());
         }
+    }
+
+    /** 인물 한 줄 소개(117). 없으면 null. 80자를 넘으면 묶음이 잘못된 것이라 임포트를 멈춘다. */
+    private String castIntro(JsonNode speakerNode) {
+        String intro = optionalText(speakerNode, "intro");
+        if (intro == null || intro.isBlank()) return null;
+        if (intro.strip().length() > 80) {
+            throw ApiException.contractError(ErrorCode.INVALID_PAYLOAD, "인물 소개는 80자 이내로 적어 주세요.");
+        }
+        return intro.strip();
     }
 
     private int importAssets(JsonNode assets, Story story) {

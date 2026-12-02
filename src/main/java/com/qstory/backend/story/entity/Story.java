@@ -4,6 +4,8 @@ import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -86,4 +88,25 @@ public class Story {
 
     /** 라이브러리/상세 페이지에 pill 형태로 표시되는 자유 텍스트 카탈로그 분류 (예: "고전동화"). 생략해도 null-safe하다. */
     private String category;
+
+    /** 서재 카드와 책 상세에 보이는 지은이. 없으면 null이고 화면은 갈래로 대신한다. */
+    @Column(length = 100)
+    private String author;
+
+    /** 책 상세의 키워드 칩. 없으면 null. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private List<String> keywords;
+
+    /** 이 이야기에 대본이 있는 활동(StoryActivityType 이름). 없으면 null. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(columnDefinition = "jsonb")
+    private List<String> activities;
+
+    /**
+     * 서재에 처음 올라온 때(db/schema/118). 서재 최신순 정렬에 쓴다.
+     * 처음 임포트할 때 한 번 정하고, 다시 임포트해도 바꾸지 않는다.
+     */
+    @Column(name = "published_at")
+    private Instant publishedAt;
 }

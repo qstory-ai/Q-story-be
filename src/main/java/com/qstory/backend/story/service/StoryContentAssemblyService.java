@@ -275,6 +275,7 @@ public class StoryContentAssemblyService implements ApplicationRunner {
         anchor.sttKeywords().forEach(sttKeywords::add);
         node.put("defaultFallbackFamilyId", anchor.defaultFallbackFamilyId());
         node.put("defaultRejoinAt", anchor.defaultRejoinAt());
+        node.put("conversationOnly", anchor.conversationOnly());
         if (!anchor.liveBranchGeneration()) {
             node.put("liveBranchGeneration", false);
         }

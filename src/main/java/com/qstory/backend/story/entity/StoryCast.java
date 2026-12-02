@@ -61,4 +61,12 @@ public class StoryCast {
     private String direction;
 
     private String samePersonKey;
+
+    /** 이야기의 주인공(115). 꼬마 기자 인터뷰 대상은 주인공만이다. 이야기 묶음 cast의 mainCharacter 값. */
+    @Column(name = "main_character", nullable = false)
+    private boolean mainCharacter;
+
+    /** 인물 한 줄 소개(117). 꼬마 기자 인물 고르기 카드 글이다. 이야기 묶음 cast의 intro 값이고 없으면 null. */
+    @Column(length = 80)
+    private String intro;
 }
