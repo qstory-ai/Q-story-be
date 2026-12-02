@@ -108,7 +108,8 @@ public class ActivityWorkController {
                 || invalidTextList(input.notes(), 10, 1000) || invalidTextList(input.previousQuestions(), 12, 240))
             throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "질문을 준비할 활동을 확인해 줘.");
         CurrentUser caller = users.currentOrNull();
-        var story = stories.resolveCompanionChatContext(storyId, input.activity(), null, caller).story();
+        var chat = stories.resolveCompanionChatContext(storyId, input.activity(), null, caller);
+        var story = chat.story();
         if (!story.catalog().activities().contains(input.activity()))
             throw ApiException.contractError(ErrorCode.STORY_CONTEXT_NOT_ALLOWED, "이 이야기에는 없는 활동이에요.");
         String topic = input.topic();
@@ -131,13 +132,20 @@ public class ActivityWorkController {
                 attribution(input.sessionId(), input.childId(), input.tutorStudentId(), input.lessonId(), caller));
         String question = ai.generateActivityQuestion(new OpenRouterClient.ActivityQuestionInput(input.activity(), story.title(),
                 pre ? story.coverImageUrl() : null, pre ? "" : context.facts(story), topic,
-                input.notes(), input.previousQuestions(), UUID.randomUUID().toString(), age.ageBand()),
+                input.notes(), input.previousQuestions(), UUID.randomUUID().toString(), age.ageBand(),
+                pre ? context.questionInvites(story.storyId()) : List.of()),
                 RequestDeadline.startingNow(config.requestTimeoutMs()));
         if (input.sessionId() != null && records != null) {
             records.recordActivityQuestion(story.storyId(), input.activity(), speakerId, question,
                     OpenRouterClient.ACTIVITY_QUESTION_VERSION, attribution(input.sessionId(), input.childId(),
                             input.tutorStudentId(), input.lessonId(), caller));
         }
+        // 활동 질문은 모두 큐돌이가 하고 화면이 큐돌이 목소리로 읽는다(독서 전 표지 질문, 꼬마 기자·동화 작가 질문).
+        // 이야기 밖 안내자(role guide)가 있으면 그 목소리, 없으면 대화 기본 화자(내레이터).
+        String voice = story.cast().values().stream().filter(entry -> "guide".equals(entry.role()))
+                .map(entry -> entry.speakerId()).findFirst().orElse(chat.primarySpeakerId());
+        if (voice != null && !voice.isBlank())
+            return Map.of("question", question, "version", OpenRouterClient.ACTIVITY_QUESTION_VERSION, "speakerId", voice);
         return Map.of("question", question, "version", OpenRouterClient.ACTIVITY_QUESTION_VERSION);
     }
 
