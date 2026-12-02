@@ -141,8 +141,11 @@ public class ActivityWorkController {
                             input.tutorStudentId(), input.lessonId(), caller));
         }
         // 독서 전 질문은 화면이 큐돌이 목소리로 읽는다. 독서 전 대화 답과 같은 목소리(장면 앵커가 없어 내레이터)를 알려 준다.
-        if (pre && chat.primarySpeakerId() != null)
-            return Map.of("question", question, "version", OpenRouterClient.ACTIVITY_QUESTION_VERSION, "speakerId", chat.primarySpeakerId());
+        // 독서 전 질문과 답은 큐돌이가 한다. 이야기 밖 안내자(role guide)가 있으면 그 목소리, 없으면 대화 기본 화자(내레이터).
+        String voice = pre ? story.cast().values().stream().filter(entry -> "guide".equals(entry.role()))
+                .map(entry -> entry.speakerId()).findFirst().orElse(chat.primarySpeakerId()) : null;
+        if (voice != null)
+            return Map.of("question", question, "version", OpenRouterClient.ACTIVITY_QUESTION_VERSION, "speakerId", voice);
         return Map.of("question", question, "version", OpenRouterClient.ACTIVITY_QUESTION_VERSION);
     }
 
