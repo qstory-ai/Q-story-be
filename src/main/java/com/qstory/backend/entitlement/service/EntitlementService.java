@@ -11,13 +11,15 @@ import com.qstory.backend.org.entity.Organization;
 import com.qstory.backend.org.repository.OrganizationRepository;
 import com.qstory.backend.org.tutor.repository.OrganizationTutorRepository;
 import com.qstory.backend.story.StoryManifest;
+import com.qstory.backend.storyreport.repository.StoryCompletionRepository;
 import com.qstory.backend.tutor.repository.ParentClassSeat;
 import com.qstory.backend.tutor.repository.TutorStudentRepository;
 import java.time.Instant;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 
 /**
- * 의존 방향은 story -> entitlement -> {org, app_user} 이며 절대 반대 방향이 아니다 - story
+ * 의존 방향은 story -> entitlement -> {org, app_user, story_completion} 이며 절대 반대 방향이 아니다 - story
  * 패키지는 Organization/AppUser의 형태를 알 필요가 없고, 오직 "이 호출자가 허용되는가"만 알면
  * 된다. 현재 "HG"는 requiresEntitlement=false이므로, 모든 호출자(익명 포함)가 callerOrNull에
  * 손대기도 전에 단축 실행(short-circuit)된다; 무료 데모가 무조건 동작하는 것은 이 덕분이며,
@@ -28,7 +30,8 @@ import org.springframework.stereotype.Service;
  * 구독이 유효하고 아이가 결제한 인원 안에 들 때). 학부모의 근거는 계정 소속이 아니라 학생 명단이고, 결제
  * 인원(subscription_seats)은 학부모가 연결된 학생 중 먼저 등록된 학생부터 채운다 - 인원 기록이 없는 예전 구독은 제한이
  * 없다. 모든 값을 JWT 클레임이 아니라 매 호출마다 DB에서 새로 읽는다 - 구독 상태와 명단은 토큰 발급
- * 이후에도 바뀔 수 있어서다.
+ * 이후에도 바뀔 수 있어서다. 보호자는 열람 가능한 수업 기록의 동화를 가정에서 무료로 이용할 수 있다.
+ * 이 작품별 체험권은 전체 이용권(hasAccess)에 포함하지 않으며, 기존 수업 리포트의 연결/이력 규칙을 따른다.
  */
 @Service
 public class EntitlementService {
@@ -38,25 +41,37 @@ public class EntitlementService {
     private final TutorStudentRepository tutorStudentRepository;
     private final OrganizationTutorRepository organizationTutorRepository;
     private final BetaProperties beta;
+    private final StoryCompletionRepository completions;
 
     public EntitlementService(
             OrganizationRepository organizationRepository, AppUserRepository appUserRepository,
             TutorStudentRepository tutorStudentRepository, OrganizationTutorRepository organizationTutorRepository,
-            BetaProperties beta) {
+            BetaProperties beta, StoryCompletionRepository completions) {
         this.organizationRepository = organizationRepository;
         this.appUserRepository = appUserRepository;
         this.tutorStudentRepository = tutorStudentRepository;
         this.organizationTutorRepository = organizationTutorRepository;
         this.beta = beta;
+        this.completions = completions;
     }
 
     public void assertAccessible(StoryManifest story, CurrentUser callerOrNull) {
         if (!story.requiresEntitlement()) {
             return;
         }
-        if (callerOrNull == null || !(betaOpen(callerOrNull.role()) || orgGrantsAccess(callerOrNull) || personalGrantsAccess(callerOrNull))) {
+        if (callerOrNull == null || !(betaOpen(callerOrNull.role()) || orgGrantsAccess(callerOrNull)
+                || personalGrantsAccess(callerOrNull) || homeExperienceStoryIds(callerOrNull).contains(story.storyId()))) {
             throw ApiException.contractError(ErrorCode.ENTITLEMENT_REQUIRED, "이 이야기는 이용권이 있어야 열려요.", 402);
         }
+    }
+
+    /** 수업 기록으로 열리는 동화만. 전체 이용권(hasAccess)에는 합치지 않는다. */
+    public Set<String> homeExperienceStoryIds(CurrentUser callerOrNull) {
+        if (callerOrNull == null || callerOrNull.role() != Role.PARENT) return Set.of();
+        return appUserRepository.findById(callerOrNull.userId())
+                .filter(user -> user.getDeletedAt() == null && user.getRole() == Role.PARENT)
+                .map(user -> Set.copyOf(completions.findHomeExperienceStoryIds(callerOrNull.userId())))
+                .orElseGet(Set::of);
     }
 
     /** 화면이 잠금을 판단하는 "지금 전체 이야기를 이용할 수 있는가" - 개인 구독과 기관 구독을 합친 값이다. */

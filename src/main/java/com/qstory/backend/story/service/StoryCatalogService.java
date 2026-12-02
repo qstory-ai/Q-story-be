@@ -39,18 +39,13 @@ public class StoryCatalogService {
         this.stories = stories;
     }
 
-    /**
-     * 알려진 한계: {@link #get}과 달리 이 메서드는 {@link EntitlementService}를 호출하지 않는다 - RETIRED가
-     * 아닌 모든 스토리의 메타데이터는 entitlement 여부와 무관하게 익명 호출자에게도 노출된다. 지금은
-     * 문제없지만(HG는 무료다), entitlement로 제한되는 스토리가 하나라도 생기면 {@link #get}에서는 402를
-     * 받게 될 호출자에게 title/cover/description이 유출된다. 그런 상황이 오기 전에 entitlement 기준으로
-     * 필터링하거나 표시를 추가해야 한다.
-     */
-    public List<StoryCatalogEntry> list() {
+    /** 공개 메타데이터와 로그인한 보호자의 작품별 가정 체험권. 실제 본문은 get의 권한 검사로 보호한다. */
+    public List<StoryCatalogEntry> list(CurrentUser callerOrNull) {
         Map<String, StoryRepository.CatalogStats> stats = stats();
+        var homeStories = entitlementService.homeExperienceStoryIds(callerOrNull);
         return registry.all().stream()
                 .filter(story -> !StoryAvailability.RETIRED.equals(story.availability()))
-                .map(story -> toEntry(story, stats.get(story.storyId())))
+                .map(story -> toEntry(story, stats.get(story.storyId()), homeStories.contains(story.storyId())))
                 .sorted(Comparator.comparing(StoryCatalogEntry::storyId))
                 .toList();
     }
@@ -62,7 +57,7 @@ public class StoryCatalogService {
             throw ApiException.contractError(ErrorCode.STORY_NOT_REGISTERED, "요청한 작품이 등록되어 있지 않아요.");
         }
         entitlementService.assertAccessible(story, callerOrNull);
-        return toEntry(story, stats().get(storyId));
+        return toEntry(story, stats().get(storyId), entitlementService.homeExperienceStoryIds(callerOrNull).contains(storyId));
     }
 
     /**
@@ -80,7 +75,7 @@ public class StoryCatalogService {
     }
 
     /** 커버 이미지는 DB의 예전 public/ 경로가 아니라 삽화 버킷의 공개 URL로 내려간다(StoryAssetUrls.forCover). */
-    private StoryCatalogEntry toEntry(StoryManifest story, StoryRepository.CatalogStats stats) {
+    private StoryCatalogEntry toEntry(StoryManifest story, StoryRepository.CatalogStats stats, boolean homeExperience) {
         StoryCatalogExtras catalog = story.catalog();
         return new StoryCatalogEntry(
                 story.storyId(), story.slug(), story.title(), story.availability(),
@@ -88,7 +83,7 @@ public class StoryCatalogService {
                 assetUrls.forCover(story.slug(), story.coverImageUrl()), story.description(), story.category(),
                 story.requiresEntitlement(),
                 catalog.author(), catalog.keywords(), catalog.chapters().size(), activitiesOf(catalog),
-                stats == null ? null : stats.getPopularity(), stats == null ? null : stats.getPublishedAt());
+                stats == null ? null : stats.getPopularity(), stats == null ? null : stats.getPublishedAt(), homeExperience);
     }
 
     /** 책 상세의 챕터 보기. 장면 제목만 내려가고 본문은 /content에서만 받는다. 404와 402는 단건 조회와 같다. */

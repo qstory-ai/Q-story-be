@@ -49,7 +49,7 @@ public class StoryController {
             content = @Content(schema = @Schema(implementation = StoryCatalogEntry.class)))
     @GetMapping
     public List<StoryCatalogEntry> list() {
-        return catalogService.list();
+        return catalogService.list(currentUserResolver.currentOrNull());
     }
 
     @Operation(
