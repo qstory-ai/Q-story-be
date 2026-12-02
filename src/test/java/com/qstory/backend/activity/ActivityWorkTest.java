@@ -56,6 +56,7 @@ class ActivityWorkTest {
         var controller = new ActivityWorkController(registry, context, mock(CurrentUserResolver.class), mock(OpenRouterClient.class), mock(RealtimeImageService.class),
                 mock(AppProperties.class), mock(ConversationRecordService.class), mock(ActivityRecordReader.class), mock(ActivityWorkRecordRepository.class));
         assertThat(controller.context("SLEEP").get("characters")).isEqualTo(List.of(Map.of("id", "SLEEP-SPK-DANI", "name", "단이")));
+        assertThat(controller.context("SLEEP").get("guideId")).isEqualTo("SLEEP-SPK-GUIDE");
         assertThatThrownBy(() -> controller.hints("SLEEP", new ActivityWorkController.HintRequest("REPORTER", "SLEEP-SPK-GUIDE", UUID.randomUUID())))
                 .isInstanceOf(ApiException.class);
     }
