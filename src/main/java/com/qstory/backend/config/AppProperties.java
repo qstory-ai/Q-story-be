@@ -125,7 +125,16 @@ public record AppProperties(
      * ttsModel은 실시간 답 음성, narrationTtsModel은 선택지 미리 만들기·관리자 다시 만들기. 따로 바꿀 수 있게 나눠 두었다.
      * narrationTtsModel이 비면 ttsModel을 같이 쓴다.
      */
-    public record Gemini(String apiKey, String ttsModel, String narrationTtsModel, String ttsVoice, String prefetchApiKey) {
+    public record Gemini(
+            String apiKey, String ttsModel, String narrationTtsModel, String ttsVoice, String prefetchApiKey,
+            String fallbackApiKey) {
+        /** 기본 키가 429(하루 한도)일 때 이어서 쓸 키. 비어 있으면 기본 키 하나만 쓴다. */
+        public java.util.List<String> apiKeys() {
+            return notBlank(fallbackApiKey) && !fallbackApiKey.equals(apiKey)
+                    ? java.util.List.of(apiKey, fallbackApiKey)
+                    : java.util.List.of(apiKey == null ? "" : apiKey);
+        }
+
         public String narrationTtsModelOrDefault() {
             return notBlank(narrationTtsModel) ? narrationTtsModel : ttsModel;
         }
