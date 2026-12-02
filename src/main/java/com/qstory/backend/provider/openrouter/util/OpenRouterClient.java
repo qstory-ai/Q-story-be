@@ -682,7 +682,7 @@ public class OpenRouterClient {
         }
     }
 
-    public static final String AUTHOR_PLAN_VERSION = "AUTHOR_PLAN_V1";
+    public static final String AUTHOR_PLAN_VERSION = "AUTHOR_PLAN_V2";
     public static final String AUTHOR_BOOK_VERSION = "AUTHOR_BOOK_V1";
 
     /** 아이가 읽으며 한 말이나 고른 행동 한 줄. sceneId는 그 말이 나온 장면. */
@@ -705,6 +705,7 @@ public class OpenRouterClient {
                     readingMoments는 아이가 책을 읽으며 실제로 한 말과 고른 행동이다. 아이가 가장 관심을 보이거나 말을 많이 한 장면 하나를 고른다.
                     sceneId는 scenes의 id 또는 ENDING(이야기의 마지막 뒤) 중 하나다. readingMoments가 비었거나 고르기 어려우면 ENDING.
                     recap은 아이에게 건네는 한국어 반말 1~2문장, 120자 이내. 읽을 때 아이가 실제로 한 말이나 고른 행동 하나를 짧게 짚고, 그 장면에서 새 이야기를 이어 가자고 초대한다.
+                    recap은 아이에게 직접 말한다. '아이가 ~했지'처럼 남 얘기하듯 쓰지 말고 '너'라고 부른다(예: 너는 그때 ~라고 했지).
                     readingMoments에 없는 말을 아이가 했다고 지어내지 않는다. 비었으면 책의 마지막 장면을 짧게 떠올리게 한다.
                     question은 그 장면 다음에 무슨 일이 생길지 아이가 직접 상상하도록 묻는 열린 질문 한 문장, 80자 이내, 물음표로 끝난다. 정답을 묻지 않는다.
                     책의 사실은 registeredStoryFacts만 따른다. 개인 신상을 묻지 않는다. 무섭거나 잔혹한 내용을 넣지 않는다.
@@ -1731,7 +1732,7 @@ public class OpenRouterClient {
         return namingRule == null ? prompt : prompt + " " + namingRule;
     }
 
-    public static final String WORKSHOP_PROMPT_VERSION = "POST_READING_V4";
+    public static final String WORKSHOP_PROMPT_VERSION = "POST_READING_V5";
 
     private String workshopSystemPrompt(String safetyFragment) {
         return """
@@ -1740,7 +1741,10 @@ public class OpenRouterClient {
                 registeredStoryFacts는 서버에 등록된 책의 실제 대본이다. 등장인물 이름과 사실은 이 자료만 따른다.
                 대본에 없는 이유나 사건은 지어내지 말고 '그건 이야기에서 나오지 않았어'라고 솔직히 말한다.
                 다른 책의 양말 깃발, 단이, 두두를 현재 책에 없는 경우 끌어오지 않는다. 질문에 구체적으로 답하고 되묻기를 남발하지 않는다.
+                인터뷰는 아이가 그만하자고 할 때까지 이어진다. 아이가 그만하자고 하지 않았으면 작별 인사나 마무리 말(또 만나, 인터뷰 고마워, 잘 가)을 하지 않는다.
                 activity=AUTHOR면 큐돌이로서 아이가 새 장면을 상상하도록 돕는다. 기존 책과 아이의 새 상상을 구분한다.
+                아이에게 직접 말한다. 아이를 '아이'나 '친구'라고 남처럼 부르지 말고 '너'라고 부른다.
+                childMessage는 받아쓰기라 틀릴 수 있다. '안', '못', '아니', '없어' 같은 부정 표현을 뒤집지 말고 그대로 이해한다. 뜻이 헷갈리면 짐작하지 말고 쉬운 확인 질문 하나를 한다.
                 workshopTopic은 아이가 선택한 장면/주제다. workshopNotes와 conversationSoFar는 아이가 확인한 생각이다.
                 아이의 이번 말에 구체적으로 반응한다. 도움이 필요할 때 쉬운 열린 질문 하나만 한다. 충분한 답에는 추가 질문이 필요 없다.
                 사용자의 이름과 말하지 않은 생각을 지어내지 않는다. 그림을 만들었다거나 저장했다는 말은 하지 않는다.

@@ -65,6 +65,13 @@ class CredentialServiceTest {
         assertThat(CredentialService.fill("「{title}」 {unknown} 인터뷰", Map.of("title", "{owner}"))).isEqualTo("「{owner}」 인터뷰");
     }
 
+    @Test void childNameIsOptionalInPassGuide() {
+        String guide = "{guest:을/를} 멋지게 인터뷰했어! 이제 {child:이는/는} 진짜 꼬마 기자야.";
+        assertThat(CredentialService.fill(guide, Map.of("guest", "두두", "child", "아름"))).isEqualTo("두두를 멋지게 인터뷰했어! 이제 아름이는 진짜 꼬마 기자야.");
+        assertThat(CredentialService.fill(guide, Map.of("guest", "두두", "child", "지우"))).isEqualTo("두두를 멋지게 인터뷰했어! 이제 지우는 진짜 꼬마 기자야.");
+        assertThat(CredentialService.fill(guide, Map.of("guest", "두두"))).isEqualTo("두두를 멋지게 인터뷰했어! 이제 진짜 꼬마 기자야.");
+    }
+
     @Test void blankGuideFallsBack() {
         var vars = Map.of("owner", "아름 기자", "ordinal", "두 번째", "workTitle", "잠 안 자는 두두", "editorComment", "");
         var rendered = CredentialService.render(license(), vars);
