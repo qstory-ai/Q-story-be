@@ -355,6 +355,9 @@ public class CompanionChatPipelineService {
         }
         if (deferAudio) {
             result.put("audioDeferred", true);
+            // 음성을 미뤘으면 서버가 읽었을 목소리를 같이 알려 준다. 독후활동 화면은 이 목소리로 음성을 따로 받는다
+            // (기자는 인터뷰 상대, 나머지는 내레이터). 예전엔 화면이 목소리를 몰라 미루지 못해 한 턴이 10초씩 걸렸다(12-02 p95 알림).
+            result.put("speakerId", reply.speakerId());
         }
         return result;
     }
