@@ -94,6 +94,20 @@ public interface StoryCompletionRepository extends JpaRepository<StoryCompletion
             + "and h.class_group_id = c.class_group_id and h.ended_at is not null and c.completed_at <= h.ended_at))";
 
     /**
+     * 수업에서 만난 동화의 가정 체험권. QR로 연결한 개별 기록과 부모에게 공개되는 반 수업을 같은 기준으로 읽는다.
+     * 이용권/결제 상태를 바꾸지 않고 작품 id만 반환한다. 가정 기록이나 다른 반의 개별 기록은 근거가 될 수 없다.
+     * 반을 떠나며 보존한 참여 기록도 포함하므로 이미 받은 수업의 가정 체험은 계속 이용할 수 있다.
+     */
+    @Query(value = "select c.story_id from story_completion c "
+            + "join story_completion_participant p on p.completion_id = c.id "
+            + "join tutor_student s on s.id = p.tutor_student_id "
+            + "where (s.deleted_at is null and " + LINKED_PARENT_SEES_RECORD + ") or p.parent_user_id = :parentId "
+            + "union select c.story_id from story_completion c "
+            + "join tutor_student s on s.deleted_at is null and s.linked_parent_user_id = :parentId "
+            + "where c.group_session = true and " + CLASS_MEMBER_SEES_SESSION, nativeQuery = true)
+    List<String> findHomeExperienceStoryIds(@Param("parentId") UUID parentId);
+
+    /**
      * 반에 연결된 부모가 보는 반 수업 기록(Q-39) - 부모가 그 반의 학생(미삭제)에 연결돼 있으면 연결한 날 이전 수업까지
      * 반 수업 기록(group_session)을 모두 본다. 참여 학생 스냅샷에 없어도(수업 뒤에 들어온 아이) 보인다. 아이가 다른 반으로
      * 옮겼거나 졸업했으면 그 반의 기록은 떠난 날까지만 보인다(076). 이름은 이 부모에게 연결된 그 반 학생 이름.
