@@ -18,6 +18,9 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
 
     boolean existsByLoginId(String loginId);
 
+    org.springframework.data.domain.Page<AppUser> findByQaAccessStatusIsNotNullAndDeletedAtIsNullOrderByQaRequestedAtDesc(
+            org.springframework.data.domain.Pageable pageable);
+
     /** 탈퇴(소프트 삭제)된 계정을 제외하고 조회한다 - me()/updateProfile()/changePassword()/deleteAccount()가 사용. */
     Optional<AppUser> findByIdAndDeletedAtIsNull(UUID id);
 

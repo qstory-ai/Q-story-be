@@ -54,6 +54,21 @@ class EntitlementServiceTest {
         when(appUserRepository.findById(any())).thenReturn(Optional.of(AppUser.builder().role(Role.PARENT).build()));
     }
 
+    @Test
+    void qaAccessIsGrantedOnlyWhileTheDatabaseApprovalIsActive() {
+        AppUser tester = AppUser.builder().id(UUID.randomUUID()).role(Role.QA)
+                .qaAccessStatus(com.qstory.backend.identity.QaAccessStatus.PENDING).build();
+        when(appUserRepository.findById(tester.getId())).thenReturn(Optional.of(tester));
+        CurrentUser claim = new CurrentUser(tester.getId(), Role.QA, null);
+        assertThrows(ApiException.class, () -> betaOpenService.assertAccessible(paidStory, claim));
+        tester.setQaAccessStatus(com.qstory.backend.identity.QaAccessStatus.APPROVED);
+        assertDoesNotThrow(() -> service.assertAccessible(paidStory, claim));
+        assertEquals(true, service.hasAccess(tester));
+        tester.setQaAccessStatus(com.qstory.backend.identity.QaAccessStatus.SUSPENDED);
+        assertThrows(ApiException.class, () -> service.assertAccessible(paidStory, claim));
+        assertEquals(false, service.hasAccess(tester));
+    }
+
     private static Organization organization(SubscriptionStatus status, Instant expiresAt, Integer seats) {
         return Organization.builder()
                 .id(UUID.randomUUID()).subscriptionStatus(status).subscriptionExpiresAt(expiresAt).subscriptionSeats(seats)
