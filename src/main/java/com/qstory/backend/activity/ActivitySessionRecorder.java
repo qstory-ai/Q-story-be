@@ -95,7 +95,7 @@ public class ActivitySessionRecorder {
     private ActivitySession open(String storyId, String activity, ConversationAttribution who) {
         sessions.insertIfAbsent(who.sessionId(), storyId, activity, who.userId(), who.userRole(), who.childId(),
                 who.tutorStudentId(), who.lessonId(), Instant.now());
-        ActivitySession session = sessions.findById(who.sessionId()).orElse(null);
+        ActivitySession session = sessions.findByIdForUpdate(who.sessionId()).orElse(null);
         if (session == null) return null;
         if (!Objects.equals(session.getUserId(), who.userId()) || !session.getActivity().equals(activity) || !session.getStoryId().equals(storyId)) {
             log.warn("activity-session.mismatch activity={} reason=owner-or-activity", activity);

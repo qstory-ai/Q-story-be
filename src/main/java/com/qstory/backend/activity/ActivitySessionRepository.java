@@ -2,13 +2,21 @@ package com.qstory.backend.activity;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 public interface ActivitySessionRepository extends JpaRepository<ActivitySession, UUID> {
+
+    /** Serialize turn numbering and question/answer pairing within one activity. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from ActivitySession s where s.id = :id")
+    Optional<ActivitySession> findByIdForUpdate(@Param("id") UUID id);
 
     /** 처음 들어온 발화가 세션을 만든다. 같은 id가 이미 있으면 그대로 둔다(누가 먼저 만들었는지 바꾸지 않는다). */
     @Modifying
