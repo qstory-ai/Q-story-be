@@ -54,6 +54,8 @@ public class ActivityWorkController {
     private final CredentialService credentials;
     @Autowired
     private com.qstory.backend.extension.learning.LearningAgeResolver learningAgeResolver;
+    @Autowired
+    private com.qstory.backend.playsession.service.PlaySessionService playSessions;
 
     @Autowired
     public ActivityWorkController(StoryRegistryService stories, ActivityContextService context,
@@ -272,7 +274,11 @@ public class ActivityWorkController {
      * owner는 자격증 이름 칸에 적을 이름(예: 아름 기자)이다. 화면이 아이 이름과 직업으로 만들어 보낸다.
      */
     public record WorkRequest(String activity, List<String> notes, UUID sessionId, String selection, String thought,
-            UUID childId, UUID tutorStudentId, UUID lessonId, String owner) {
+            UUID childId, UUID tutorStudentId, UUID lessonId, String owner, UUID readingSessionId) {
+        public WorkRequest(String activity, List<String> notes, UUID sessionId, String selection, String thought,
+                UUID childId, UUID tutorStudentId, UUID lessonId, String owner) {
+            this(activity, notes, sessionId, selection, thought, childId, tutorStudentId, lessonId, owner, null);
+        }
         public WorkRequest(String activity, List<String> notes, UUID sessionId) {
             this(activity, notes, sessionId, null, null, null, null, null, null);
         }
@@ -301,7 +307,9 @@ public class ActivityWorkController {
         if (!story.catalog().activities().contains(input.activity()))
             throw ApiException.contractError(ErrorCode.STORY_CONTEXT_NOT_ALLOWED, "이 이야기에는 없는 활동이에요.");
         var attribution = attribution(input.sessionId(), input.childId(), input.tutorStudentId(), input.lessonId(), caller);
-        if ("REPORTER".equals(input.activity())) return reporterPaper(story, input, caller, attribution);
+        String readingRef = input.readingSessionId() == null ? null : playSessions.activityReadingRef(
+                input.readingSessionId(), caller, story.storyId(), input.childId(), input.tutorStudentId(), input.lessonId());
+        if ("REPORTER".equals(input.activity())) return reporterPaper(story, input, caller, attribution, readingRef);
 
         boolean author = "AUTHOR".equals(input.activity());
         // 동화작가는 대화 중에 답마다 그림을 이미 그렸다. 그림이 하나라도 있으면 새로 그리지 않고 그 그림들로 그림책을 엮는다.
@@ -350,6 +358,7 @@ public class ActivityWorkController {
         // 아이가 확인한 노트와 그림 작업 id를 결과와 같은 행에 남겨, 어떤 생각으로 무엇을 만들었는지 다시 볼 수 있게 한다.
         var layout = new LinkedHashMap<String, Object>();
         layout.put("notes", input.notes());
+        if (readingRef != null) layout.put("readingSessionRef", readingRef);
         if (panels != null) layout.put("panels", panels);
         if (author && input.selection() != null) layout.put("sceneId", input.selection());
         if (result.get("imageJobId") != null) layout.put("imageJobId", result.get("imageJobId"));
@@ -380,7 +389,7 @@ public class ActivityWorkController {
         }).toList();
     }
 
-    private Map<String, Object> reporterPaper(StoryManifest story, WorkRequest input, CurrentUser caller, ConversationAttribution attribution) {
+    private Map<String, Object> reporterPaper(StoryManifest story, WorkRequest input, CurrentUser caller, ConversationAttribution attribution, String readingRef) {
         var cast = guest(story, input.selection());
         if (input.thought() != null && !input.thought().isBlank())
             records.recordActivityThought(story.storyId(), "REPORTER", input.thought().trim(), attribution);
@@ -408,6 +417,7 @@ public class ActivityWorkController {
         layout.put("interviews", paper.picks().stream()
                 .map(no -> Map.of("question", chosen.get(no).question(), "answer", chosen.get(no).answer())).toList());
         layout.put("thought", thought);
+        if (readingRef != null) layout.put("readingSessionRef", readingRef);
         layout.put("editorComment", paper.editorComment());
         layout.put("articleNumber", articleNumber);
         layout.put("articleLabel", articleLabel(articleNumber));
