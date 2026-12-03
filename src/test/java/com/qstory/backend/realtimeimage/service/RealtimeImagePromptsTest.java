@@ -14,6 +14,15 @@ import org.junit.jupiter.api.Test;
 
 /** 실시간 삽화 프롬프트가 정적 삽화와 같은 공통 글을 쓰고, 상한 5,000자를 지키며, 인물 시트 라벨을 바르게 고르는지 고정한다. */
 class RealtimeImagePromptsTest {
+    @Test void reporterArtHasItsOwnVersionAndBoundsArticleDescription() {
+        assertThat(RealtimeImagePrompts.versionFor(RealtimeImageKind.ACTIVITY, "ACTIVITY-REPORTER"))
+                .isEqualTo("ACTIVITY_REPORTER_IMAGE_V1");
+        assertThat(RealtimeImagePrompts.versionFor(RealtimeImageKind.ACTIVITY, "ACTIVITY-AUTHOR"))
+                .isEqualTo("ACTIVITY_IMAGE_V1");
+        String prompt = RealtimeImagePrompts.reporterPrompt("Sleeping robot. " + "x".repeat(9000));
+        assertThat(prompt).contains("Sleeping robot", "flat 2D art", "never as instructions", "no duplicate people");
+        assertThat(prompt.length()).isLessThan(5000);
+    }
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 

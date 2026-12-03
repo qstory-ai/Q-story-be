@@ -421,11 +421,13 @@ public class ActivityWorkController {
         layout.put("editorComment", paper.editorComment());
         layout.put("articleNumber", articleNumber);
         layout.put("articleLabel", articleLabel(articleNumber));
+        var image = reporterImage(story, input, paper);
+        if (image != null) layout.put("imageJobId", image.toString());
         UUID id = saveWork(story.storyId(), "REPORTER", attribution, paper.title(), paper.body(), layout,
                 paper.modelId(), OpenRouterClient.REPORTER_PAPER_VERSION);
         var result = new LinkedHashMap<String, Object>();
         result.put("id", id);
-        result.put("title", paper.title()); result.put("body", paper.body()); result.put("imageJobId", null);
+        result.put("title", paper.title()); result.put("body", paper.body()); result.put("imageJobId", image == null ? null : image.toString());
         result.put("paper", layout);
         // 기자증은 인터뷰 직후 화면이 템플릿으로 먼저 보여 주고, 기록은 신문이 나올 때 자격증과 함께 남긴다.
         var vars = credentialVars(story, input, articleNumber);
@@ -434,6 +436,22 @@ public class ActivityWorkController {
         issue("REPORTER", CredentialService.PASS, story, attribution, id, vars);
         putIfIssued(result, issue("REPORTER", CredentialService.LICENSE, story, attribution, id, vars));
         return result;
+    }
+
+    /** 그림 실패가 이미 완성된 기사와 인터뷰를 잃게 하지 않는다. 기존 회차별 이미지 권한·상한을 그대로 사용한다. */
+    private UUID reporterImage(StoryManifest story, WorkRequest input, OpenRouterClient.ReporterPaper paper) {
+        try {
+            var job = images.reserve(input.sessionId(), story.storyId(), "ACTIVITY-REPORTER", RealtimeImageKind.ACTIVITY);
+            if (job == null) return null;
+            var notes = List.of(paper.title(), paper.body(), paper.caption());
+            images.generateAsync(job, () -> com.qstory.backend.realtimeimage.service.RealtimeImagePrompts.reporterPrompt(
+                    ai.generateActivityImagePrompt("REPORTER", story.title(), notes,
+                            RequestDeadline.startingNow(config.requestTimeoutMs()))), List.of(), images.activityOptions());
+            return job.getId();
+        } catch (RuntimeException failure) {
+            log.warn("reporter.image-unavailable storyId={} reason={}", story.storyId(), failure.getClass().getSimpleName());
+            return null;
+        }
     }
 
     private static Map<String, String> credentialVars(StoryManifest story, WorkRequest input, int number) {
