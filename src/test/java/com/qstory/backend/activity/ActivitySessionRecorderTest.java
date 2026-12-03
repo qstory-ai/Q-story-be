@@ -40,7 +40,7 @@ class ActivitySessionRecorderTest {
             sessionRows.put(id, row);
             return 1;
         });
-        when(sessions.findById(any())).thenAnswer(call -> Optional.ofNullable(sessionRows.get(call.<UUID>getArgument(0))));
+        when(sessions.findByIdForUpdate(any())).thenAnswer(call -> Optional.ofNullable(sessionRows.get(call.<UUID>getArgument(0))));
         when(sessions.save(any())).thenAnswer(call -> call.getArgument(0));
         ActivityTurnRepository turns = mock(ActivityTurnRepository.class);
         when(turns.findTopBySessionIdOrderBySeqDesc(any())).thenAnswer(call -> turnRows.values().stream()
