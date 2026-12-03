@@ -1,0 +1,205 @@
+package com.qstory.backend.qa;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.qstory.backend.common.error.ApiException;
+import com.qstory.backend.common.error.ErrorCode;
+import com.qstory.backend.identity.service.QaAccessService;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class QaWorkspaceService {
+    public enum Status { UNREVIEWED, ISSUE, RETEST, PASSED }
+    public record Screen(String storyId, String storyTitle, String activity, String step, String scenario, String runtimeStage) {}
+    public record Message(String role, String text, String at, boolean sample) {}
+    public record Report(UUID id, Screen screen, String description, List<Message> transcript, String release) {}
+    public record Review(Status status, int expectedVersion, String release) {}
+    public record CheckRequest(Screen screen, Status status, int expectedVersion, String release) {}
+    public record Favorite(Screen screen, boolean favorite) {}
+    public record Check(String path, Screen screen, Status status, int version, String updatedBy, Instant updatedAt, String release) {}
+    public record Issue(UUID id, String path, Screen screen, String description, List<Message> transcript, String release,
+                        Status status, int version, String reporter, String updatedBy, Instant createdAt, Instant updatedAt) {}
+    public record Issues(List<Issue> items, boolean hasNext) {}
+    public record SavedScreen(String path, Screen screen, boolean favorite, Instant visitedAt) {}
+    public record Screens(List<SavedScreen> favorites, List<SavedScreen> recent) {}
+    private static final Map<String, Set<String>> STEPS = Map.of(
+            "before", Set.of("intro", "prompt", "heard", "reply", "closing1", "closing2", "done"),
+            "after", Set.of("done", "pick", "reporter", "author", "robot"),
+            "author", Set.of("intro", "overview", "plan", "talk", "sceneDone", "theme", "talk2", "scenes", "view", "done", "credential"),
+            "reporter", Set.of("request", "who", "angle", "interview", "pass", "thought", "paper", "license", "done"),
+            "robot", Set.of("intro", "ask", "ask2", "ask3", "review", "sheet", "confirm", "certificate", "done"));
+    private static final Set<String> SCENARIOS = Set.of("normal", "mic-denied", "stt-failed", "reply-delay");
+    private final JdbcTemplate jdbc;
+    private final ObjectMapper json;
+    private final QaAccessService access;
+
+    public QaWorkspaceService(JdbcTemplate jdbc, ObjectMapper json, QaAccessService access) {
+        this.jdbc = jdbc; this.json = json; this.access = access;
+    }
+
+    static String path(Screen screen) {
+        if (screen == null || screen.storyId() == null || !screen.storyId().matches("[A-Za-z0-9_-]{1,64}")
+                || screen.activity() == null || screen.step() == null
+                || !STEPS.getOrDefault(screen.activity(), Set.of()).contains(screen.step())
+                || screen.scenario() == null || !SCENARIOS.contains(screen.scenario())) throw invalid("QA 화면을 확인해 주세요.");
+        bounded(screen.storyTitle(), 200, true);
+        bounded(screen.runtimeStage(), 80, false);
+        if (!screen.scenario().equals("normal") && !switch (screen.activity()) {
+            case "before" -> Set.of("prompt", "heard").contains(screen.step());
+            case "author" -> Set.of("talk", "talk2").contains(screen.step());
+            case "reporter" -> Set.of("interview", "thought").contains(screen.step());
+            case "robot" -> Set.of("ask", "ask2", "ask3").contains(screen.step());
+            default -> false;
+        }) throw invalid("이 화면에서는 오류 상황을 재현할 수 없어요.");
+        return "/admin/qa/" + screen.storyId() + "/" + screen.activity() + "?step=" + screen.step()
+                + (screen.scenario().equals("normal") ? "" : "&scenario=" + screen.scenario());
+    }
+
+    @Transactional(readOnly = true)
+    public List<Check> checks(String storyId) {
+        access.requireQa();
+        return jdbc.query("select c.*, u.display_name as actor from qa_check c join app_user u on u.id=c.updated_by where c.screen->>'storyId'=? order by c.path", this::mapCheck, storyId);
+    }
+
+    @Transactional
+    public Check check(CheckRequest request) {
+        UUID user = access.requireQa().getId();
+        if (request == null || request.status() == null || request.expectedVersion() < 0) throw invalid("확인 상태를 선택해 주세요.");
+        String path = path(request.screen());
+        String release = bounded(request.release(), 100, false);
+        ensureCheck(path, request.screen(), user);
+        lockCheck(path);
+        if (request.status() == Status.PASSED && unresolved(path) > 0) throw invalid("연결된 버그를 먼저 통과 처리해 주세요.");
+        int changed = jdbc.update("update qa_check set status=?, version=version+1, updated_by=?, updated_at=now(), release=? where path=? and version=?",
+                request.status().name(), user, release, path, request.expectedVersion());
+        if (changed != 1) throw conflict();
+        return getCheck(path);
+    }
+
+    @Transactional(readOnly = true)
+    public Issues issues(int page, String storyId, Status status) {
+        access.requireQa();
+        if (page < 0 || page > 10000) throw invalid("페이지를 확인해 주세요.");
+        List<Issue> items = jdbc.query(issueSelect(false) + " where (?='' or i.screen->>'storyId'=?) and (?='' or i.status=?) order by i.created_at desc, i.id limit 31 offset ?",
+                this::mapIssue, storyId, storyId, status == null ? "" : status.name(), status == null ? "" : status.name(), page * 30);
+        return new Issues(items.stream().limit(30).toList(), items.size() > 30);
+    }
+
+    @Transactional(readOnly = true)
+    public Issue issue(UUID id) { access.requireQa(); return getIssue(id); }
+
+    @Transactional
+    public Issue report(Report request) {
+        UUID user = access.requireQa().getId();
+        if (request == null || request.id() == null) throw invalid("제보 내용을 확인해 주세요.");
+        String path = path(request.screen());
+        String description = bounded(request.description(), 4000, true).trim();
+        String release = bounded(request.release(), 100, false);
+        List<Message> messages = request.transcript() == null ? List.of() : request.transcript();
+        if (messages.size() > 100) throw invalid("대화는 100줄까지 첨부할 수 있어요.");
+        for (Message message : messages) {
+            if (message == null || message.role() == null || !Set.of("CHILD", "CHARACTER", "ERROR").contains(message.role())) throw invalid("대화 형식을 확인해 주세요.");
+            bounded(message.text(), 4000, true); bounded(message.at(), 40, false);
+        }
+        String transcript = encode(messages);
+        if (transcript.length() > 64000) throw invalid("첨부 대화가 너무 길어요. 필요한 줄만 골라 주세요.");
+        ensureCheck(path, request.screen(), user);
+        lockCheck(path);
+        // Caller-generated ID makes a retry after a lost response safe and does not expose another reporter's issue.
+        int created = jdbc.update("insert into qa_issue(id,path,screen,description,transcript,release,status,reporter_id,updated_by) values (?,?,?::jsonb,?,?::jsonb,?,'ISSUE',?,?) on conflict (id) do nothing",
+                request.id(), path, encode(request.screen()), description, transcript, release, user, user);
+        if (created == 0) {
+            var owner = jdbc.queryForObject("select reporter_id from qa_issue where id=?", UUID.class, request.id());
+            if (!user.equals(owner)) throw conflict();
+            return getIssue(request.id());
+        }
+        jdbc.update("update qa_check set status='ISSUE', version=version+1, updated_by=?, updated_at=now(), release=? where path=?", user, release, path);
+        return getIssue(request.id());
+    }
+
+    @Transactional
+    public Issue review(UUID id, Review request) {
+        UUID user = access.requireQa().getId();
+        if (request == null || request.status() == null || request.status() == Status.UNREVIEWED || request.expectedVersion() < 1) throw invalid("버그 상태를 확인해 주세요.");
+        String release = bounded(request.release(), 100, false);
+        Issue issue = getIssue(id);
+        lockCheck(issue.path()); // Serialize all issue/check updates for the same screen.
+        if (jdbc.update("update qa_issue set status=?, version=version+1, updated_by=?, updated_at=now() where id=? and version=?",
+                request.status().name(), user, id, request.expectedVersion()) != 1) throw conflict();
+        String aggregate = jdbc.queryForObject("select case when bool_or(status='ISSUE') then 'ISSUE' when bool_or(status='RETEST') then 'RETEST' else 'PASSED' end from qa_issue where path=?", String.class, issue.path());
+        jdbc.update("update qa_check set status=?, version=version+1, updated_by=?, updated_at=now(), release=? where path=?", aggregate, user, release, issue.path());
+        return getIssue(id);
+    }
+
+    @Transactional(readOnly = true)
+    public Screens screens() {
+        UUID user = access.requireQa().getId();
+        return new Screens(jdbc.query("select * from qa_screen where user_id=? and favorite order by visited_at desc nulls last, path limit 200", this::savedScreen, user),
+                jdbc.query("select * from qa_screen where user_id=? and visited_at is not null order by visited_at desc, path limit 30", this::savedScreen, user));
+    }
+
+    @Transactional
+    public void visit(Screen screen) {
+        UUID user = access.requireQa().getId();
+        String path = path(screen);
+        jdbc.update("insert into qa_screen(user_id,path,screen,visited_at) values (?,?,?::jsonb,now()) on conflict(user_id,path) do update set screen=excluded.screen, visited_at=now()", user, path, encode(screen));
+        jdbc.update("delete from qa_screen where user_id=? and not favorite and path not in (select path from qa_screen where user_id=? order by visited_at desc nulls last limit 30)", user, user);
+    }
+
+    @Transactional
+    public void favorite(Favorite request) {
+        UUID user = access.requireQa().getId();
+        if (request == null) throw invalid("저장할 화면을 확인해 주세요.");
+        String path = path(request.screen());
+        // A per-account lock also keeps the favorite limit exact under concurrent requests.
+        jdbc.queryForObject("select id from app_user where id=? for update", UUID.class, user);
+        if (request.favorite() && jdbc.queryForObject("select count(*) from qa_screen where user_id=? and favorite and path<>?", Integer.class, user, path) >= 200) {
+            throw invalid("즐겨찾기는 200개까지 저장할 수 있어요.");
+        }
+        jdbc.update("insert into qa_screen(user_id,path,screen,favorite) values (?,?,?::jsonb,?) on conflict(user_id,path) do update set screen=excluded.screen, favorite=excluded.favorite", user, path, encode(request.screen()), request.favorite());
+    }
+
+    private void ensureCheck(String path, Screen screen, UUID user) {
+        jdbc.update("insert into qa_check(path,screen,status,version,updated_by) values (?,?::jsonb,'UNREVIEWED',0,?) on conflict(path) do nothing", path, encode(screen), user);
+    }
+    private void lockCheck(String path) { jdbc.queryForObject("select path from qa_check where path=? for update", String.class, path); }
+    private int unresolved(String path) { return jdbc.queryForObject("select count(*) from qa_issue where path=? and status<>'PASSED'", Integer.class, path); }
+    private Check getCheck(String path) { return jdbc.queryForObject("select c.*, u.display_name as actor from qa_check c join app_user u on u.id=c.updated_by where path=?", this::mapCheck, path); }
+    private Issue getIssue(UUID id) {
+        return jdbc.query(issueSelect(true) + " where i.id=?", this::mapIssue, id).stream().findFirst()
+                .orElseThrow(() -> ApiException.contractError(ErrorCode.VALIDATION_FAILED, "제보를 찾을 수 없어요.", 404));
+    }
+    private String issueSelect(boolean detail) {
+        return "select i.id,i.path,i.screen,i.description," + (detail ? "i.transcript" : "'[]'::jsonb as transcript")
+                + ",i.release,i.status,i.version,i.created_at,i.updated_at,r.display_name as reporter,u.display_name as actor from qa_issue i join app_user r on r.id=i.reporter_id join app_user u on u.id=i.updated_by";
+    }
+    private Check mapCheck(ResultSet rs, int row) throws SQLException {
+        return new Check(rs.getString("path"), decode(rs.getString("screen"), Screen.class), Status.valueOf(rs.getString("status")), rs.getInt("version"), rs.getString("actor"), rs.getTimestamp("updated_at").toInstant(), rs.getString("release"));
+    }
+    private Issue mapIssue(ResultSet rs, int row) throws SQLException {
+        return new Issue(rs.getObject("id", UUID.class), rs.getString("path"), decode(rs.getString("screen"), Screen.class), rs.getString("description"), messages(rs.getString("transcript")), rs.getString("release"),
+                Status.valueOf(rs.getString("status")), rs.getInt("version"), rs.getString("reporter"), rs.getString("actor"), rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("updated_at").toInstant());
+    }
+    private SavedScreen savedScreen(ResultSet rs, int row) throws SQLException {
+        return new SavedScreen(rs.getString("path"), decode(rs.getString("screen"), Screen.class), rs.getBoolean("favorite"), rs.getTimestamp("visited_at") == null ? null : rs.getTimestamp("visited_at").toInstant());
+    }
+    private String encode(Object value) { try { return json.writeValueAsString(value); } catch (JsonProcessingException e) { throw invalid("내용을 저장할 수 없어요."); } }
+    private <T> T decode(String value, Class<T> type) { try { return json.readValue(value, type); } catch (JsonProcessingException e) { throw new IllegalStateException("Invalid QA data", e); } }
+    private List<Message> messages(String value) { try { return json.readValue(value, new TypeReference<List<Message>>() {}); } catch (JsonProcessingException e) { throw new IllegalStateException("Invalid QA transcript", e); } }
+    private static String bounded(String value, int limit, boolean required) {
+        if ((required && (value == null || value.isBlank())) || (value != null && value.length() > limit)) throw invalid("입력 내용의 길이를 확인해 주세요.");
+        return value == null ? "" : value;
+    }
+    private static ApiException invalid(String message) { return ApiException.contractError(ErrorCode.VALIDATION_FAILED, message, 400); }
+    private static ApiException conflict() { return ApiException.contractError(ErrorCode.VALIDATION_FAILED, "다른 팀원이 변경했어요. 새로고침 후 다시 확인해 주세요.", 409); }
+}

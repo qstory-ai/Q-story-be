@@ -187,6 +187,9 @@ public class AccountErasureService {
         jdbc.update(DELETE_LOGIN_LOG, userId);
         improvementFeedbackRepository.deleteAllByUserId(userId);
         conversationRecordRepository.deleteAllByUserId(userId);
+        jdbc.update("delete from qa_screen where user_id = ?", userId);
+        // Shared QA review history stays with an anonymized actor; personal descriptions/transcripts are cleared.
+        jdbc.update("update qa_issue set description = '탈퇴한 사용자의 제보', transcript = '[]'::jsonb where reporter_id = ?", userId);
         // AI가 만든 활동 결과(db/schema/107). 아이의 인터뷰 원문이 들어 있어 원장과 함께 지운다.
         // 받은 자격증(db/schema/110). 아이 이름이 카드에 들어 있다.
         jdbc.update(DELETE_CREDENTIAL_ISSUE, userId);

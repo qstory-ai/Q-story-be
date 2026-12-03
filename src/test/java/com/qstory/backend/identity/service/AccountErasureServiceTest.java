@@ -106,6 +106,8 @@ class AccountErasureServiceTest {
         verify(pushTokens).deleteAllByUserId(userId);
         verify(improvementFeedback).deleteAllByUserId(userId);
         verify(conversationRecords).deleteAllByUserId(userId);
+        verify(jdbc).update("delete from qa_screen where user_id = ?", userId);
+        verify(jdbc).update("update qa_issue set description = '탈퇴한 사용자의 제보', transcript = '[]'::jsonb where reporter_id = ?", userId);
         // 073: 화면 녹화·녹화 동의·상호작용은 user_id만 비우지 않고 지운다.
         verify(recordingConsent).eraseForAccount(userId);
         verify(interactions).deleteAllByUserId(userId);

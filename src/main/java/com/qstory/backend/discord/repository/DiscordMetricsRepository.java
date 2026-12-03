@@ -13,7 +13,8 @@ import org.springframework.stereotype.Repository;
 
 /**
  * 디스코드 알림에 넣을 숫자만 센다 - 이름·연락처·아이 정보·후기 본문은 읽지 않는다. 퍼널 이벤트는 story_sessions.traffic_type이
- * DEV·QA인 세션을 뺀다(Grafana 대시보드와 같은 기준). GA 숫자는 grafana.ga_daily_traffic(db/schema/085)이 있을 때만.
+ * DEV·QA인 세션을 뺀다(Grafana 대시보드와 같은 기준).
+ * 1분 후기도 traffic_type이 DEV·QA면 빼고, 마이페이지 요청은 QA·STAFF 계정이 남긴 것을 뺀다. GA 숫자는 grafana.ga_daily_traffic(db/schema/085)이 있을 때만.
  */
 @Repository
 public class DiscordMetricsRepository {
@@ -45,6 +46,7 @@ public class DiscordMetricsRepository {
             select f.message, u.role from public.improvement_feedback f
             left join public.app_user u on u.id = f.user_id
             where f.created_at >= :from and f.created_at < :to
+              and (u.role is null or u.role not in ('QA', 'STAFF'))
             order by f.created_at
             """;
 
@@ -58,6 +60,7 @@ public class DiscordMetricsRepository {
     static final String SURVEYS = """
             select count(*) as n, avg(child_engagement) as engagement, avg(report_helpfulness) as helpfulness
             from public.completion_surveys where created_at >= :from and created_at < :to
+              and traffic_type not in ('DEV', 'QA')
             """;
 
     static final String ORGANIZATIONS =
