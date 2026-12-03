@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.qstory.backend.common.error.ApiException;
 import com.qstory.backend.completionsurvey.dto.CompletionSurveySubmission;
@@ -31,7 +32,7 @@ class CompletionSurveyServiceTest {
         return new CompletionSurveySubmission("SLEEP", ageBand, 4, "잘 모르겠어요", "거의 혼자 듣고 답했어요",
                 List.of("다음 장면을 예상했어요"), List.of("특별히 불편한 점은 없었어요"), 5, "아무거나", null,
                 "아직 잘 모르겠어요", null, "한 줄 후기를 작성하지 않았어요", "이번에는 괜찮아요", null,
-                "연락처를 남기지 않았습니다", formVersion);
+                "연락처를 남기지 않았습니다", formVersion, null, null, null);
     }
 
     private static CompletionSurveyForm form(int version, Map<String, Object> questions) {
@@ -40,6 +41,78 @@ class CompletionSurveyServiceTest {
         form.setActive(true);
         form.setContent(Map.of("questions", questions));
         return form;
+    }
+
+    private static CompletionSurveySubmission interview(String participation, String phone, Boolean consent) {
+        var base = submission("7세", null);
+        return new CompletionSurveySubmission(base.storyId(), base.childAgeBand(), base.childEngagement(),
+                base.inputUnderstanding(), base.helpNeeded(), base.childReactions(), base.disruptions(),
+                base.reportHelpfulness(), base.bestAspect(), base.topPriority(), base.retryInterest(),
+                base.oneLineReview(), base.reviewUsageConsent(), null, null, null, null, participation, phone, consent);
+    }
+
+    @Test
+    void phoneInterviewStoresItsOwnConsentAndNormalizedPhone() {
+        service.submit(interview("YES", " 010-0000-0000 ", true));
+        var answer = saved();
+        assertEquals("YES", answer.getInterviewParticipation());
+        assertEquals("01000000000", answer.getInterviewPhone());
+        assertEquals(true, answer.getInterviewContactConsent());
+        assertEquals("PHONE_INTERVIEW_V1", answer.getInterviewConsentVersion());
+        assertNull(answer.getWantsNextStories());
+        assertNull(answer.getContact());
+        assertNull(answer.getContactConsent());
+    }
+
+    @Test
+    void declinedInterviewDiscardsStalePhoneAndConsent() {
+        service.submit(interview("NO", "010-0000-0000", true));
+        assertEquals("NO", saved().getInterviewParticipation());
+        assertNull(saved().getInterviewPhone());
+        assertEquals(false, saved().getInterviewContactConsent());
+        assertNull(saved().getInterviewConsentVersion());
+    }
+
+    @Test
+    void optionalInterviewCanBeSkippedWithoutPhoneOrConsent() {
+        service.submit(interview("SKIPPED", null, null));
+        assertEquals("SKIPPED", saved().getInterviewParticipation());
+        assertNull(saved().getInterviewPhone());
+        assertEquals(false, saved().getInterviewContactConsent());
+    }
+
+    @Test
+    void optInRequiresAnExplicitConsentAndValidPhone() {
+        for (String phone : List.of("", "010-123-4567", "010-0000-0000abc", "parent@example.com", "02000000000")) {
+            assertThrows(ApiException.class, () -> service.submit(interview("YES", phone, true)));
+        }
+        assertThrows(ApiException.class, () -> service.submit(interview("YES", null, true)));
+        assertThrows(ApiException.class, () -> service.submit(interview("YES", "01000000000", false)));
+        assertThrows(ApiException.class, () -> service.submit(interview("YES", "01000000000", null)));
+        assertThrows(ApiException.class, () -> service.submit(interview("MAYBE", null, null)));
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void legacyAnswersDoNotBecomeInterviewConsent() {
+        service.submit(submission("7세", null));
+        assertEquals("이번에는 괜찮아요", saved().getWantsNextStories());
+        assertNull(saved().getInterviewParticipation());
+        assertNull(saved().getInterviewContactConsent());
+    }
+
+    @Test
+    void newAndOldAppsReceiveDifferentQuestionSets() {
+        when(forms.findFirstByActiveTrue()).thenReturn(Optional.of(form(1, Map.of())));
+        when(forms.findById(2)).thenReturn(Optional.of(form(2, Map.of())));
+        assertEquals(1, service.currentForm().orElseThrow().version());
+        assertEquals(2, service.interviewForm().orElseThrow().version());
+    }
+
+    @Test
+    void newQuestionReadFailureAllowsBuiltInFallback() {
+        when(forms.findById(2)).thenThrow(new IllegalStateException("db down"));
+        assertTrue(service.interviewForm().isEmpty());
     }
 
     private CompletionSurvey saved() {

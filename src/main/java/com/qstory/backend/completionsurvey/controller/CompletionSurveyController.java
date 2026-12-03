@@ -12,6 +12,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -37,8 +38,9 @@ public class CompletionSurveyController {
             @ApiResponse(responseCode = "204", description = "No stored form")
     })
     @GetMapping("/v1/completion-surveys/form")
-    public ResponseEntity<CompletionSurveyFormResponse> form() {
-        return service.currentForm().map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
+    public ResponseEntity<CompletionSurveyFormResponse> form(@RequestParam(required = false) String schema) {
+        var form = "PHONE_INTERVIEW_V1".equals(schema) ? service.interviewForm() : service.currentForm();
+        return form.map(ResponseEntity::ok).orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     @Operation(

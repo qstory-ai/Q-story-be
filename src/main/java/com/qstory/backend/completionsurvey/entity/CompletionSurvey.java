@@ -75,14 +75,27 @@ public class CompletionSurvey {
     @Column(name = "review_usage_consent", nullable = false, length = 100)
     private String reviewUsageConsent;
 
-    @Column(name = "wants_next_stories", nullable = false, length = 100)
+    @Column(name = "wants_next_stories", length = 100)
     private String wantsNextStories;
 
     @Column(length = 254)
     private String contact;
 
-    @Column(name = "contact_consent", nullable = false, length = 100)
+    @Column(name = "contact_consent", length = 100)
     private String contactConsent;
+
+    @Column(name = "interview_participation", length = 10)
+    private String interviewParticipation;
+
+    @Column(name = "interview_phone", length = 11)
+    private String interviewPhone;
+
+    @Column(name = "interview_contact_consent")
+    private Boolean interviewContactConsent;
+
+    /** PHONE_INTERVIEW_V1: 인터뷰 일정 안내를 위한 번호 수집·이용 및 연락 동의. */
+    @Column(name = "interview_consent_version", length = 32)
+    private String interviewConsentVersion;
 
     /** 답을 받은 문항 버전(completion_survey_form). 예전 앱이 보낸 답은 null이다. */
     @Column(name = "form_version")
