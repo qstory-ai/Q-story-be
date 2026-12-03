@@ -1,5 +1,6 @@
 package com.qstory.backend.completionsurvey.service;
 
+import com.qstory.backend.betaevents.TrafficType;
 import com.qstory.backend.common.error.ApiException;
 import com.qstory.backend.common.error.ErrorCode;
 import com.qstory.backend.completionsurvey.dto.CompletionSurveyFormResponse;
@@ -60,6 +61,13 @@ public class CompletionSurveyService {
             Set.of("네, 안내받을 연락처를 남길게요", "이번에는 괜찮아요");
     private static final Set<String> CONTACT_CONSENT_OPTIONS =
             Set.of("동의합니다", "연락처를 남기지 않았습니다");
+
+    /** 앱이 보낸 접속 구분을 대문자로 맞춘다. 모르는 값이나 빈 값은 공개 베타로 본다. */
+    public static String trafficType(String value) {
+        if (value == null) return TrafficType.BETA;
+        String upper = value.trim().toUpperCase(java.util.Locale.ROOT);
+        return TrafficType.VALUES.contains(upper) ? upper : TrafficType.BETA;
+    }
 
     private static final int MIN_SCALE = 1;
     private static final int MAX_SCALE = 5;
@@ -171,6 +179,7 @@ public class CompletionSurveyService {
                 .interviewContactConsent(interviewForm ? optedIn : null)
                 .interviewConsentVersion(optedIn ? "PHONE_INTERVIEW_V1" : null)
                 .formVersion(form.map(CompletionSurveyForm::getVersion).orElse(null))
+                .trafficType(trafficType(submission.trafficType()))
                 .createdAt(Instant.now())
                 .build());
     }

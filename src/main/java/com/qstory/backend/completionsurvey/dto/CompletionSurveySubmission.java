@@ -25,4 +25,6 @@ public record CompletionSurveySubmission(
         /** 새 전화 인터뷰 문항: YES / NO / SKIPPED. null은 구버전 체험단 양식이다. */
         String interviewParticipation,
         String interviewPhone,
-        Boolean interviewContactConsent) {}
+        Boolean interviewContactConsent,
+        /** 앱이 판정한 접속 구분(beta/qa/dev). QA 주소나 QA·STAFF 계정의 후기는 통계에서 뺀다. 없으면 BETA. */
+        String trafficType) {}
