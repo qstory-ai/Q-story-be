@@ -94,3 +94,13 @@ create table credential_issue(id uuid primary key,session_id uuid,user_id uuid);
 create table launch_notification_requests(id uuid primary key);
 
 create table story_completion(id uuid primary key,user_id uuid,session_id uuid);
+
+-- Reading recovery also projects ready attempt artwork through PlaySessionService.
+create table realtime_image (
+    id uuid primary key,
+    session_id uuid,
+    story_id varchar(120),
+    kind varchar(32),
+    status varchar(32),
+    image_url text
+);

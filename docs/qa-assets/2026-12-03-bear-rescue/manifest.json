@@ -1,0 +1,15 @@
+{
+  "bucket": "qstory-story-images",
+  "assets": [
+    {
+      "file": "sleep-p05-rescue.png",
+      "object": "sleep-for-me/illustrations/sleep-p05-rescue-d02b73388a96.png",
+      "sha256": "d02b73388a96f75adc3dbd81c906f95272c50ac9d54c287909303f1d8cad0c6c"
+    },
+    {
+      "file": "sleep-p06-rescue.png",
+      "object": "sleep-for-me/illustrations/sleep-p06-rescue-857b0acb08bf.png",
+      "sha256": "857b0acb08bfbeea05640dd01751bfc675e2c5d8ffbce5259adb1a52a7b5b33d"
+    }
+  ]
+}

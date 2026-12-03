@@ -16,11 +16,15 @@ import com.qstory.backend.identity.security.CurrentUser;
 import com.qstory.backend.identity.security.CurrentUserResolver;
 import com.qstory.backend.provider.openrouter.util.OpenRouterClient;
 import com.qstory.backend.realtimeimage.service.RealtimeImageService;
+import com.qstory.backend.realtimeimage.RealtimeImageKind;
+import com.qstory.backend.realtimeimage.entity.RealtimeImage;
 import com.qstory.backend.story.*;
 import com.qstory.backend.story.service.StoryRegistryService;
 import java.time.Instant;
 import java.util.*;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 
 /** 꼬마 기자단 신문은 화면 메모가 아니라 대화 원장의 인터뷰로 만들고, 만든 결과는 activity_work에 남는다. */
@@ -37,8 +41,9 @@ class ReporterActivityRecordTest {
     private final ConversationRecordService records = mock(ConversationRecordService.class);
     private final ConversationRecordRepository ledger = mock(ConversationRecordRepository.class);
     private final ActivityWorkRecordRepository works = mock(ActivityWorkRecordRepository.class);
+    private final RealtimeImageService images = mock(RealtimeImageService.class);
     private final ActivityWorkController controller = new ActivityWorkController(registry, context, users, ai,
-            mock(RealtimeImageService.class), config, records, new ActivityRecordReader(ledger), works);
+            images, config, records, new ActivityRecordReader(ledger), works);
 
     private StoryManifest story() {
         return new StoryManifest("SLEEP", "sleep", "나 대신 좀 자 줘!", "v1", "INTERNAL", "p1", "r1", "n1", Map.of(), "c1",
@@ -71,8 +76,19 @@ class ReporterActivityRecordTest {
                 .extracting(ActivityRecordReader.Turn::question).containsExactly("처음 생각", "마지막 수정");
     }
 
-    @Test void paperUsesLedgerInterviewsAndStoresTheResult() {
+    enum ImageMode { AVAILABLE, DISABLED, UNAVAILABLE }
+
+    @ParameterizedTest @EnumSource(ImageMode.class)
+    void paperUsesLedgerInterviewsAndStoresTheResult(ImageMode imageMode) {
         given();
+        UUID imageId = UUID.randomUUID();
+        if (imageMode == ImageMode.AVAILABLE) {
+            when(images.reserve(session, "SLEEP", "ACTIVITY-REPORTER", RealtimeImageKind.ACTIVITY))
+                    .thenReturn(RealtimeImage.builder().id(imageId).build());
+            when(ai.generateActivityImagePrompt(eq("REPORTER"), anyString(), anyList(), any())).thenReturn("A friendly robot sleeping.");
+        } else if (imageMode == ImageMode.UNAVAILABLE) {
+            when(images.reserve(session, "SLEEP", "ACTIVITY-REPORTER", RealtimeImageKind.ACTIVITY)).thenThrow(new IllegalStateException("offline"));
+        }
         when(ledger.findTop40BySessionIdAndActivityAndUserIdOrderByRecordedAtDesc(session, "REPORTER", parent.userId())).thenReturn(List.of(
                 row(ConversationRecordKind.ACTIVITY_QUESTION, "", "안녕, 나는 두두야. 뭐가 궁금해?", null),
                 row(ConversationRecordKind.COMPANION_TURN, "왜 잠을 안 자?", "잠자는 시간이 아까웠거든.", "ANSWER"),
@@ -107,6 +123,18 @@ class ReporterActivityRecordTest {
         assertThat(saved.getValue().getTitle()).isEqualTo("두두가 잠을 안 잔 까닭");
         assertThat(saved.getValue().getPromptVersion()).isEqualTo(OpenRouterClient.REPORTER_PAPER_VERSION);
         assertThat(result.get("id")).isEqualTo(saved.getValue().getId());
+        if (imageMode == ImageMode.AVAILABLE) {
+            assertThat(result).containsEntry("imageJobId", imageId.toString());
+            assertThat(saved.getValue().getLayout()).containsEntry("imageJobId", imageId.toString());
+            @SuppressWarnings("unchecked") var prompt = ArgumentCaptor.forClass(java.util.function.Supplier.class);
+            verify(images).generateAsync(any(), prompt.capture(), eq(List.of()), any());
+            assertThat((String) prompt.getValue().get()).contains("flat 2D art", "A friendly robot sleeping.");
+            verify(ai).generateActivityImagePrompt(eq("REPORTER"), eq("나 대신 좀 자 줘!"),
+                    eq(List.of("두두가 잠을 안 잔 까닭", "본문", "두두의 방")), any());
+        } else {
+            assertThat(result.get("imageJobId")).isNull();
+            assertThat(saved.getValue().getLayout()).doesNotContainKey("imageJobId");
+        }
     }
 
     @Test void anonymousReaderOnlySeesAnonymousRowsAndEmptyInterviewIsRejected() {
@@ -134,11 +162,27 @@ class ReporterActivityRecordTest {
         given();
         when(ledger.findTop40BySessionIdAndActivityAndUserIdOrderByRecordedAtDesc(session, "REPORTER", parent.userId())).thenReturn(List.of(
                 row(ConversationRecordKind.COMPANION_TURN, "왜 잠을 안 자?", "아까워서.", "ANSWER")));
-        when(ai.generateReporterHints(anyString(), anyString(), anyString(), anyList(), any())).thenReturn(List.of("꿈은 꿔?"));
+        when(ai.generateReporterHints(anyString(), anyString(), anyString(), anyList(), isNull(), any())).thenReturn(List.of("꿈은 꿔?"));
         assertThat(controller.hints("SLEEP", new ActivityWorkController.HintRequest("REPORTER", "SLEEP-SPK-DUDU", session)))
                 .containsEntry("hints", List.of("꿈은 꿔?"));
         verify(ai).generateReporterHints(eq("나 대신 좀 자 줘!"), eq("등록된 대본"), eq("두두"),
-                eq(List.of(new OpenRouterClient.ReporterInterview("왜 잠을 안 자?", "아까워서."))), any());
+                eq(List.of(new OpenRouterClient.ReporterInterview("왜 잠을 안 자?", "아까워서."))), isNull(), any());
+    }
+
+    @Test void hintsPassTheSelectedAngleAlongsideTheLedgerAnswers() {
+        given();
+        when(ledger.findTop40BySessionIdAndActivityAndUserIdOrderByRecordedAtDesc(session, "REPORTER", parent.userId())).thenReturn(List.of(
+                row(ConversationRecordKind.COMPANION_TURN, "잠을 잘 수 있었어?", "잠이 오지 않았어요.", "ANSWER")));
+        when(ai.generateReporterHints(anyString(), anyString(), anyString(), anyList(), anyString(), any())).thenReturn(List.of("어떤 마음이었어?"));
+        controller.hints("SLEEP", new ActivityWorkController.HintRequest("REPORTER", "SLEEP-SPK-DUDU", session, "단이 대신 잠자기"));
+        verify(ai).generateReporterHints(eq("나 대신 좀 자 줘!"), eq("등록된 대본"), eq("두두"),
+                eq(List.of(new OpenRouterClient.ReporterInterview("잠을 잘 수 있었어?", "잠이 오지 않았어요."))), eq("단이 대신 잠자기"), any());
+    }
+
+    @Test void oversizedAngleIsRejectedBeforeLoadingAStoryOrCallingTheProvider() {
+        assertThatThrownBy(() -> controller.hints("SLEEP", new ActivityWorkController.HintRequest("REPORTER", "SLEEP-SPK-DUDU", session, "가".repeat(241))))
+                .isInstanceOf(ApiException.class);
+        verifyNoInteractions(ai, registry, ledger);
     }
 
     @Test void articleLabelsCountInKorean() {
