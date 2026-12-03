@@ -42,6 +42,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
             new Route("POST", "^/v1/stories/[A-Za-z0-9_-]+/robot-hints$", RateLimitRule.ACTIVITY_QUESTION),
             new Route("POST", "^/v1/stories/[A-Za-z0-9_-]+/author-hints$", RateLimitRule.ACTIVITY_QUESTION),
             new Route("POST", "^/v1/stories/[A-Za-z0-9_-]+/reporter-angles$", RateLimitRule.ACTIVITY_QUESTION),
+            new Route("POST", "^/v1/stories/[A-Za-z0-9_-]+/reporter-topics$", RateLimitRule.ACTIVITY_QUESTION),
+            new Route("POST", "^/v1/stories/[A-Za-z0-9_-]+/author-recap$", RateLimitRule.ACTIVITY_QUESTION),
             new Route("POST", "^/v1/stories/[A-Za-z0-9_-]+/author-plan$", RateLimitRule.ACTIVITY_QUESTION),
             new Route("POST", "^/v1/stories/[A-Za-z0-9_-]+/activity-results$", RateLimitRule.ACTIVITY_WORK, RateLimitRule.ACTIVITY_WORK_GLOBAL),
             // 돈·한도를 쓰는 호출
