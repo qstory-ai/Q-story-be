@@ -57,6 +57,20 @@ public class PlaySessionService {
         this.jdbc = jdbc;
     }
 
+    /** A report association is metadata, but must still refer to this caller's same learner and story. */
+    @Transactional(readOnly = true)
+    public String activityReadingRef(UUID sessionId, CurrentUser caller, String storyId,
+            UUID childId, UUID tutorStudentId, UUID lessonId) {
+        if (sessionId == null || caller == null) return null;
+        var rows = jdbc.queryForList("select id from play_session where id = ? and user_id = ? and story_id = ? "
+                + "and child_id is not distinct from cast(? as uuid) "
+                + "and tutor_student_id is not distinct from cast(? as uuid) "
+                + "and lesson_id is not distinct from cast(? as uuid)", UUID.class,
+                sessionId, caller.userId(), storyId, childId, tutorStudentId, lessonId);
+        if (rows.isEmpty()) throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "이 활동의 독서 회차를 확인해 주세요.");
+        return com.qstory.backend.common.util.ReadingSessionRef.of(sessionId);
+    }
+
     /** 대화 줄을 받아 저장하고, 지금까지 저장된 가장 큰 seq를 돌려준다. */
     @Transactional
     public int appendTurns(CurrentUser caller, UUID sessionId, JsonNode body) {
@@ -228,7 +242,8 @@ public class PlaySessionService {
     public List<Map<String, Object>> listTurns(UUID sessionId, UUID ownerUserId) {
         if (sessionId == null || ownerUserId == null) return List.of();
         return jdbc.query(
-                "select t.* from play_turn t join play_session s on s.id = t.session_id "
+                "select t.*, r.image_url as result_image_url, r.status as result_image_status from play_turn t join play_session s on s.id = t.session_id "
+                        + "left join realtime_image r on ('realtime:' || r.id::text) = t.result_visual_id and r.session_id = s.id and r.story_id = s.story_id and r.kind = 'ATTEMPT' "
                         + "where t.session_id = ? and s.user_id = ? order by t.seq",
                 (rs, rowNum) -> turnRow(rs),
                 sessionId, ownerUserId);
@@ -242,7 +257,8 @@ public class PlaySessionService {
     public List<Map<String, Object>> listAnonymousTurns(UUID sessionId) {
         if (sessionId == null) return List.of();
         return jdbc.query(
-                "select t.* from play_turn t join play_session s on s.id = t.session_id "
+                "select t.*, r.image_url as result_image_url, r.status as result_image_status from play_turn t join play_session s on s.id = t.session_id "
+                        + "left join realtime_image r on ('realtime:' || r.id::text) = t.result_visual_id and r.session_id = s.id and r.story_id = s.story_id and r.kind = 'ATTEMPT' "
                         + "where t.session_id = ? and s.user_id is null order by t.seq",
                 (rs, rowNum) -> turnRow(rs),
                 sessionId);
@@ -299,6 +315,8 @@ public class PlaySessionService {
         put(turn, "viaSuggestion", (Boolean) rs.getObject("via_suggestion"));
         put(turn, "suggestionLabel", rs.getString("suggestion_label"));
         put(turn, "resultVisualId", rs.getString("result_visual_id"));
+        put(turn, "resultImageStatus", rs.getString("result_image_status"));
+        if ("READY".equals(rs.getString("result_image_status"))) put(turn, "resultImageUrl", rs.getString("result_image_url"));
         put(turn, "latencyMs", (Integer) rs.getObject("latency_ms"));
         put(turn, "errorCode", rs.getString("error_code"));
         put(turn, "attemptTurns", (Integer) rs.getObject("attempt_turns"));

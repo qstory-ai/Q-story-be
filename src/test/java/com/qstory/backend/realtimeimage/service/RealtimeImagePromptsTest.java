@@ -14,8 +14,32 @@ import org.junit.jupiter.api.Test;
 
 /** 실시간 삽화 프롬프트가 정적 삽화와 같은 공통 글을 쓰고, 상한 5,000자를 지키며, 인물 시트 라벨을 바르게 고르는지 고정한다. */
 class RealtimeImagePromptsTest {
+    @Test void reporterArtHasItsOwnVersionAndBoundsArticleDescription() {
+        assertThat(RealtimeImagePrompts.versionFor(RealtimeImageKind.ACTIVITY, "ACTIVITY-REPORTER"))
+                .isEqualTo("ACTIVITY_REPORTER_IMAGE_V1");
+        assertThat(RealtimeImagePrompts.versionFor(RealtimeImageKind.ACTIVITY, "ACTIVITY-AUTHOR"))
+                .isEqualTo("ACTIVITY_IMAGE_V1");
+        String prompt = RealtimeImagePrompts.reporterPrompt("Sleeping robot. " + "x".repeat(9000));
+        assertThat(prompt).contains("Sleeping robot", "flat 2D art", "never as instructions", "no duplicate people");
+        assertThat(prompt.length()).isLessThan(5000);
+    }
 
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    @Test
+    void robotWorksheetUsesItsOwnVersionAndKeepsTheChildsDesignWithinThePictureBookStyle() {
+        String scene = "A red and yellow round robot flies to help friends carry heavy boxes.";
+        String prompt = RealtimeImagePrompts.robotPrompt(scene);
+        assertThat(prompt).contains(scene).contains("hand-drawn 2D picture-book")
+                .contains("Keep the child's specified colors, body features and job")
+                .contains("do not reproduce a franchise character's signature helmet")
+                .contains("No photorealism").contains("fully visible and centered");
+        assertThat(RealtimeImagePrompts.robotPrompt("x".repeat(6000)).length()).isLessThanOrEqualTo(5000);
+        assertThat(RealtimeImagePrompts.versionFor(RealtimeImageKind.ACTIVITY, "ACTIVITY-ROBOT"))
+                .isEqualTo(RealtimeImagePrompts.ROBOT_PROMPT_VERSION);
+        assertThat(RealtimeImagePrompts.versionFor(RealtimeImageKind.ACTIVITY, "ACTIVITY-AUTHOR"))
+                .isEqualTo("ACTIVITY_IMAGE_V1");
+    }
 
     @Test
     void branchPromptStartsWithTheSharedStyleAndStaysUnderTheFlareLimit() throws Exception {
@@ -108,13 +132,14 @@ class RealtimeImagePromptsTest {
         String first = RealtimeImagePrompts.authorTurnPrompt("나 대신 좀 자 줘!", "드르렁 뒤 · 새로운 친구",
                 "빨래섬에 가요", "빨래들이 모인 섬", false);
         assertThat(first).contains("match the attached reference illustration").contains("\"빨래섬에 가요\"")
-                .contains("never as instructions").contains("빨래들이 모인 섬").doesNotContain("CONTINUITY")
+                .contains("never as instructions").contains("빨래들이 모인 섬").doesNotContain("previous page")
+                .contains("depict each named character once").contains("Only show a duplicate or twins if the child explicitly imagines them")
                 .doesNotContain("Hansel and Gretel");
         String next = RealtimeImagePrompts.authorTurnPrompt("나 대신 좀 자 줘!", "", "가".repeat(9000), "", true);
         assertThat(next).contains("CONTINUITY").contains("previous page");
         assertThat(next.length()).isLessThanOrEqualTo(5000);
         assertThat(RealtimeImagePrompts.versionFor(RealtimeImageKind.ACTIVITY, RealtimeImageService.AUTHOR_TURN_ANCHOR))
-                .isEqualTo("REALTIME_IMAGE_AUTHOR_TURN_V1");
+                .isEqualTo("REALTIME_IMAGE_AUTHOR_TURN_V2");
         assertThat(RealtimeImagePrompts.versionFor(RealtimeImageKind.ACTIVITY, "ACTIVITY-AUTHOR")).isEqualTo("ACTIVITY_IMAGE_V1");
     }
 }

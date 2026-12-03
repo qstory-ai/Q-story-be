@@ -97,6 +97,26 @@ class TrialSessionIntegrationTest {
         request.addHeader("x-qstory-trial-token",token);
         assertThatCode(() -> plays.appendTurns(null,id,body)).doesNotThrowAnyException();
     }); }
+    @Test void recoveredAttemptArtStaysWithItsReadingAndNewOwner() { rollback(() -> {
+        open(); user(); UUID image=UUID.randomUUID();
+        var snapshot=json.createObjectNode();
+        snapshot.putArray("turns").addObject().put("seq",1).put("role","CHILD")
+                .put("sceneId","SLEEP-F01").put("text","hello").put("resultVisualId","realtime:"+image);
+        service.checkpoint(id,token,"READING",1,snapshot,null);
+        jdbc.update("insert into realtime_image(id,session_id,story_id,kind,status,image_url) values (?,?,'SLEEP','ATTEMPT','READY','https://example.test/art.png')",image,id);
+        assertThat(plays.listAnonymousTurns(id).getFirst()).containsEntry("resultImageUrl","https://example.test/art.png");
+        jdbc.update("update realtime_image set session_id=? where id=?",UUID.randomUUID(),image);
+        assertThat(plays.listAnonymousTurns(id).getFirst()).doesNotContainKey("resultImageUrl");
+        jdbc.update("update realtime_image set session_id=?, kind='ACTIVITY' where id=?",id,image);
+        assertThat(plays.listAnonymousTurns(id).getFirst()).doesNotContainKey("resultImageUrl");
+        jdbc.update("update realtime_image set kind='ATTEMPT', status='FAILED' where id=?",image);
+        assertThat(plays.listAnonymousTurns(id).getFirst()).doesNotContainKey("resultImageUrl");
+        jdbc.update("update realtime_image set status='READY' where id=?",image);
+        service.claim(id,token,parent());
+        assertThat(plays.listAnonymousTurns(id)).isEmpty();
+        assertThat(plays.listTurns(id,owner).getFirst()).containsEntry("resultImageUrl","https://example.test/art.png");
+        assertThat(plays.listTurns(id,UUID.randomUUID())).isEmpty();
+    }); }
     @Test void claimsAllRecordsOnceAndRestrictsReportsToOwner() { rollback(() -> {
         open(); user(); UUID robot=activity("ROBOT");
         jdbc.update("insert into conversation_record(id,session_id) values (?,?)",UUID.randomUUID(),robot);
