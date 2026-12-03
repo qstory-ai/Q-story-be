@@ -1,4 +1,4 @@
--- Minimal pre-133 schema for isolated PostgreSQL integration tests.
+-- Minimal pre-134 schema for isolated PostgreSQL integration tests.
 
 create table app_user(id uuid primary key);
 

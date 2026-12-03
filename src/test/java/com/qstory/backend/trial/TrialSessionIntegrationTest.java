@@ -47,7 +47,7 @@ class TrialSessionIntegrationTest {
         db = new DriverManagerDataSource(url + (url.contains("?") ? "&" : "?") + "currentSchema=" + schema);
         try (Connection connection = db.getConnection()) {
             ScriptUtils.executeSqlScript(connection, new org.springframework.core.io.ClassPathResource("trial-base-schema.sql"));
-            String migration = new String(Objects.requireNonNull(TrialSessionIntegrationTest.class.getResourceAsStream("/db/schema/133-trial-records.sql")).readAllBytes(), StandardCharsets.UTF_8);
+            String migration = new String(Objects.requireNonNull(TrialSessionIntegrationTest.class.getResourceAsStream("/db/schema/134-trial-records.sql")).readAllBytes(), StandardCharsets.UTF_8);
             // JDBC executes this migration as one script so PL/pgSQL semicolons stay inside the function.
             try (var statement = connection.createStatement()) { statement.execute(migration.replace("public.",schema + ".")); }
         }
