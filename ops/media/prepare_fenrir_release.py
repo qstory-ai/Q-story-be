@@ -15,6 +15,7 @@ def prepare(source, destination):
         snapshot = json.loads((source / f"before-{e['story']}.json").read_text(encoding="utf-8"))
         record = {k: e[k] for k in ("story", "slug", "text", "originalText", "speaker", "integrity")}
         record.update(oldFile="audio/" + e["oldAsset"]["url"].rsplit("/", 1)[1],
+                      oldUrl=e["oldAsset"]["url"],
                       oldIntegrity=e["oldAsset"]["integrity"], file="audio/" + e["objectPath"].rsplit("/", 1)[1])
         if "groupId" in e:
             record["index"] = e["index"]
@@ -49,7 +50,7 @@ $recordings$::jsonb) loop
         select file, integrity into current_asset from public.story_asset
           where story_id = r->>'story' and slug = r->>'slug' and category = 'NARRATION';
         if not found then raise exception 'Missing Fenrir asset: %/%', r->>'story', r->>'slug'; end if;
-        if not ((current_asset.file = r->>'oldFile' and current_asset.integrity = r->>'oldIntegrity')
+        if not ((current_asset.file in (r->>'oldFile', r->>'oldUrl') and current_asset.integrity = r->>'oldIntegrity')
              or (current_asset.file = r->>'file' and current_asset.integrity = r->>'integrity')) then
             raise exception 'Fenrir asset changed since review: %/%', r->>'story', r->>'slug';
         end if;
