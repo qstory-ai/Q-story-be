@@ -15,6 +15,7 @@ import com.qstory.backend.config.AppProperties;
 import com.qstory.backend.provider.openrouter.SynthesizedAudio;
 import com.qstory.backend.provider.openrouter.SynthesizedAudioStream;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
@@ -50,7 +51,7 @@ import org.springframework.stereotype.Component;
  * (PcmLoudness) - Gemini가 내는 음량은 호출마다 -14.6 ~ -22.5 LUFS로 제각각이라 녹음한 대사 사이에서 튀었다.
  *
  * <p>Vertex AI 서비스 계정 키가 있으면(GeminiVertex) 두 길 모두 Vertex를 먼저 부른다. 같은 모델·목소리·문장이고
- * 하루 요청 수 한도가 없다. Vertex가 429·5xx이거나 연결이 안 되면 그 요청은 AI Studio 키로 이어서 부른다.
+ * Standard PayGo 공유 용량을 사용한다. 일시적 429·5xx는 최대 3회 시도한 뒤 AI Studio 예비 키로 이어서 부른다.
  */
 @Component
 @Primary
@@ -240,7 +241,7 @@ public class GeminiTtsClient {
             boolean last = i + 1 == routes.length;
             if (routes[i] == VERTEX) {
                 try {
-                    response = httpClient.send(buildVertexRequest(input, voice, deadline, stream), handler);
+                    response = sendVertex(context, input, voice, deadline, stream, handler);
                 } catch (IOException failure) {
                     // 토큰을 못 받았거나 Vertex에 연결이 안 됐다. 키가 남아 있으면 키로 부른다.
                     if (last) {
@@ -277,6 +278,26 @@ public class GeminiTtsClient {
         return new Sent<>(response, "key");
     }
 
+    private <T> HttpResponse<T> sendVertex(String context, SpeechInput input, String voice, RequestDeadline deadline,
+                                         boolean stream, HttpResponse.BodyHandler<T> handler)
+            throws IOException, InterruptedException {
+        for (int attempt = 0; ; attempt++) {
+            deadline.requireTimeRemaining();
+            HttpResponse<T> response = httpClient.send(buildVertexRequest(input, voice, deadline, stream), handler);
+            long delay = VertexRetryPolicy.delayMillis(response.statusCode(), response.headers(), attempt, deadline);
+            if (delay < 0) {
+                return response;
+            }
+            // 이전 SSE 연결을 닫은 뒤에만 재시도한다. 첫 오디오를 전달한 뒤에는 다시 시작하지 않는다.
+            if (response.body() instanceof InputStream body) {
+                closeQuietly(body);
+            }
+            log.warn("gemini-tts.vertex-retry context={} status={} attempt={} delay_ms={}",
+                    context, response.statusCode(), attempt + 1, delay);
+            Thread.sleep(delay);
+        }
+    }
+
     /** 실패 응답 본문 앞부분. 스트림이면 읽고 닫는다. */
     private static byte[] failureBytes(Object body) {
         if (body instanceof byte[] bytes) {
@@ -298,9 +319,11 @@ public class GeminiTtsClient {
      */
     private HttpRequest buildVertexRequest(SpeechInput input, String voice, RequestDeadline deadline, boolean stream)
             throws IOException {
+        deadline.requireTimeRemaining();
         ObjectNode body = contentsBody(input, voice, true);
         HttpRequest.Builder builder = HttpRequest.newBuilder(vertex.uri(ttsModel, stream))
                 .header("authorization", "Bearer " + vertex.accessToken())
+                .header("X-Vertex-AI-LLM-Request-Type", "shared")
                 .header("content-type", "application/json");
         if (stream) {
             builder.header("accept", "text/event-stream");
@@ -336,7 +359,7 @@ public class GeminiTtsClient {
         generationConfig.putArray("responseModalities").add("AUDIO");
         ObjectNode voiceConfig = generationConfig.putObject("speechConfig").putObject("voiceConfig");
         String voiceName = voice == null ? ttsVoice : voice;
-        if (vertexVoice) {
+        if (vertexVoice && usesSpeechMetadata()) {
             voiceConfig.put("voice", voiceName);
         } else {
             voiceConfig.putObject("prebuiltVoiceConfig").put("voiceName", voiceName);
@@ -405,13 +428,15 @@ public class GeminiTtsClient {
      */
     private byte[] decodeAudioData(byte[] responseBody) throws Exception {
         JsonNode payload = objectMapper.readTree(responseBody);
-        for (JsonNode candidate : payload.path("candidates")) {
-            for (JsonNode part : candidate.path("content").path("parts")) {
+        if (payload.has("candidates")) {
+            ByteArrayOutputStream audio = new ByteArrayOutputStream();
+            for (JsonNode part : payload.path("candidates").path(0).path("content").path("parts")) {
                 String base64 = part.path("inlineData").path("data").asText(null);
                 if (base64 != null && !base64.isBlank()) {
-                    return stripWavHeader(Base64.getDecoder().decode(base64));
+                    audio.writeBytes(stripWavHeader(Base64.getDecoder().decode(base64)));
                 }
             }
+            return audio.toByteArray();
         }
         for (JsonNode step : payload.path("steps")) {
             for (JsonNode content : step.path("content")) {

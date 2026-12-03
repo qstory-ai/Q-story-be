@@ -151,7 +151,7 @@ public record AppProperties(
 
         /** Vertex AI 서비스 계정 키가 있으면 TTS를 Vertex로 먼저 부른다(GeminiVertex). 키 형식 검사는 GeminiVertex가 한다. */
         public boolean vertexConfigured() {
-            return notBlank(vertexServiceAccountJson);
+            return notBlank(vertexServiceAccountJson) || notBlank(vertexProjectId);
         }
 
         public boolean ttsConfigured() {
@@ -160,7 +160,7 @@ public record AppProperties(
 
         /** 선택지 음성 미리 만들기(prefetch) 전용 키 - 이 키도 Vertex도 없으면 prefetch 요청은 409 PREFETCH_DISABLED. */
         public boolean prefetchConfigured() {
-            return (notBlank(prefetchApiKey) || vertexConfigured()) && notBlank(ttsModel) && notBlank(ttsVoice);
+            return (notBlank(prefetchApiKey) || vertexConfigured()) && notBlank(narrationTtsModelOrDefault()) && notBlank(ttsVoice);
         }
     }
 
