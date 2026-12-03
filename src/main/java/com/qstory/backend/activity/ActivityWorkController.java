@@ -216,6 +216,53 @@ public class ActivityWorkController {
         return List.of(name + "의 그때 마음", name + "의 모험", name + "의 친구들");
     }
 
+    public record TopicRequest(String activity) {}
+
+    /**
+     * 꼬마 기자단 취재거리(2차 수정안 23-2). 인물 고르기와 취재 방향 고르기를 한 화면으로 합쳤다.
+     * 카드마다 이야기 제목, 한 줄 설명, 그 이야기를 아는 인물(guestId)이 붙는다. AI가 실패하면 인물마다 기본 카드를 fallback=true로 준다.
+     */
+    @PostMapping("/reporter-topics")
+    public Map<String, Object> topics(@PathVariable String storyId, @RequestBody(required = false) TopicRequest input) {
+        if (input == null || !"REPORTER".equals(input.activity()))
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "취재할 활동을 확인해 줘.");
+        var story = stories.resolveCompanionChatContext(storyId, "REPORTER", null, users.currentOrNull()).story();
+        if (!story.catalog().activities().contains("REPORTER"))
+            throw ApiException.contractError(ErrorCode.STORY_CONTEXT_NOT_ALLOWED, "이 이야기에는 없는 활동이에요.");
+        var cast = interviewees(story);
+        if (cast.isEmpty()) throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "인터뷰할 친구가 없어요.");
+        var guests = cast.stream().map(entry -> new OpenRouterClient.ReporterGuest(entry.speakerId(), entry.displayName(), entry.intro())).toList();
+        List<OpenRouterClient.ReporterTopic> topics;
+        boolean fallback;
+        try {
+            topics = ai.generateReporterTopics(story.title(), context.facts(story), guests, RequestDeadline.startingNow(config.requestTimeoutMs()));
+            fallback = false;
+        } catch (RuntimeException failure) {
+            log.warn("reporter-topics.fallback storyId={} reason={}", story.storyId(), failure.getClass().getSimpleName());
+            topics = fallbackTopics(guests);
+            fallback = true;
+        }
+        var names = new LinkedHashMap<String, String>();
+        guests.forEach(guest -> names.put(guest.id(), guest.name()));
+        var cards = topics.stream().map(topic -> {
+            var card = new LinkedHashMap<String, Object>();
+            card.put("guestId", topic.guestId()); card.put("guestName", names.get(topic.guestId()));
+            card.put("title", topic.title()); card.put("description", topic.description());
+            return (Map<String, Object>) card;
+        }).toList();
+        var result = new LinkedHashMap<String, Object>();
+        result.put("topics", cards);
+        result.put("fallback", fallback);
+        result.put("version", OpenRouterClient.REPORTER_TOPIC_VERSION);
+        return result;
+    }
+
+    /** 인물마다 한 장씩, 세 장까지. 소개(117)가 있으면 설명에 쓴다. */
+    static List<OpenRouterClient.ReporterTopic> fallbackTopics(List<OpenRouterClient.ReporterGuest> guests) {
+        return guests.stream().limit(3).map(guest -> new OpenRouterClient.ReporterTopic(guest.id(), guest.name() + "의 이야기",
+                guest.intro() != null && !guest.intro().isBlank() ? guest.intro() : guest.name() + "에게 그때 이야기를 들어 보자")).toList();
+    }
+
     /** 인물 고르기 카드에 쓸 값. intro(117)는 있을 때만 넣는다. 예전 화면은 id · name만 읽는다. */
     static Map<String, Object> character(com.qstory.backend.story.CastEntry cast) {
         var item = new LinkedHashMap<String, Object>();

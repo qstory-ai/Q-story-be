@@ -88,6 +88,39 @@ public class AuthorPlanController {
         return result;
     }
 
+    public record RecapRequest(String sceneOne, String theme, String sceneTwo) {}
+
+    /**
+     * 동화 작가 재료 모으기(2차 수정안 25-1). 두 장면에서 아이가 한 말과 고른 모험을 재료 카드 값으로 줄인다.
+     * AI가 실패하면 오류 대신 summarized=false로 빈 값을 준다. 화면은 그때 아이 말을 그대로 줄여 쓴다.
+     */
+    @PostMapping("/author-recap")
+    public Map<String, Object> recap(@PathVariable String storyId, @RequestBody RecapRequest input) {
+        if (input == null || blankOrLong(input.sceneOne(), 1000) || blankOrLong(input.sceneTwo(), 1000)
+                || (input.theme() != null && input.theme().length() > 120))
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "정리할 이야기를 확인해 줘.");
+        var story = stories.resolveCompanionChatContext(storyId, "AUTHOR", null, users.currentOrNull()).story();
+        if (!story.catalog().activities().contains("AUTHOR"))
+            throw ApiException.contractError(ErrorCode.STORY_CONTEXT_NOT_ALLOWED, "이 이야기에는 없는 활동이에요.");
+        var result = new LinkedHashMap<String, Object>();
+        try {
+            var recap = ai.generateAuthorRecap(story.title(), input.sceneOne().strip(), input.theme(), input.sceneTwo().strip(),
+                    RequestDeadline.startingNow(config.requestTimeoutMs()));
+            result.put("sceneOne", recap.sceneOne()); result.put("sceneTwo", recap.sceneTwo()); result.put("line", recap.line());
+            result.put("summarized", true);
+        } catch (RuntimeException error) {
+            log.warn("author-recap.failed storyId={} reason={}", story.storyId(), error.getClass().getSimpleName());
+            result.put("sceneOne", ""); result.put("sceneTwo", ""); result.put("line", "");
+            result.put("summarized", false);
+        }
+        result.put("version", OpenRouterClient.AUTHOR_RECAP_VERSION);
+        return result;
+    }
+
+    private static boolean blankOrLong(String value, int max) {
+        return value == null || value.isBlank() || value.length() > max;
+    }
+
     private List<Map<String, Object>> readingTurns(String storyId, PlanRequest input, CurrentUser caller) {
         try {
             if (caller != null) {
