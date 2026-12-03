@@ -15,6 +15,7 @@ import com.qstory.backend.config.AppProperties;
 import com.qstory.backend.provider.openrouter.SynthesizedAudio;
 import com.qstory.backend.provider.openrouter.SynthesizedAudioStream;
 import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -47,6 +48,9 @@ import org.springframework.stereotype.Component;
  *
  * <p>loudnessTargetLufs가 있으면(qstory.voice-loudness) 두 길 모두 소리를 미리 녹음한 고정 음성과 같은 음량으로 맞춘다
  * (PcmLoudness) - Gemini가 내는 음량은 호출마다 -14.6 ~ -22.5 LUFS로 제각각이라 녹음한 대사 사이에서 튀었다.
+ *
+ * <p>Vertex AI 서비스 계정 키가 있으면(GeminiVertex) 두 길 모두 Vertex를 먼저 부른다. 같은 모델·목소리·문장이고
+ * 하루 요청 수 한도가 없다. Vertex가 429·5xx이거나 연결이 안 되면 그 요청은 AI Studio 키로 이어서 부른다.
  */
 @Component
 @Primary
@@ -60,12 +64,16 @@ public class GeminiTtsClient {
     private static final int PCM_SAMPLE_RATE = 24_000;
     private static final int PCM_CHANNELS = 1;
     private static final int PCM_BIT_DEPTH = 16;
+    /** routes()에서 Vertex 자리를 나타내는 값. 0 이상은 apiKeys의 순번이다. */
+    private static final int VERTEX = -1;
 
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
     /** 앞에서부터 쓰는 키 목록. 지금 키가 429면 다음 키로 다시 부르고, 그 키를 이후 요청에도 계속 쓴다. */
     private final List<String> apiKeys;
     private final AtomicInteger activeKey = new AtomicInteger();
+    /** 켜져 있으면 키보다 먼저 부른다. */
+    private final GeminiVertex vertex;
     private final String ttsModel;
     private final String ttsVoice;
     private final boolean streaming;
@@ -76,9 +84,9 @@ public class GeminiTtsClient {
 
     /** 기본 키 인스턴스 - 스트리밍·음량 설정은 qstory.voice-streaming / qstory.voice-loudness에서 읽는다. */
     @Autowired
-    public GeminiTtsClient(HttpClient httpClient, ObjectMapper objectMapper, AppProperties config) {
+    public GeminiTtsClient(HttpClient httpClient, ObjectMapper objectMapper, AppProperties config, GeminiVertex vertex) {
         this(httpClient, objectMapper, config, config.providers().gemini().ttsModel(), config.providers().gemini().apiKeys(),
-                config.voiceStreaming().tts(), config.voiceLoudness().targetOrNull());
+                config.voiceStreaming().tts(), config.voiceLoudness().targetOrNull(), vertex);
     }
 
     /**
@@ -108,9 +116,19 @@ public class GeminiTtsClient {
     public GeminiTtsClient(
             HttpClient httpClient, ObjectMapper objectMapper, AppProperties config, String ttsModel, List<String> apiKeys,
             boolean streaming, Double loudnessTargetLufs) {
+        this(httpClient, objectMapper, config, ttsModel, apiKeys, streaming, loudnessTargetLufs, GeminiVertex.disabled());
+    }
+
+    /** @param vertex 켜져 있으면 키보다 먼저 Vertex AI로 부른다. 그때는 빈 키를 빼서 키 없이 Vertex만 쓸 수도 있다. */
+    public GeminiTtsClient(
+            HttpClient httpClient, ObjectMapper objectMapper, AppProperties config, String ttsModel, List<String> apiKeys,
+            boolean streaming, Double loudnessTargetLufs, GeminiVertex vertex) {
         this.httpClient = httpClient;
         this.objectMapper = objectMapper;
-        this.apiKeys = List.copyOf(apiKeys);
+        this.vertex = vertex == null ? GeminiVertex.disabled() : vertex;
+        this.apiKeys = this.vertex.enabled()
+                ? apiKeys.stream().filter(key -> key != null && !key.isBlank()).toList()
+                : List.copyOf(apiKeys);
         this.ttsModel = ttsModel;
         this.ttsVoice = config.providers().gemini().ttsVoice();
         this.streaming = streaming;
@@ -150,23 +168,10 @@ public class GeminiTtsClient {
         long startedAt = System.nanoTime();
         InputStream body = null;
         try {
-            HttpResponse<InputStream> response = null;
-            int firstKey = activeKey.get();
-            for (int attempt = 0; attempt < apiKeys.size(); attempt++) {
-                int key = (firstKey + attempt) % apiKeys.size();
-                usageListener.onCall();
-                response = httpClient.send(
-                        buildStreamHttpRequest(input, voice, deadline, apiKeys.get(key)), HttpResponse.BodyHandlers.ofInputStream());
-                body = response.body();
-                if (response.statusCode() != 429) {
-                    break;
-                }
-                usageListener.onRateLimited();
-                if (!switchKeyAfterRateLimit("synthesizeStream", key, attempt)) {
-                    break;
-                }
-                closeQuietly(body);
-            }
+            Sent<InputStream> sent = send("synthesizeStream", input, voice, deadline, true, HttpResponse.BodyHandlers.ofInputStream());
+            HttpResponse<InputStream> response = sent.response();
+            String backend = sent.backend();
+            body = response.body();
             if (response.statusCode() / 100 != 2) {
                 byte[] failureBody = body.readNBytes(FAILURE_BODY_LOG_LIMIT * 4);
                 ProviderHttp.logHttpFailure(log, LogEvents.GEMINI_HTTP_FAILED, "synthesizeStream", response.statusCode(), failureBody);
@@ -176,9 +181,9 @@ public class GeminiTtsClient {
             long[] firstAudioMs = {-1};
             GeminiSsePcmStream pcm = new GeminiSsePcmStream(body, objectMapper, PCM_SAMPLE_RATE, summary ->
                     // 호출 한 번마다 한 줄 - Grafana가 하루 사용량을 한도와 비교한다(synthesize()와 같은 태그). 문장은 남기지 않는다.
-                    log.info(LogEvents.GEMINI_TTS_OK + " context=synthesizeStream model={} chars={} audio_bytes={} first_audio_ms={} total_ms={} completed={}",
+                    log.info(LogEvents.GEMINI_TTS_OK + " context=synthesizeStream model={} chars={} audio_bytes={} first_audio_ms={} total_ms={} completed={} backend={}",
                             ttsModel, input.text().length(), summary.audioBytes(), firstAudioMs[0],
-                            (System.nanoTime() - startedAt) / 1_000_000, summary.completed()));
+                            (System.nanoTime() - startedAt) / 1_000_000, summary.completed(), backend));
             // 소리가 멈춘 채 연결만 남는 경우를 대비해 요청 시간 예산이 끝나면 닫는다 - HttpClient의 timeout은
             // 응답 헤더까지만 적용된다. 닫으면 막혀 있던 read가 끝나고 클라이언트는 받은 데까지 듣는다.
             CompletableFuture.delayedExecutor(Math.max(1, deadline.remaining().toMillis()), TimeUnit.MILLISECONDS)
@@ -203,8 +208,122 @@ public class GeminiTtsClient {
         }
     }
 
+    private record Sent<T>(HttpResponse<T> response, String backend) {}
+
+    /**
+     * 이번 요청을 부를 순서. Vertex가 켜져 있으면 맨 앞이고, 그다음은 지금 키부터 돌아가며 모든 키다.
+     */
+    private int[] routes() {
+        int offset = vertex.enabled() ? 1 : 0;
+        int[] order = new int[offset + apiKeys.size()];
+        if (offset == 1) {
+            order[0] = VERTEX;
+        }
+        int firstKey = apiKeys.isEmpty() ? 0 : activeKey.get() % apiKeys.size();
+        for (int i = 0; i < apiKeys.size(); i++) {
+            order[offset + i] = (firstKey + i) % apiKeys.size();
+        }
+        return order;
+    }
+
+    /**
+     * Vertex(켜져 있으면)부터 부르고, Vertex가 429·5xx·연결 실패면 키로 넘어간다. 키는 429일 때만 다음 키로 넘어간다.
+     * 마지막으로 받은 응답을 돌려준다. 성공인지는 부른 쪽이 본다.
+     */
+    private <T> Sent<T> send(
+            String context, SpeechInput input, String voice, RequestDeadline deadline, boolean stream,
+            HttpResponse.BodyHandler<T> handler) throws IOException, InterruptedException {
+        int[] routes = routes();
+        int offset = vertex.enabled() ? 1 : 0;
+        HttpResponse<T> response = null;
+        for (int i = 0; i < routes.length; i++) {
+            boolean last = i + 1 == routes.length;
+            if (routes[i] == VERTEX) {
+                try {
+                    response = httpClient.send(buildVertexRequest(input, voice, deadline, stream), handler);
+                } catch (IOException failure) {
+                    // 토큰을 못 받았거나 Vertex에 연결이 안 됐다. 키가 남아 있으면 키로 부른다.
+                    if (last) {
+                        throw failure;
+                    }
+                    log.warn(LogEvents.GEMINI_TTS_VERTEX_FALLBACK + " context={} reason={}", context, failure.getClass().getSimpleName());
+                    continue;
+                }
+                int status = response.statusCode();
+                if (last || (status != 429 && status < 500)) {
+                    return new Sent<>(response, "vertex");
+                }
+                ProviderHttp.logHttpFailure(log, LogEvents.GEMINI_HTTP_FAILED, context + " backend=vertex", status, failureBytes(response.body()));
+                log.warn(LogEvents.GEMINI_TTS_VERTEX_FALLBACK + " context={} status={}", context, status);
+                continue;
+            }
+            int key = routes[i];
+            usageListener.onCall();
+            String apiKey = apiKeys.get(key);
+            response = httpClient.send(
+                    stream ? buildStreamHttpRequest(input, voice, deadline, apiKey) : buildSpeechHttpRequest(input, voice, deadline, apiKey),
+                    handler);
+            if (response.statusCode() != 429) {
+                break;
+            }
+            usageListener.onRateLimited();
+            if (!switchKeyAfterRateLimit(context, key, i - offset)) {
+                break;
+            }
+            if (response.body() instanceof InputStream discarded) {
+                closeQuietly(discarded);
+            }
+        }
+        return new Sent<>(response, "key");
+    }
+
+    /** 실패 응답 본문 앞부분. 스트림이면 읽고 닫는다. */
+    private static byte[] failureBytes(Object body) {
+        if (body instanceof byte[] bytes) {
+            return bytes;
+        }
+        if (body instanceof InputStream stream) {
+            try (stream) {
+                return stream.readNBytes(FAILURE_BODY_LOG_LIMIT * 4);
+            } catch (IOException ignored) {
+                return new byte[0];
+            }
+        }
+        return new byte[0];
+    }
+
+    /**
+     * Vertex AI 요청. 몸통은 스트리밍(키) 길과 같고 목소리 칸만 Vertex 문서 모양(voiceConfig.voice)이다.
+     * stream이 아니면 generateContent로 WAV 한 덩어리를 받는다(decodeAudioData가 헤더를 벗긴다).
+     */
+    private HttpRequest buildVertexRequest(SpeechInput input, String voice, RequestDeadline deadline, boolean stream)
+            throws IOException {
+        ObjectNode body = contentsBody(input, voice, true);
+        HttpRequest.Builder builder = HttpRequest.newBuilder(vertex.uri(ttsModel, stream))
+                .header("authorization", "Bearer " + vertex.accessToken())
+                .header("content-type", "application/json");
+        if (stream) {
+            builder.header("accept", "text/event-stream");
+        }
+        return deadline.applyTo(builder.POST(HttpRequest.BodyPublishers.ofByteArray(
+                        body.toString().getBytes(StandardCharsets.UTF_8))))
+                .build();
+    }
+
     /** Interactions API(synthesize)와 같은 모델·목소리·입력 문장 - 목소리 설정이 두 길에서 갈리지 않게 한다. */
     private HttpRequest buildStreamHttpRequest(SpeechInput input, String voice, RequestDeadline deadline, String apiKey) {
+        ObjectNode body = contentsBody(input, voice, false);
+        return deadline.applyTo(HttpRequest.newBuilder(URI.create(String.format(STREAM_URL_FORMAT, ttsModel)))
+                        .header("x-goog-api-key", apiKey)
+                        .header("content-type", "application/json")
+                        .header("accept", "text/event-stream")
+                        .POST(HttpRequest.BodyPublishers.ofByteArray(
+                                body.toString().getBytes(StandardCharsets.UTF_8))))
+                .build();
+    }
+
+    /** contents/generationConfig 몸통. Vertex는 목소리를 voiceConfig.voice로, AI Studio는 prebuiltVoiceConfig.voiceName으로 받는다. */
+    private ObjectNode contentsBody(SpeechInput input, String voice, boolean vertexVoice) {
         ObjectNode body = objectMapper.createObjectNode();
         ObjectNode content = body.putArray("contents").addObject();
         content.put("role", "user");
@@ -215,15 +334,14 @@ public class GeminiTtsClient {
         }
         ObjectNode generationConfig = body.putObject("generationConfig");
         generationConfig.putArray("responseModalities").add("AUDIO");
-        generationConfig.putObject("speechConfig").putObject("voiceConfig").putObject("prebuiltVoiceConfig")
-                .put("voiceName", voice == null ? ttsVoice : voice);
-        return deadline.applyTo(HttpRequest.newBuilder(URI.create(String.format(STREAM_URL_FORMAT, ttsModel)))
-                        .header("x-goog-api-key", apiKey)
-                        .header("content-type", "application/json")
-                        .header("accept", "text/event-stream")
-                        .POST(HttpRequest.BodyPublishers.ofByteArray(
-                                body.toString().getBytes(StandardCharsets.UTF_8))))
-                .build();
+        ObjectNode voiceConfig = generationConfig.putObject("speechConfig").putObject("voiceConfig");
+        String voiceName = voice == null ? ttsVoice : voice;
+        if (vertexVoice) {
+            voiceConfig.put("voice", voiceName);
+        } else {
+            voiceConfig.putObject("prebuiltVoiceConfig").put("voiceName", voiceName);
+        }
+        return body;
     }
 
     /**
@@ -254,21 +372,8 @@ public class GeminiTtsClient {
 
     private byte[] fetchPcm(String context, SpeechInput input, String voice, RequestDeadline deadline) {
         try {
-            HttpResponse<byte[]> response = null;
-            int firstKey = activeKey.get();
-            for (int attempt = 0; attempt < apiKeys.size(); attempt++) {
-                int key = (firstKey + attempt) % apiKeys.size();
-                usageListener.onCall();
-                response = httpClient.send(
-                        buildSpeechHttpRequest(input, voice, deadline, apiKeys.get(key)), HttpResponse.BodyHandlers.ofByteArray());
-                if (response.statusCode() != 429) {
-                    break;
-                }
-                usageListener.onRateLimited();
-                if (!switchKeyAfterRateLimit(context, key, attempt)) {
-                    break;
-                }
-            }
+            Sent<byte[]> sent = send(context, input, voice, deadline, false, HttpResponse.BodyHandlers.ofByteArray());
+            HttpResponse<byte[]> response = sent.response();
             if (response.statusCode() / 100 != 2) {
                 ProviderHttp.logHttpFailure(log, LogEvents.GEMINI_HTTP_FAILED, context, response.statusCode(), response.body());
                 throw new ProviderException(
@@ -280,7 +385,8 @@ public class GeminiTtsClient {
                 throw new ProviderException(ProviderErrorCode.GEMINI_TTS_EMPTY, "답변 음성이 비어 있어요.");
             }
             // 호출 한 번마다 한 줄 - Grafana가 하루 사용량을 한도(무료 100회/일)와 비교한다. 문장은 남기지 않는다.
-            log.info(LogEvents.GEMINI_TTS_OK + " context={} model={} chars={} audio_bytes={}", context, ttsModel, input.text().length(), pcm.length);
+            log.info(LogEvents.GEMINI_TTS_OK + " context={} model={} chars={} audio_bytes={} backend={}",
+                    context, ttsModel, input.text().length(), pcm.length, sent.backend());
             return pcm;
         } catch (Exception error) {
             throw ProviderHttp.asProviderFailure(error, ProviderErrorCode.GEMINI_TTS_NETWORK_FAILED, "답변 음성 서버에 연결하지 못했어요.");
@@ -294,9 +400,19 @@ public class GeminiTtsClient {
      *
      * <p>3.8 모델은 WAV(RIFF 헤더 포함)를 주고 3.1 preview는 raw PCM을 준다. WAV면 헤더를 벗긴다.
      * 헤더를 소리로 이어 붙이면 앞에 잡음이 끼고 길이 계산이 틀어진다.
+     *
+     * <p>Vertex generateContent는 {"candidates":[{"content":{"parts":[{"inlineData":{"data":"<base64 WAV>"}}]}}]} 모양이다.
      */
     private byte[] decodeAudioData(byte[] responseBody) throws Exception {
         JsonNode payload = objectMapper.readTree(responseBody);
+        for (JsonNode candidate : payload.path("candidates")) {
+            for (JsonNode part : candidate.path("content").path("parts")) {
+                String base64 = part.path("inlineData").path("data").asText(null);
+                if (base64 != null && !base64.isBlank()) {
+                    return stripWavHeader(Base64.getDecoder().decode(base64));
+                }
+            }
+        }
         for (JsonNode step : payload.path("steps")) {
             for (JsonNode content : step.path("content")) {
                 String base64 = content.path("data").asText(null);
