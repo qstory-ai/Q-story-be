@@ -2,7 +2,8 @@
 #
 # 배포는 가비아 서버가 직접 한다(ops/gabia/autodeploy.sh). 배포 서버는 main, 개발 서버는 develop 끝 커밋의 이 워크플로 test 결과를 보고
 # 통과한 커밋만 배포하고, 결과를 디스코드 #배포로 보낸다. Grafana 알림 규칙은 grafana-alerting.yml이 맡는다.
-# 테스트는 DB·외부 API 없이 도는 단위 테스트라 시크릿을 쓰지 않는다. 실패하면 HTML 테스트 리포트를 Artifacts로 올린다.
+# 단위 테스트와 별도 PostgreSQL의 체험 통합 테스트를 실행한다. 외부 API·운영 시크릿은 쓰지 않는다.
+# 실패하면 HTML 테스트 리포트를 Artifacts로 올린다.
 name: ci
 
 on:
@@ -22,6 +23,18 @@ jobs:
     name: test
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: qstory-test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      QSTORY_TRIAL_TEST_DB_URL: jdbc:postgresql://localhost:5432/postgres?user=postgres&password=qstory-test-only
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

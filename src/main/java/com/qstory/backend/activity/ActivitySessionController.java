@@ -31,6 +31,8 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/v1/activity-sessions")
 public class ActivitySessionController {
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.qstory.backend.trial.TrialActivityAccess trialAccess;
     private final ActivitySessionRepository sessions;
     private final ActivityTurnRepository turns;
     private final ActivityWorkRecordRepository works;
@@ -53,6 +55,7 @@ public class ActivitySessionController {
     @PostMapping("/{id}/finish")
     public Map<String, Object> finish(@PathVariable UUID id) {
         CurrentUser caller = users.currentOrNull();
+        if (trialAccess != null) trialAccess.check(id, caller);
         UUID callerId = caller == null ? null : caller.userId();
         ActivitySession session = sessions.findById(id).orElse(null);
         boolean hasWork = works.findTopBySessionIdAndActivityOrderByCreatedAtDesc(id, "REPORTER")
