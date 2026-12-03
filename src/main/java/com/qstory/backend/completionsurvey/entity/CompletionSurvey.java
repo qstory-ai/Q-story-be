@@ -1,5 +1,6 @@
 package com.qstory.backend.completionsurvey.entity;
 
+import com.qstory.backend.betaevents.TrafficType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -100,6 +101,11 @@ public class CompletionSurvey {
     /** 답을 받은 문항 버전(completion_survey_form). 예전 앱이 보낸 답은 null이다. */
     @Column(name = "form_version")
     private Integer formVersion;
+
+    /** TrafficType 값. QA·DEV 후기는 디스코드 통계와 그라파나에서 테스트로 뺀다. */
+    @Column(name = "traffic_type", nullable = false, length = 16)
+    @Builder.Default
+    private String trafficType = TrafficType.BETA;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
