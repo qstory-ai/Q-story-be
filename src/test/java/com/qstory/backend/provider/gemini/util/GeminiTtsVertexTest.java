@@ -17,6 +17,7 @@ import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.http.HttpClient;
+import java.net.http.HttpHeaders;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
@@ -26,6 +27,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Vertex AI가 켜져 있으면 먼저 Vertex로 부르고, 429·5xx·토큰 실패면 AI Studio 키로 이어서 부른다. */
 class GeminiTtsVertexTest {
@@ -67,6 +70,7 @@ class GeminiTtsVertexTest {
         assertThat(request.uri().toString()).isEqualTo(VERTEX_URL + ":generateContent");
         assertThat(request.headers().firstValue("authorization")).contains("Bearer tok");
         assertThat(request.headers().firstValue("x-goog-api-key")).isEmpty();
+        assertThat(request.headers().firstValue("X-Vertex-AI-LLM-Request-Type")).contains("shared");
         var body = objectMapper.readTree(GeminiTtsFormatTest.requestBody(request));
         assertThat(body.at("/contents/0/parts/0/text").asText()).isEqualTo("안녕");
         assertThat(body.at("/contents/0/parts/0/speechMetadata/style").asText()).isEqualTo("warm");
@@ -88,14 +92,15 @@ class GeminiTtsVertexTest {
 
             client.synthesize(new SpeechInput("안녕", null), null, 1.0, RequestDeadline.startingNow(30_000));
 
-            assertThat(sent).extracting(GeminiTtsVertexTest::route).containsExactly("vertex", "main");
+            assertThat(sent).extracting(GeminiTtsVertexTest::route).containsExactly("vertex", "vertex", "vertex", "main");
         }
     }
 
-    @Test
-    void vertexClientErrorDoesNotFallBack() throws Exception {
+    @ParameterizedTest
+    @ValueSource(ints = {400, 401, 403, 404})
+    void vertexClientErrorDoesNotFallBack(int status) throws Exception {
         List<HttpRequest> sent = new ArrayList<>();
-        HttpClient http = http(Map.of("vertex", 400, "main", 200), sent);
+        HttpClient http = http(Map.of("vertex", status, "main", 200), sent);
         GeminiTtsClient client = client(http, List.of("main"), new GeminiVertex("qstory-tts", "global", () -> "tok"));
 
         assertThatThrownBy(() -> client.synthesize(new SpeechInput("안녕", null), null, 1.0, RequestDeadline.startingNow(30_000)))
@@ -124,7 +129,7 @@ class GeminiTtsVertexTest {
         // 키가 비어 있으면 빈 키로 부르지 않고 Vertex 결과로 끝난다.
         assertThatThrownBy(() -> client.synthesize(new SpeechInput("안녕", null), null, 1.0, RequestDeadline.startingNow(30_000)))
                 .isInstanceOf(ProviderException.class);
-        assertThat(sent).extracting(GeminiTtsVertexTest::route).containsExactly("vertex");
+        assertThat(sent).extracting(GeminiTtsVertexTest::route).containsExactly("vertex", "vertex", "vertex");
     }
 
     @Test
@@ -160,12 +165,61 @@ class GeminiTtsVertexTest {
     void readsServiceAccountSettings() {
         AppProperties config = mock(AppProperties.class, RETURNS_DEEP_STUBS);
         when(config.providers().gemini()).thenReturn(gemini("not-json", null));
-        assertThat(new GeminiVertex(config, objectMapper).enabled()).isFalse();
+        assertThatThrownBy(() -> new GeminiVertex(config, objectMapper)).isInstanceOf(IllegalStateException.class);
 
         when(config.providers().gemini()).thenReturn(gemini(null, null));
         assertThat(new GeminiVertex(config, objectMapper).enabled()).isFalse();
         assertThat(gemini("{}", null).ttsConfigured()).isTrue();
         assertThat(new AppProperties.Gemini(null, MODEL, null, "Sulafat", null, null, null, null, null).ttsConfigured()).isFalse();
+    }
+
+    @Test
+    void projectWithAdcEnablesTtsAndPrefetchWithoutApiKeys() {
+        AppProperties config = mock(AppProperties.class, RETURNS_DEEP_STUBS);
+        var gemini = new AppProperties.Gemini(null, MODEL, null, "Fenrir", null, null, null, "q-story-e9d78", "global");
+        when(config.providers().gemini()).thenReturn(gemini);
+        assertThat(gemini.ttsConfigured()).isTrue();
+        assertThat(gemini.prefetchConfigured()).isTrue();
+        assertThat(new GeminiVertex(config, objectMapper).enabled()).isTrue();
+    }
+
+    @Test
+    void retryAfterAndDeadlineLimitRetries() {
+        var headers = HttpHeaders.of(Map.of("Retry-After", List.of("20")), (k, v) -> true);
+        assertThat(VertexRetryPolicy.delayMillis(429, headers, 0, RequestDeadline.startingNow(5000))).isEqualTo(-1);
+        assertThat(VertexRetryPolicy.delayMillis(429, headers, 0, RequestDeadline.startingNow(30000))).isEqualTo(20000);
+        assertThat(VertexRetryPolicy.delayMillis(401, headers, 0, RequestDeadline.startingNow(30000))).isEqualTo(-1);
+        assertThat(VertexRetryPolicy.delayMillis(503, headers, 2, RequestDeadline.startingNow(30000))).isEqualTo(-1);
+    }
+
+    @Test
+    void authenticationErrorsAreRedacted() {
+        var vertex = new GeminiVertex("q-story-e9d78", "global", () -> { throw new IOException("private-key"); });
+        assertThatThrownBy(vertex::accessToken).isInstanceOf(IOException.class)
+                .hasMessage("Vertex authentication failed").hasNoCause();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void capacityRetryCanRecoverWithoutCallingDeveloperApi(boolean streaming) throws Exception {
+        List<HttpRequest> sent = new ArrayList<>();
+        var status = new java.util.HashMap<>(Map.of("vertex", 429, "main", 200));
+        HttpClient http = http(status, sent);
+        AtomicInteger calls = new AtomicInteger();
+        var vertex = new GeminiVertex("qstory-tts", "global", () -> {
+            if (calls.incrementAndGet() == 2) status.put("vertex", 200);
+            return "tok";
+        });
+        var client = new GeminiTtsClient(http, objectMapper, config(), MODEL, List.of("main"), streaming, null, vertex);
+        if (streaming) {
+            try (var stream = client.synthesizeStream(new SpeechInput("안녕", null), "Fenrir", 1,
+                    RequestDeadline.startingNow(10_000)).stream()) {
+                assertThat(stream.readAllBytes()).containsExactly(7, 7);
+            }
+        } else {
+            client.synthesize(new SpeechInput("안녕", null), "Fenrir", 1, RequestDeadline.startingNow(10_000));
+        }
+        assertThat(sent).extracting(GeminiTtsVertexTest::route).containsExactly("vertex", "vertex");
     }
 
     private static AppProperties.Gemini gemini(String serviceAccount, String location) {
@@ -202,6 +256,7 @@ class GeminiTtsVertexTest {
             byte[] bytes = json.getBytes(StandardCharsets.UTF_8);
             HttpResponse response = mock(HttpResponse.class);
             when(response.statusCode()).thenReturn(status);
+            when(response.headers()).thenReturn(HttpHeaders.of(Map.of(), (k, v) -> true));
             when(response.body()).thenReturn(stream ? new ByteArrayInputStream(bytes) : bytes);
             return response;
         });
