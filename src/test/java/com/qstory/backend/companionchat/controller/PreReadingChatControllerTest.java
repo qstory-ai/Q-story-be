@@ -43,7 +43,8 @@ class PreReadingChatControllerTest {
 
     private void story(List<String> activities) {
         StoryManifest story = new StoryManifest("SLEEP", "sleep", "나 대신 좀 자 줘!", "v1", "INTERNAL",
-                "p1", "r1", "n1", Map.of(), "c1", Map.of(), false,
+                "p1", "r1", "n1", Map.of(), "c1", Map.of("GUIDE", new com.qstory.backend.story.CastEntry(
+                        "SLEEP-SPK-GUIDE", "guide", "큐돌이", "Fenrir", null, null, null)), false,
                 "https://example.test/real-cover.webp", null, null,
                 new StoryCatalogExtras(null, List.of(), activities, List.of()));
         when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
@@ -60,6 +61,10 @@ class PreReadingChatControllerTest {
         MockHttpServletResponse response = new MockHttpServletResponse();
         controller.sendMessage(request(), response);
         verify(registry).resolveCompanionChatContext("SLEEP", "PRE-READING", null, null);
+        // 서버가 직접 음성을 붙이는 요청도 내레이터/요청된 두두가 아니라 큐돌이로 합성한다.
+        verify(pipeline).respond(argThat(context -> context.primarySpeakerId().equals("SLEEP-SPK-GUIDE")
+                        && context.allowedSpeakerIds().equals(List.of("SLEEP-SPK-GUIDE"))),
+                any(), anyString(), any(), isNull(), eq(false), any(), isNull());
         assertThat(response.getStatus()).isEqualTo(200);
         assertThat(response.getContentAsString(StandardCharsets.UTF_8)).contains("PRE_READING");
         verify(registry, never()).inviteAnchor(any(), anyString(), anyString());

@@ -93,7 +93,7 @@ class RobotChatControllerTest {
     }
 
     @Test
-    void authorAndRobotRepliesUseTheGuideVoiceWhenTheStoryHasOne() {
+    void qdoriActivityRepliesUseTheGuideVoiceWhenTheStoryHasOne() {
         var guide = new com.qstory.backend.story.CastEntry("SLEEP-SPK-GUIDE", "guide", "큐돌이", "Fenrir", null, null, null);
         var narrator = new com.qstory.backend.story.CastEntry("SLEEP-SPK-NARRATOR", "narrator", "이야기꾼 Q", "Sulafat", null, null, null);
         StoryManifest withGuide = new StoryManifest("SLEEP", "sleep", "나 대신 좀 자 줘!", "v1", "INTERNAL",
@@ -101,7 +101,7 @@ class RobotChatControllerTest {
                 null, null, null, new StoryCatalogExtras(null, List.of(), List.of("AUTHOR", "ROBOT", "REPORTER"), List.of()));
         var narratorContext = new ResolvedCompanionContext(withGuide, "AUTHOR", "SLEEP-SPK-NARRATOR",
                 List.of("SLEEP-SPK-NARRATOR"), List.of(), List.of(), null, null);
-        for (String activity : List.of("AUTHOR", "ROBOT")) {
+        for (String activity : List.of("PRE_READING", "AUTHOR", "ROBOT")) {
             var dialogue = com.qstory.backend.companionchat.DialogueInput.fromBody(json("{\"activity\":\"" + activity + "\"}"));
             var resolved = CompanionChatController.guideVoice(dialogue, narratorContext);
             assertThat(resolved.primarySpeakerId()).isEqualTo("SLEEP-SPK-GUIDE");
