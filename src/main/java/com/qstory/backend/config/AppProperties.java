@@ -127,7 +127,7 @@ public record AppProperties(
      */
     public record Gemini(
             String apiKey, String ttsModel, String narrationTtsModel, String ttsVoice, String prefetchApiKey,
-            String fallbackApiKey) {
+            String fallbackApiKey, String vertexServiceAccountJson, String vertexProjectId, String vertexLocation) {
         /**
          * 기본 키 다음에 예비 키를 적힌 순서대로 붙인 목록. 예비 키는 쉼표로 여러 개 적는다(GEMINI_API_KEY_FALLBACK=a,b,c).
          * 지금 키가 429(하루 한도)면 다음 키로 넘어가고, 마지막 키 다음은 다시 기본 키다. 빈 값과 겹치는 키는 뺀다.
@@ -149,13 +149,18 @@ public record AppProperties(
             return notBlank(narrationTtsModel) ? narrationTtsModel : ttsModel;
         }
 
-        public boolean ttsConfigured() {
-            return notBlank(apiKey) && notBlank(ttsModel) && notBlank(ttsVoice);
+        /** Vertex AI 서비스 계정 키가 있으면 TTS를 Vertex로 먼저 부른다(GeminiVertex). 키 형식 검사는 GeminiVertex가 한다. */
+        public boolean vertexConfigured() {
+            return notBlank(vertexServiceAccountJson);
         }
 
-        /** 선택지 음성 미리 만들기(prefetch) 전용 키 - 비어 있으면 prefetch 요청은 409 PREFETCH_DISABLED. */
+        public boolean ttsConfigured() {
+            return (notBlank(apiKey) || vertexConfigured()) && notBlank(ttsModel) && notBlank(ttsVoice);
+        }
+
+        /** 선택지 음성 미리 만들기(prefetch) 전용 키 - 이 키도 Vertex도 없으면 prefetch 요청은 409 PREFETCH_DISABLED. */
         public boolean prefetchConfigured() {
-            return notBlank(prefetchApiKey) && notBlank(ttsModel) && notBlank(ttsVoice);
+            return (notBlank(prefetchApiKey) || vertexConfigured()) && notBlank(ttsModel) && notBlank(ttsVoice);
         }
     }
 

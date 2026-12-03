@@ -36,7 +36,7 @@ class NarrationPipelinePrefetchTest {
 
     private NarrationPipelineService pipeline(String prefetchKey) {
         AppProperties config = mock(AppProperties.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
-        when(config.providers().gemini()).thenReturn(new AppProperties.Gemini("main-key", "model", "narration-model", "voice", prefetchKey, null));
+        when(config.providers().gemini()).thenReturn(new AppProperties.Gemini("main-key", "model", "narration-model", "voice", prefetchKey, null, null, null, null));
         when(voiceCast.buildGeminiTtsPerformanceInput(anyString(), anyString(), anyString())).thenReturn(new SpeechInput("text", "warm"));
         when(cast.voice()).thenReturn("Sulafat");
         return new NarrationPipelineService(config, mainClient, prefetchClient, voiceCast);

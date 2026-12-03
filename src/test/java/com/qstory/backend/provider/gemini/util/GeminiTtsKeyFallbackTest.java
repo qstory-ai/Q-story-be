@@ -111,7 +111,7 @@ class GeminiTtsKeyFallbackTest {
     }
 
     private static AppProperties.Gemini gemini(String key, String fallback) {
-        return new AppProperties.Gemini(key, "model", null, "Sulafat", null, fallback);
+        return new AppProperties.Gemini(key, "model", null, "Sulafat", null, fallback, null, null, null);
     }
 
     private GeminiTtsClient client(HttpClient http, List<String> keys) {

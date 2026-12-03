@@ -205,6 +205,14 @@ qstory:
       tts-voice: ${GEMINI_TTS_VOICE:Sulafat}
       # 선택지 음성 미리 만들기 전용 키(기본 키의 하루 한도와 분리). 비면 prefetch 요청은 TTS 호출 없이 409.
       prefetch-api-key: ${GEMINI_TTS_PREFETCH_API_KEY:}
+      # Vertex AI(Google Cloud)로 TTS 부르기. 서비스 계정 키 JSON 원문 또는 그 base64(Vertex AI 사용자 역할).
+      # 있으면 모든 TTS 인스턴스가 Vertex를 먼저 부르고, 429·5xx면 위의 AI Studio 키로 넘어간다. 비우면 키만 쓴다.
+      # AI Studio 키는 3.8-flash-tts가 프로젝트당 하루 100회라 운영에서 찼다(2026-12-03). Vertex는 종량제라 하루 횟수 한도가 없다.
+      vertex-service-account-json: ${GEMINI_VERTEX_SERVICE_ACCOUNT_JSON:}
+      # 비우면 서비스 계정 JSON의 project_id.
+      vertex-project-id: ${GEMINI_VERTEX_PROJECT_ID:}
+      # global(기본), us, eu 또는 리전 이름.
+      vertex-location: ${GEMINI_VERTEX_LOCATION:global}
     oauth:
       # 둘 다 "비밀값"이 아니다 - client-id/app-id는 프론트 SDK 초기화에도 그대로 노출되는
       # 공개 식별자다(실제 시크릿은 아래 verifier들이 provider의 토큰 검증 엔드포인트만 호출해서
