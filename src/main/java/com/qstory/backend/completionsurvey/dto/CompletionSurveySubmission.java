@@ -21,4 +21,8 @@ public record CompletionSurveySubmission(
         String contact,
         String contactConsent,
         /** 화면이 그린 문항 버전(GET /v1/completion-surveys/form). 예전 앱은 보내지 않는다. */
-        Integer formVersion) {}
+        Integer formVersion,
+        /** 새 전화 인터뷰 문항: YES / NO / SKIPPED. null은 구버전 체험단 양식이다. */
+        String interviewParticipation,
+        String interviewPhone,
+        Boolean interviewContactConsent) {}

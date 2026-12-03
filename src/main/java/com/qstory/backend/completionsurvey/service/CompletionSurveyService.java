@@ -92,6 +92,12 @@ public class CompletionSurveyService {
         }
     }
 
+    /** 새 클라이언트만 인터뷰 문항을 요청한다. 구버전 앱에는 기존 활성 양식을 유지한다. */
+    @Transactional(readOnly = true)
+    public Optional<CompletionSurveyFormResponse> interviewForm() {
+        return findForm(2).map(form -> new CompletionSurveyFormResponse(form.getVersion(), form.getContent()));
+    }
+
     @Transactional
     public void submit(CompletionSurveySubmission submission) {
         String storyId = requireText(submission.storyId(), 64, "storyId가 없어요.");
@@ -124,12 +130,22 @@ public class CompletionSurveyService {
                 submission.reviewUsageConsent(),
                 options(questions, "reviewUsageConsent", REVIEW_USAGE_CONSENT_OPTIONS, OPTION_LENGTH),
                 "후기 사용 동의 여부를 선택해 주세요.");
-        String wantsNextStories = requireOneOf(
+        boolean interviewForm = submission.interviewParticipation() != null;
+        String participation = interviewForm ? requireOneOf(submission.interviewParticipation(),
+                Set.of("YES", "NO", "SKIPPED"), "인터뷰 참여 여부를 다시 선택해 주세요.") : null;
+        boolean optedIn = "YES".equals(participation);
+        String phone = optedIn ? requirePhone(submission.interviewPhone()) : null;
+        if (optedIn && !Boolean.TRUE.equals(submission.interviewContactConsent())) {
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED,
+                    "전화 인터뷰를 신청하려면 휴대전화 번호 수집·이용 및 연락에 동의해 주세요.");
+        }
+        // 구버전 앱의 체험단 답변은 기존 칸에 보존한다. 새 인터뷰 목적과 섞거나 동의로 간주하지 않는다.
+        String wantsNextStories = interviewForm ? null : requireOneOf(
                 submission.wantsNextStories(),
                 options(questions, "wantsNextStories", WANTS_NEXT_STORIES_OPTIONS, OPTION_LENGTH),
                 "다음 이야기 체험 의향을 선택해 주세요.");
-        String contact = optionalText(submission.contact(), 254);
-        String contactConsent = requireOneOf(
+        String contact = interviewForm ? null : optionalText(submission.contact(), 254);
+        String contactConsent = interviewForm ? null : requireOneOf(
                 submission.contactConsent(), options(questions, "contactConsent", CONTACT_CONSENT_OPTIONS, OPTION_LENGTH),
                 "연락처 수집 동의 여부를 선택해 주세요.");
 
@@ -150,9 +166,25 @@ public class CompletionSurveyService {
                 .wantsNextStories(wantsNextStories)
                 .contact(contact)
                 .contactConsent(contactConsent)
+                .interviewParticipation(participation)
+                .interviewPhone(phone)
+                .interviewContactConsent(interviewForm ? optedIn : null)
+                .interviewConsentVersion(optedIn ? "PHONE_INTERVIEW_V1" : null)
                 .formVersion(form.map(CompletionSurveyForm::getVersion).orElse(null))
                 .createdAt(Instant.now())
                 .build());
+    }
+
+    private String requirePhone(String value) {
+        String raw = value == null ? "" : value.trim();
+        if (raw.length() > 32 || !raw.matches("[0-9\\s-]+")) {
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "연락받으실 휴대전화 번호를 확인해 주세요.");
+        }
+        String phone = raw.replaceAll("[\\s-]", "");
+        if (!phone.matches("010[0-9]{8}")) {
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "010으로 시작하는 휴대전화 번호 11자리를 입력해 주세요.");
+        }
+        return phone;
     }
 
     private Optional<CompletionSurveyForm> findForm(Integer version) {
