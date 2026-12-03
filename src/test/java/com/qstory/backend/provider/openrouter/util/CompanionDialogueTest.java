@@ -130,6 +130,16 @@ class CompanionDialogueTest {
 
         assertThat(prompt).contains("아이의 경험과 상상을 듣는 질문초대");
         assertThat(prompt).contains("이야기에서 같이 보자");
+        // QA 12-03: 개입 질문 답에 한두 번은 이어 묻고, 아이 방법이 이야기에 나올 것처럼 말하지 않는다.
+        assertThat(prompt).contains("그 답에서 이어지는 구체적인 질문 하나로 대화를 잇는다");
+        assertThat(prompt).contains("아이가 낸 방법이나 생각이 이야기에 나올 것처럼 말하지 않는다");
+    }
+
+    @Test
+    void helpFollowsTheLatestQuestionAndAnswer() {
+        String prompt = client.companionSystemPrompt(request(withHelp("HG-Q-C"), anchorC()));
+        assertThat(prompt).contains("마지막 질문과 아이의 마지막 답에 맞춘다");
+        assertThat(prompt).contains("같은 도움을 또 누르면 앞 도움과 다른 단서를 준다");
     }
 
     private static DialogueInput withHelp(String anchorId) {
