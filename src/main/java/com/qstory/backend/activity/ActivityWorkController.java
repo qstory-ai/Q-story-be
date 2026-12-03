@@ -157,12 +157,15 @@ public class ActivityWorkController {
         return Map.of("question", question, "version", OpenRouterClient.ACTIVITY_QUESTION_VERSION);
     }
 
-    public record HintRequest(String activity, String selection, UUID sessionId) {}
+    public record HintRequest(String activity, String selection, UUID sessionId, String angle) {
+        public HintRequest(String activity, String selection, UUID sessionId) { this(activity, selection, sessionId, null); }
+    }
 
     /** 꼬마 기자단 힌트. 이 세션에서 이미 한 질문(원장)과 겹치지 않는 예시 질문 두 개를 AI가 만든다. */
     @PostMapping("/activity-hints")
     public Map<String, Object> hints(@PathVariable String storyId, @RequestBody HintRequest input) {
-        if (!"REPORTER".equals(input.activity()) || input.selection() == null || input.selection().isBlank() || input.sessionId() == null)
+        if (input == null || !"REPORTER".equals(input.activity()) || input.selection() == null || input.selection().isBlank() || input.sessionId() == null
+                || (input.angle() != null && input.angle().length() > 240))
             throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "힌트를 준비할 인터뷰를 확인해 줘.");
         CurrentUser caller = users.currentOrNull();
         var story = stories.resolveCompanionChatContext(storyId, "REPORTER", null, caller).story();
@@ -171,7 +174,7 @@ public class ActivityWorkController {
         var cast = guest(story, input.selection());
         var asked = reader.read(input.sessionId(), "REPORTER", caller).turns().stream()
                 .map(turn -> new OpenRouterClient.ReporterInterview(turn.question(), turn.answer())).toList();
-        List<String> hints = ai.generateReporterHints(story.title(), context.facts(story), cast.displayName(), asked,
+        List<String> hints = ai.generateReporterHints(story.title(), context.facts(story), cast.displayName(), asked, input.angle(),
                 RequestDeadline.startingNow(config.requestTimeoutMs()));
         return Map.of("hints", hints, "version", OpenRouterClient.REPORTER_HINT_VERSION);
     }
