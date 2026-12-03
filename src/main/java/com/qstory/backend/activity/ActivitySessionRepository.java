@@ -28,6 +28,17 @@ public interface ActivitySessionRepository extends JpaRepository<ActivitySession
     /** 보호자가 연결된 학생의 세션을 볼 때. 학생 id 목록은 서버가 연결 관계로 정한다. */
     List<ActivitySession> findTop200ByTutorStudentIdInOrderByStartedAtDesc(List<UUID> studentIds);
 
+    /** Exact report links must remain readable even after 200 newer activities. The server supplies linked ids. */
+    @Query(value = """
+            select s.* from public.activity_session s
+            where (s.user_id = :userId or s.tutor_student_id in (:studentIds))
+              and exists (select 1 from public.activity_work w where w.session_id = s.id
+                and w.layout ->> 'readingSessionRef' = :readingRef)
+            order by s.started_at desc
+            """, nativeQuery = true)
+    List<ActivitySession> findForReadingReport(@Param("userId") UUID userId,
+            @Param("studentIds") List<UUID> studentIds, @Param("readingRef") String readingRef);
+
     @Modifying
     @Query("delete from ActivitySession s where s.userId = :userId")
     int deleteAllByUserId(@Param("userId") UUID userId);

@@ -134,11 +134,11 @@ class ReporterActivityRecordTest {
         given();
         when(ledger.findTop40BySessionIdAndActivityAndUserIdOrderByRecordedAtDesc(session, "REPORTER", parent.userId())).thenReturn(List.of(
                 row(ConversationRecordKind.COMPANION_TURN, "왜 잠을 안 자?", "아까워서.", "ANSWER")));
-        when(ai.generateReporterHints(anyString(), anyString(), anyString(), anyList(), any())).thenReturn(List.of("꿈은 꿔?"));
+        when(ai.generateReporterHints(anyString(), anyString(), anyString(), anyList(), isNull(), any())).thenReturn(List.of("꿈은 꿔?"));
         assertThat(controller.hints("SLEEP", new ActivityWorkController.HintRequest("REPORTER", "SLEEP-SPK-DUDU", session)))
                 .containsEntry("hints", List.of("꿈은 꿔?"));
         verify(ai).generateReporterHints(eq("나 대신 좀 자 줘!"), eq("등록된 대본"), eq("두두"),
-                eq(List.of(new OpenRouterClient.ReporterInterview("왜 잠을 안 자?", "아까워서."))), any());
+                eq(List.of(new OpenRouterClient.ReporterInterview("왜 잠을 안 자?", "아까워서."))), isNull(), any());
     }
 
     @Test void articleLabelsCountInKorean() {

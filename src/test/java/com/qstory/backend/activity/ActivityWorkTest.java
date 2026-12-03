@@ -270,7 +270,7 @@ class ActivityWorkTest {
         order.verify(images).generateAsync(eq(job), prompt.capture(), eq(List.of()), any());
         order.verify(ai).generateActivityWork(eq("ROBOT"), anyString(), anyString(), anyList(), any());
         assertThat((String) prompt.getValue().get())
-                .startsWith("A gentle children's picture book illustration.").endsWith("A robot on wheels")
+                .contains("hand-drawn 2D").contains("Respect the child's").endsWith("A robot on wheels")
                 .doesNotContain("unused");
     }
     @Test void authorWorkReusesTheTurnPicturesInsteadOfDrawingAgain() throws Exception {

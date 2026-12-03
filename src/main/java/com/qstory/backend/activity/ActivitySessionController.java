@@ -38,12 +38,15 @@ public class ActivitySessionController {
     private final ActivityReportMailService mailer;
     private final TutorStudentRepository students;
     private final CurrentUserResolver users;
+    private final com.qstory.backend.realtimeimage.repository.RealtimeImageRepository images;
 
     public ActivitySessionController(ActivitySessionRepository sessions, ActivityTurnRepository turns,
             ActivityWorkRecordRepository works, ActivityReportMailRepository mails, ActivityReportMailService mailer,
-            TutorStudentRepository students, CurrentUserResolver users) {
+            TutorStudentRepository students, CurrentUserResolver users,
+            com.qstory.backend.realtimeimage.repository.RealtimeImageRepository images) {
         this.sessions = sessions; this.turns = turns; this.works = works; this.mails = mails;
         this.mailer = mailer; this.students = students; this.users = users;
+        this.images = images;
     }
 
     /** 익명 체험도 마칠 수 있다(세션도 익명일 때). 메일은 로그인한 활동만 보낸다. */
@@ -72,12 +75,23 @@ public class ActivitySessionController {
     @GetMapping
     @Transactional(readOnly = true)
     public Map<String, Object> list(@RequestParam(required = false) String activity,
-            @RequestParam(required = false) UUID childId, @RequestParam(required = false) UUID tutorStudentId) {
+            @RequestParam(required = false) UUID childId, @RequestParam(required = false) UUID tutorStudentId,
+            @RequestParam(required = false) String readingSessionRef) {
         CurrentUser caller = users.require();
         if (activity != null && !ActivitySessionRecorder.ACTIVITIES.contains(activity))
             throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "활동 이름을 확인해 주세요.");
         List<ActivitySession> rows = new ArrayList<>(sessions.findTop200ByUserIdOrderByStartedAtDesc(caller.userId()));
         List<UUID> linked = linkedStudents(caller);
+        if (readingSessionRef != null && !readingSessionRef.matches("[a-f0-9]{64}"))
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "독서 기록을 확인해 주세요.");
+        Set<UUID> exactIds = new java.util.HashSet<>();
+        if (readingSessionRef != null) {
+            List<ActivitySession> exact = sessions.findForReadingReport(caller.userId(),
+                    linked.isEmpty() ? List.of(new UUID(0, 0)) : linked, readingSessionRef);
+            exact.forEach(row -> exactIds.add(row.getId()));
+            rows.removeIf(row -> exactIds.contains(row.getId()));
+            rows.addAll(exact);
+        }
         if (!linked.isEmpty()) {
             Set<UUID> seen = new java.util.HashSet<>(rows.stream().map(ActivitySession::getId).toList());
             sessions.findTop200ByTutorStudentIdInOrderByStartedAtDesc(linked).stream()
@@ -88,8 +102,16 @@ public class ActivitySessionController {
                 .filter(row -> activity == null || activity.equals(row.getActivity()))
                 .filter(row -> childId == null || childId.equals(row.getChildId()))
                 .filter(row -> tutorStudentId == null || tutorStudentId.equals(row.getTutorStudentId()))
-                .map(ActivitySessionController::summary).toList();
+                .map(row -> {
+                    var item = summary(row);
+                    if (exactIds.contains(row.getId())) item.put("readingSessionRef", readingSessionRef);
+                    return item;
+                }).toList();
         return Map.of("sessions", items);
+    }
+
+    public Map<String, Object> list(String activity, UUID childId, UUID tutorStudentId) {
+        return list(activity, childId, tutorStudentId, null);
     }
 
     @GetMapping("/{id}")
@@ -101,6 +123,19 @@ public class ActivitySessionController {
         boolean linkedParent = session.getTutorStudentId() != null && linkedStudents(caller).contains(session.getTutorStudentId());
         if (!owner && !linkedParent) throw notFound();
         var result = summary(session);
+        // Only read media after the session ownership/linked-student check. Never generate on report reads.
+        result.put("images", images.findBySessionIdAndStoryIdAndKindOrderByCreatedAtAsc(id, session.getStoryId(),
+                com.qstory.backend.realtimeimage.RealtimeImageKind.ACTIVITY).stream()
+                .filter(image -> ("ACTIVITY-" + session.getActivity()).equals(image.getAnchorId())
+                        || ("AUTHOR".equals(session.getActivity()) && "ACTIVITY-AUTHOR-TURN".equals(image.getAnchorId())))
+                .map(image -> {
+                    var item = new LinkedHashMap<String, Object>();
+                    item.put("id", image.getId());
+                    item.put("status", image.getStatus());
+                    item.put("createdAt", image.getCreatedAt());
+                    item.put("imageUrl", image.getStatus() == com.qstory.backend.realtimeimage.RealtimeImageStatus.READY ? image.getImageUrl() : null);
+                    return item;
+                }).toList());
         result.put("thought", session.getThought());
         result.put("turns", turns.findBySessionIdOrderBySeqAsc(id).stream().map(turn -> {
             var item = new LinkedHashMap<String, Object>();

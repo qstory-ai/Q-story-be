@@ -48,6 +48,7 @@ public record StoryCompletionDetail(
          * 회차에 기록을 덧붙이려 들 수 있다). 화면의 회차 코드는 sessionCode를 쓴다.
          */
         UUID sessionId,
+        String readingSessionRef,
         /** 리포트 맨 아래 UT 회차 코드(회차 id 앞 6자, 대문자) - 보는 사람 모두에게 준다(Q-40). 회차가 없으면 null. */
         String sessionCode) {
 
@@ -91,6 +92,7 @@ public record StoryCompletionDetail(
                 analysis,
                 linkedChildren,
                 includeSessionId ? completion.getSessionId() : null,
+                com.qstory.backend.common.util.ReadingSessionRef.of(completion.getSessionId()),
                 sessionCode(completion.getSessionId()));
     }
 

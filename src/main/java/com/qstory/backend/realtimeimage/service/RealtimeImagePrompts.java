@@ -24,7 +24,7 @@ public final class RealtimeImagePrompts {
     public static final String ATTEMPT_PROMPT_VERSION = "REALTIME_IMAGE_ATTEMPT_V1";
 
     /** 동화작가 답마다 그리는 그림 프롬프트 판. authorTurnPrompt 글을 바꾸면 올린다. */
-    public static final String AUTHOR_TURN_PROMPT_VERSION = "REALTIME_IMAGE_AUTHOR_TURN_V1";
+    public static final String AUTHOR_TURN_PROMPT_VERSION = "REALTIME_IMAGE_AUTHOR_TURN_V2";
 
     private static final int MAX_PROMPT_CHARS = 5_000;
     private static final int MAX_SCENE_CHARS = 700;
@@ -60,7 +60,7 @@ public final class RealtimeImagePrompts {
             return null;
         }
         return switch (kind) {
-            case ACTIVITY -> "ACTIVITY_IMAGE_V1";
+            case ACTIVITY -> "ACTIVITY_IMAGE_V2";
             case BRANCH -> BRANCH_PROMPT_VERSION;
             case ATTEMPT -> ATTEMPT_PROMPT_VERSION;
         };
@@ -119,6 +119,8 @@ public final class RealtimeImagePrompts {
         lines.add("Create one illustration for a children's picture book (ages 5-9) that a child is inventing out loud with a friendly helper.");
         lines.add("ART STYLE: match the attached reference illustration exactly - same linework, coloring, shading and character designs. "
                 + "Hand-drawn 2D storybook look; no photorealism, no 3D render, no glossy digital finish.");
+        lines.add("CAST CONTINUITY: depict each named character once in this single scene; reference pictures show the same character, "
+                + "not additional people. Keep their face, outfit and proportions consistent. Only show a duplicate or twins if the child explicitly imagines them.");
         if (hasPreviousTurn) {
             lines.add("CONTINUITY: the last attached picture is the previous page the child imagined. Keep its characters, places and "
                     + "new inventions looking the same, and show what happens next.");
