@@ -25,7 +25,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 public class ActivitySessionRecorder {
     private static final Logger log = LoggerFactory.getLogger(ActivitySessionRecorder.class);
-    static final Set<String> ACTIVITIES = Set.of("REPORTER", "AUTHOR", "ROBOT");
+    static final Set<String> ACTIVITIES = Set.of("PRE_READING", "REPORTER", "AUTHOR", "ROBOT");
 
     private final ActivitySessionRepository sessions;
     private final ActivityTurnRepository turns;
@@ -97,10 +97,11 @@ public class ActivitySessionRecorder {
                 who.tutorStudentId(), who.lessonId(), Instant.now());
         ActivitySession session = sessions.findById(who.sessionId()).orElse(null);
         if (session == null) return null;
-        if (!Objects.equals(session.getUserId(), who.userId()) || !session.getActivity().equals(activity)) {
+        if (!Objects.equals(session.getUserId(), who.userId()) || !session.getActivity().equals(activity) || !session.getStoryId().equals(storyId)) {
             log.warn("activity-session.mismatch activity={} reason=owner-or-activity", activity);
             return null;
         }
+        if ("NOT_STARTED".equals(session.getStatus())) session.setStatus(ActivitySession.IN_PROGRESS);
         return session;
     }
 

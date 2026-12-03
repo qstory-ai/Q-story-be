@@ -15,6 +15,8 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class ActivityRecordReader {
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.qstory.backend.trial.TrialActivityAccess trialAccess;
     private final ConversationRecordRepository records;
 
     public ActivityRecordReader(ConversationRecordRepository records) { this.records = records; }
@@ -28,6 +30,7 @@ public class ActivityRecordReader {
     }
 
     public Session read(UUID sessionId, String activity, CurrentUser caller) {
+        if (trialAccess != null) trialAccess.check(sessionId, caller);
         List<ConversationRecord> rows = caller == null
                 ? records.findTop40BySessionIdAndActivityAndUserIdIsNullOrderByRecordedAtDesc(sessionId, activity)
                 : records.findTop40BySessionIdAndActivityAndUserIdOrderByRecordedAtDesc(sessionId, activity, caller.userId());

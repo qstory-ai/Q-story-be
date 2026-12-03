@@ -26,6 +26,7 @@ class AccountErasureCoverageTest {
 
     /** 테이블.컬럼 → 탈퇴 때 어떻게 되는지. */
     private static final Map<String, String> HANDLED = Map.ofEntries(
+            Map.entry("trial_session.user_id", "삭제 - 체험 체크포인트·연결 키, 신청서의 trial_id도 해제"),
             Map.entry("app_user.qa_reviewed_by", "보존 - QA 권한 승인·중지 처리 이력, 관리자 계정은 익명화"),
             Map.entry("story_revision.author_id", "보존 - 내부(STAFF) 작품 편집 이력. 개인 정보 없음, 계정은 익명화"),
             Map.entry("password_reset_token.user_id", "삭제"),

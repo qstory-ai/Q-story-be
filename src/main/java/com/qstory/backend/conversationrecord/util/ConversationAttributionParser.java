@@ -18,8 +18,11 @@ import org.springframework.stereotype.Component;
  */
 @Component
 public class ConversationAttributionParser {
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.qstory.backend.trial.TrialActivityAccess trialAccess;
 
     public ConversationAttribution fromBody(JsonNode body, ConversationInputMode defaultMode, CurrentUser callerOrNull) {
+        if (trialAccess != null) trialAccess.check(uuidOrNull(text(body, "sessionId") != null ? text(body, "sessionId") : text(body, "conversationId")), callerOrNull);
         return ConversationAttribution.of(
                 uuidOrNull(text(body, "sessionId")),
                 uuidOrNull(text(body, "childId")),
@@ -31,6 +34,7 @@ public class ConversationAttributionParser {
 
     public ConversationAttribution fromHeaders(
             HttpServletRequest request, ConversationInputMode defaultMode, CurrentUser callerOrNull) {
+        if (trialAccess != null) trialAccess.check(uuidOrNull(request.getHeader("x-qstory-session-id")), callerOrNull);
         return ConversationAttribution.of(
                 uuidOrNull(request.getHeader("x-qstory-session-id")),
                 uuidOrNull(request.getHeader("x-qstory-child-id")),

@@ -34,6 +34,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class PlaySessionService {
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.qstory.backend.trial.TrialActivityAccess trialAccess;
 
     static final int MAX_TURNS_PER_REQUEST = 50;
     static final int MAX_TEXT = 500;
@@ -58,6 +60,18 @@ public class PlaySessionService {
     /** 대화 줄을 받아 저장하고, 지금까지 저장된 가장 큰 seq를 돌려준다. */
     @Transactional
     public int appendTurns(CurrentUser caller, UUID sessionId, JsonNode body) {
+        if (trialAccess != null) trialAccess.check(sessionId, caller);
+        return append(caller, sessionId, body);
+    }
+
+    /** Checkpoint retries use the same (session, seq) keys as ordinary turn uploads. */
+    @Transactional
+    public int appendTrialTurns(CurrentUser caller, UUID sessionId, String token, JsonNode body) {
+        if (trialAccess != null) trialAccess.checkToken(sessionId, caller == null ? null : caller.userId(), token);
+        return append(caller, sessionId, body);
+    }
+
+    private int append(CurrentUser caller, UUID sessionId, JsonNode body) {
         if (body == null || !body.isObject()) {
             throw ApiException.contractError(ErrorCode.INVALID_PAYLOAD, "요청 형식이 올바르지 않아요.");
         }
@@ -254,6 +268,7 @@ public class PlaySessionService {
     @Transactional(readOnly = true)
     public Optional<String> anonymousStoryId(UUID sessionId, UUID betaSessionId) {
         if (sessionId == null || betaSessionId == null) return Optional.empty();
+        if (trialAccess != null) trialAccess.check(sessionId, null);
         List<String> rows = jdbc.queryForList(
                 "select story_id from play_session where id = ? and user_id is null and beta_session_id = ?",
                 String.class, sessionId, betaSessionId);
@@ -314,6 +329,7 @@ public class PlaySessionService {
     @Transactional
     public UUID linkForCompletion(UUID sessionId, UUID callerUserId, UUID callerBetaSessionId) {
         if (sessionId == null || callerUserId == null) return null;
+        if (trialAccess != null) trialAccess.checkOwner(sessionId, callerUserId);
         List<Owner> owners = owners(sessionId);
         if (owners.isEmpty()) return sessionId;
         Owner owner = owners.get(0);

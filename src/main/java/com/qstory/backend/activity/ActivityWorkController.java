@@ -34,6 +34,8 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/v1/stories/{storyId}")
 public class ActivityWorkController {
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.qstory.backend.trial.TrialActivityAccess trialAccess;
     private static final Logger log = LoggerFactory.getLogger(ActivityWorkController.class);
     private static final List<String> ORDINALS = List.of("첫", "두 번째", "세 번째", "네 번째", "다섯 번째",
             "여섯 번째", "일곱 번째", "여덟 번째", "아홉 번째", "열 번째");
@@ -488,7 +490,8 @@ public class ActivityWorkController {
     }
 
     /** 아이 · 학생 id는 요청 값 그대로다. 몇 번째 기사인지 셀 때는 부른 사용자 조건과 함께 써서 남의 기록이 섞이지 않는다. */
-    private static ConversationAttribution attribution(UUID sessionId, UUID childId, UUID tutorStudentId, UUID lessonId, CurrentUser caller) {
+    private ConversationAttribution attribution(UUID sessionId, UUID childId, UUID tutorStudentId, UUID lessonId, CurrentUser caller) {
+        if (trialAccess != null) trialAccess.check(sessionId, caller);
         return ConversationAttribution.of(sessionId, childId, tutorStudentId, lessonId, ConversationInputMode.TEXT, caller);
     }
 }
