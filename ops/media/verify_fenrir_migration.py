@@ -62,6 +62,9 @@ create table story_anchor(id text, story_id text, primary_speaker_id text, allow
             for asset in data["assets"]:
                 url = asset["url"]
                 file = url.split(f"/{data['story']['slug']}/", 1)[-1]
+                # Legacy SLEEP thinking clips store full public URLs, not relative paths.
+                if story == "SLEEP" and asset["slug"].startswith("dialogue-thinking-"):
+                    file = url
                 insert("story_asset", [story, asset["slug"], asset["category"], file, asset["integrity"], None, None])
             for scene in snapshot["generatedContent"]["scenes"]:
                 for index, segment in enumerate(scene["segments"]):
