@@ -18,6 +18,21 @@ class RealtimeImagePromptsTest {
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Test
+    void robotWorksheetUsesItsOwnVersionAndKeepsTheChildsDesignWithinThePictureBookStyle() {
+        String scene = "A red and yellow round robot flies to help friends carry heavy boxes.";
+        String prompt = RealtimeImagePrompts.robotPrompt(scene);
+        assertThat(prompt).contains(scene).contains("hand-drawn 2D picture-book")
+                .contains("Keep the child's specified colors, body features and job")
+                .contains("do not reproduce a franchise character's signature helmet")
+                .contains("No photorealism").contains("fully visible and centered");
+        assertThat(RealtimeImagePrompts.robotPrompt("x".repeat(6000)).length()).isLessThanOrEqualTo(5000);
+        assertThat(RealtimeImagePrompts.versionFor(RealtimeImageKind.ACTIVITY, "ACTIVITY-ROBOT"))
+                .isEqualTo(RealtimeImagePrompts.ROBOT_PROMPT_VERSION);
+        assertThat(RealtimeImagePrompts.versionFor(RealtimeImageKind.ACTIVITY, "ACTIVITY-AUTHOR"))
+                .isEqualTo("ACTIVITY_IMAGE_V1");
+    }
+
+    @Test
     void branchPromptStartsWithTheSharedStyleAndStaysUnderTheFlareLimit() throws Exception {
         var brief = objectMapper.readTree("{\"characters\":[\"HANSEL\",\"GRETEL\"],\"action\":\"Gretel calls the white bird softly\","
                 + "\"composition\":\"medium two-shot\",\"continuityFacts\":[\"forest path\",\"bird on a branch\"],\"negativePrompt\":\"witch\"}");
