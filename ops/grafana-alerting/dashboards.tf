@@ -104,7 +104,7 @@ locals {
         id          = 20
         type        = "stat"
         title       = "최근 24시간 Gemini TTS 호출 (하루 한도 ${var.tts_daily_limit}회)"
-        description = "GeminiTtsClient 로그로 센 실제 호출 수 - 성공(gemini-tts.ok)과 한도를 쓴 실패(빈 오디오·스트림 끊김·HTTP 실패, 429 제외). 한도는 태평양 시간 자정(한국 16~17시)에 풀리므로 최근 24시간으로 근사한다. 같은 키를 데모 실시간 음성과 함께 쓴다 - 대량 생성에 쓰지 말 것. 한도에 가까우면 등급 상향 또는 키 분리."
+        description = "GeminiTtsClient 로그로 센 실제 호출 수 - 성공(gemini-tts.ok)과 한도를 쓴 실패(빈 오디오·스트림 끊김·HTTP 실패, 429 제외). 한도는 태평양 시간 자정(한국 16~17시)에 풀리므로 최근 24시간으로 근사한다. 같은 키를 데모 실시간 음성과 함께 쓴다 - 대량 생성에 쓰지 말 것. 한도에 가까우면 등급 상향 또는 키 분리. Vertex AI로 부른 호출(backend=vertex)은 하루 한도가 없어 빼고 센다."
         datasource  = local.loki
         gridPos     = { x = 0, y = 24, w = 8, h = 6 }
         fieldConfig = {
@@ -126,7 +126,7 @@ locals {
         targets = [{
           refId      = "A"
           datasource = local.loki
-          expr       = "sum(count_over_time(${local.logsel} |~ \"gemini-tts[.](ok|empty-audio|stream-failed)|gemini-http[.]failed\" !~ \"status=429\" [24h]))"
+          expr       = "sum(count_over_time(${local.logsel} |~ \"gemini-tts[.](ok|empty-audio|stream-failed)|gemini-http[.]failed\" !~ \"status=429\" !~ \"backend=vertex\" [24h]))"
           queryType  = "instant"
         }]
       },
