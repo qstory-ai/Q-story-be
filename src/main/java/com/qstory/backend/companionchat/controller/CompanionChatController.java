@@ -234,12 +234,12 @@ public class CompanionChatController {
     }
 
     /**
-     * 동화 작가와 로봇 설계 대화는 큐돌이가 이끈다. 질문은 이미 큐돌이 목소리로 읽는데(activity-question),
+     * 읽기 전·동화 작가·로봇 설계 대화는 큐돌이가 이끈다. 질문은 이미 큐돌이 목소리로 읽는데(activity-question),
      * 활동 장면에는 앵커가 없어서 답장은 내레이터 목소리로 나갔다(QA 12-02). 이야기에 안내자(role guide)가 있으면
      * 답장 화자도 안내자로 맞춘다. 대화 프롬프트는 활동별 프롬프트라 화자가 바뀌어도 내용은 같다.
      */
     static ResolvedCompanionContext guideVoice(DialogueInput dialogue, ResolvedCompanionContext context) {
-        if (!dialogue.isActivity() || !Set.of("AUTHOR", "ROBOT").contains(dialogue.activity())) return context;
+        if (!dialogue.isActivity() || !Set.of("PRE_READING", "AUTHOR", "ROBOT").contains(dialogue.activity())) return context;
         return context.story().cast().values().stream().filter(entry -> "guide".equals(entry.role())).findFirst()
                 .map(guide -> new ResolvedCompanionContext(context.story(), context.sceneId(), guide.speakerId(),
                         List.of(guide.speakerId()), context.forbiddenKnowledge(), context.sttKeywords(), context.versions(), null))
