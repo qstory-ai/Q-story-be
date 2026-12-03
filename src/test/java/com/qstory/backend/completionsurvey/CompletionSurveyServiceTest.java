@@ -32,7 +32,7 @@ class CompletionSurveyServiceTest {
         return new CompletionSurveySubmission("SLEEP", ageBand, 4, "잘 모르겠어요", "거의 혼자 듣고 답했어요",
                 List.of("다음 장면을 예상했어요"), List.of("특별히 불편한 점은 없었어요"), 5, "아무거나", null,
                 "아직 잘 모르겠어요", null, "한 줄 후기를 작성하지 않았어요", "이번에는 괜찮아요", null,
-                "연락처를 남기지 않았습니다", formVersion, null, null, null);
+                "연락처를 남기지 않았습니다", formVersion, null, null, null, null);
     }
 
     private static CompletionSurveyForm form(int version, Map<String, Object> questions) {
@@ -48,7 +48,7 @@ class CompletionSurveyServiceTest {
         return new CompletionSurveySubmission(base.storyId(), base.childAgeBand(), base.childEngagement(),
                 base.inputUnderstanding(), base.helpNeeded(), base.childReactions(), base.disruptions(),
                 base.reportHelpfulness(), base.bestAspect(), base.topPriority(), base.retryInterest(),
-                base.oneLineReview(), base.reviewUsageConsent(), null, null, null, null, participation, phone, consent);
+                base.oneLineReview(), base.reviewUsageConsent(), null, null, null, null, participation, phone, consent, null);
     }
 
     @Test
@@ -159,5 +159,15 @@ class CompletionSurveyServiceTest {
     void currentFormIsEmptyWhenReadFails() {
         when(forms.findFirstByActiveTrue()).thenThrow(new IllegalStateException("db down"));
         assertTrue(service.currentForm().isEmpty());
+    }
+
+    @Test
+    void storesTrafficTypeSoQaSurveysStayOutOfStats() {
+        service.submit(submission("7세", null));
+        assertEquals("BETA", saved().getTrafficType());
+        assertEquals("QA", CompletionSurveyService.trafficType(" qa "));
+        assertEquals("DEV", CompletionSurveyService.trafficType("dev"));
+        assertEquals("BETA", CompletionSurveyService.trafficType("staging"));
+        assertEquals("BETA", CompletionSurveyService.trafficType(null));
     }
 }
