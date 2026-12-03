@@ -19,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class LaunchNotificationService {
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.qstory.backend.trial.TrialSessionService trials;
 
     private static final Pattern EMAIL_PATTERN = Pattern.compile("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$");
     private static final Pattern PHONE_PATTERN = Pattern.compile("^[0-9+\\-\\s]{9,20}$");
@@ -42,7 +44,7 @@ public class LaunchNotificationService {
         // 연락을 원치 않는 보호자의 전화번호는 받아도 저장하지 않는다(수집 최소화).
         String phone = submission.wantsContact() ? requirePhone(submission.phone()) : null;
 
-        repository.save(LaunchNotificationRequest.builder()
+        var saved = repository.save(LaunchNotificationRequest.builder()
                 .parentName(parentName)
                 .email(email)
                 .phone(phone)
@@ -52,6 +54,10 @@ public class LaunchNotificationService {
                 .wantsContact(submission.wantsContact())
                 .createdAt(Instant.now())
                 .build());
+        if (trials != null && submission.trialId() != null) {
+            repository.flush();
+            trials.linkRegistration(saved.getId(),submission.trialId(),submission.trialToken());
+        }
     }
 
     private String requirePhone(String value) {

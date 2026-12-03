@@ -107,10 +107,15 @@ class ActivitySessionRecorderTest {
     }
 
     @Test
-    void skipsWithoutSessionOrForPreReading() {
+    void recordsPreReadingButSkipsMissingSession() {
         var noSession = new ConversationAttribution(null, null, null, null, ConversationInputMode.TEXT, parentId, "PARENT");
         recorder.question("story", "ROBOT", "qdol", "질문", noSession);
-        recorder.question("story", "PRE_READING", "qdol", "질문", parent());
         assertThat(sessionRows).isEmpty();
+        recorder.question("story", "PRE_READING", "qdol", "질문", parent());
+        recorder.answer("story", "PRE_READING", "내 생각", "함께 읽자", "qdol", "ANSWER", "TEXT", parent());
+        assertThat(sessionRows).hasSize(1);
+        assertThat(ordered()).hasSize(1);
+        assertThat(ordered().getFirst().getQuestionText()).isEqualTo("질문");
+        assertThat(ordered().getFirst().getChildText()).isEqualTo("내 생각");
     }
 }

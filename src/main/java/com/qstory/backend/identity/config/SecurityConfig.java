@@ -72,7 +72,7 @@ public class SecurityConfig {
         // 프론트엔드는 PATCH(자녀·알림 설정·수업 등)와 DELETE(북마크·알림·학생 등)도 쓰므로 함께 허용한다.
         configuration.setAllowedMethods(List.of("GET", "POST", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of(
-                "content-type", "authorization",
+                "content-type", "authorization", "x-qstory-trial-token",
                 "x-qstory-story-id", "x-qstory-scene-id", "x-qstory-anchor-id", "x-qstory-question-round",
                 "x-qstory-session-id", "x-qstory-child-id", "x-qstory-tutor-student-id",
                 "x-qstory-lesson-id", "x-qstory-input-mode"));
