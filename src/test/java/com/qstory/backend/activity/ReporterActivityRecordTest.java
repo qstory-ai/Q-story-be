@@ -85,7 +85,7 @@ class ReporterActivityRecordTest {
         if (imageMode == ImageMode.AVAILABLE) {
             when(images.reserve(session, "SLEEP", "ACTIVITY-REPORTER", RealtimeImageKind.ACTIVITY))
                     .thenReturn(RealtimeImage.builder().id(imageId).build());
-            when(ai.generateActivityImagePrompt(eq("REPORTER"), anyString(), anyList(), any())).thenReturn("A friendly robot sleeping.");
+            when(ai.generateActivityImagePrompt(eq("REPORTER"), anyString(), anyList(), anyList(), any())).thenReturn("A friendly robot sleeping.");
         } else if (imageMode == ImageMode.UNAVAILABLE) {
             when(images.reserve(session, "SLEEP", "ACTIVITY-REPORTER", RealtimeImageKind.ACTIVITY)).thenThrow(new IllegalStateException("offline"));
         }
@@ -130,7 +130,7 @@ class ReporterActivityRecordTest {
             verify(images).generateAsync(any(), prompt.capture(), eq(List.of()), any());
             assertThat((String) prompt.getValue().get()).contains("flat 2D art", "A friendly robot sleeping.");
             verify(ai).generateActivityImagePrompt(eq("REPORTER"), eq("나 대신 좀 자 줘!"),
-                    eq(List.of("두두가 잠을 안 잔 까닭", "본문", "두두의 방")), any());
+                    eq(List.of("두두가 잠을 안 잔 까닭", "본문", "두두의 방")), anyList(), any());
         } else {
             assertThat(result.get("imageJobId")).isNull();
             assertThat(saved.getValue().getLayout()).doesNotContainKey("imageJobId");
