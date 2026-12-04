@@ -53,6 +53,17 @@ public class ActivityContextService {
         }
     }
 
+    /** 책 삽화 하나의 주소(slug 예: p29). 없거나 읽지 못하면 null. */
+    public String assetUrl(String storyId, String slug) {
+        if (slug == null || slug.isBlank()) return null;
+        try {
+            JsonNode data = content.get(storyId);
+            return data == null ? null : sceneArt(data).get(slug);
+        } catch (RuntimeException error) {
+            return null;
+        }
+    }
+
     private static Map<String, String> sceneArt(JsonNode data) {
         Map<String, String> bySlug = new HashMap<>();
         for (JsonNode asset : data.path("packageData").path("assets")) {

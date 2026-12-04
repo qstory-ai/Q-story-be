@@ -26,7 +26,7 @@ public final class RealtimeImagePrompts {
     /** 동화작가 답마다 그리는 그림 프롬프트 판. authorTurnPrompt 글을 바꾸면 올린다. */
     public static final String AUTHOR_TURN_PROMPT_VERSION = "REALTIME_IMAGE_AUTHOR_TURN_V2";
     public static final String ROBOT_PROMPT_VERSION = "ACTIVITY_ROBOT_IMAGE_V2";
-    public static final String REPORTER_PROMPT_VERSION = "ACTIVITY_REPORTER_IMAGE_V1";
+    public static final String REPORTER_PROMPT_VERSION = "ACTIVITY_REPORTER_IMAGE_V2";
 
     private static final int MAX_PROMPT_CHARS = 5_000;
     private static final int MAX_SCENE_CHARS = 700;
@@ -76,7 +76,18 @@ public final class RealtimeImagePrompts {
     }
 
     public static String reporterPrompt(String description) {
-        return "A warm Q-Story children's picture book illustration for a child's newspaper. "
+        return reporterPrompt(description, false);
+    }
+
+    /** 참고 그림(책 삽화)이 있으면 인물 생김새와 화풍을 그 그림에 맞추게 한다. 없는 인물·동물을 새로 넣지 않는다. */
+    public static String reporterPrompt(String description, boolean hasReferences) {
+        String match = hasReferences
+                ? "ART STYLE AND CHARACTERS: match the attached reference illustrations from the book exactly - same linework, coloring, "
+                    + "shading and character designs. Every character must look exactly like in the references (same face, hair, outfit, colors). "
+                    + "A robot stays the same robot; never turn a character into an animal or a different child. "
+                    + "Do not add animals or people that are not in the description. "
+                : "";
+        return "A warm Q-Story children's picture book illustration for a child's newspaper. " + match
                 + "Rounded friendly shapes, soft matte crayon texture, simple expressive faces, gentle pastel colors, flat 2D art. "
                 + "Show one clear scene from this article, not a book cover or newspaper layout. "
                 + "Each named character appears once; no duplicate people. No photorealism, text, letters, logos or watermark. "
