@@ -17,6 +17,8 @@ import com.qstory.backend.realtimeimage.service.RealtimeImagePrompts;
 import com.qstory.backend.story.StoryManifest;
 import com.qstory.backend.story.service.StoryRegistryService;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -232,6 +234,16 @@ public class ActivityWorkController {
         var cast = interviewees(story);
         if (cast.isEmpty()) throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "인터뷰할 친구가 없어요.");
         var guests = cast.stream().map(entry -> new OpenRouterClient.ReporterGuest(entry.speakerId(), entry.displayName(), entry.intro())).toList();
+        // 책마다 기획이 정해 둔 취재거리(activity_content REPORTER.topics)가 있으면 AI 대신 그것을 준다(QA 12-03).
+        // 카드마다 다른 장면 그림(art), 아이콘, 인물이 주제로 여는 첫 인사(opening)가 같이 간다.
+        var curated = curatedTopics(storyId, guests);
+        if (!curated.isEmpty()) {
+            var result = new LinkedHashMap<String, Object>();
+            result.put("topics", curated);
+            result.put("fallback", false);
+            result.put("version", CURATED_TOPIC_VERSION);
+            return result;
+        }
         List<OpenRouterClient.ReporterTopic> topics;
         boolean fallback;
         try {
@@ -256,6 +268,36 @@ public class ActivityWorkController {
         result.put("version", OpenRouterClient.REPORTER_TOPIC_VERSION);
         return result;
     }
+
+    static final String CURATED_TOPIC_VERSION = "REPORTER_TOPIC_CURATED_V1";
+
+    /** 기획이 정한 취재거리. 인터뷰할 수 없는 인물의 카드와 제목이 빈 카드는 뺀다. 문구를 못 읽으면 빈 목록이라 AI 길로 간다. */
+    @SuppressWarnings("unchecked")
+    List<Map<String, Object>> curatedTopics(String storyId, List<OpenRouterClient.ReporterGuest> guests) {
+        if (content == null) return List.of();
+        Object reporter = content.resolve(storyId).get("REPORTER");
+        if (!(reporter instanceof Map<?, ?> map) || !(map.get("topics") instanceof List<?> list)) return List.of();
+        var names = new LinkedHashMap<String, String>();
+        guests.forEach(guest -> names.put(guest.id(), guest.name()));
+        var cards = new ArrayList<Map<String, Object>>();
+        for (Object item : list) {
+            if (!(item instanceof Map<?, ?> raw) || cards.size() >= 3) continue;
+            var topic = (Map<String, Object>) raw;
+            String guestId = text(topic.get("guestId")), title = text(topic.get("title"));
+            if (!names.containsKey(guestId) || title.isBlank()) continue;
+            var card = new LinkedHashMap<String, Object>();
+            card.put("guestId", guestId); card.put("guestName", names.get(guestId));
+            card.put("title", title); card.put("description", text(topic.get("description")));
+            if (!text(topic.get("icon")).isBlank()) card.put("icon", text(topic.get("icon")));
+            if (!text(topic.get("opening")).isBlank()) card.put("opening", text(topic.get("opening")));
+            String image = context.assetUrl(storyId, text(topic.get("art")));
+            if (image != null) card.put("imageUrl", image);
+            cards.add(card);
+        }
+        return cards;
+    }
+
+    private static String text(Object value) { return value instanceof String string ? string.strip() : ""; }
 
     /** 인물마다 한 장씩, 세 장까지. 소개(117)가 있으면 설명에 쓴다. */
     static List<OpenRouterClient.ReporterTopic> fallbackTopics(List<OpenRouterClient.ReporterGuest> guests) {
@@ -491,14 +533,37 @@ public class ActivityWorkController {
             var job = images.reserve(input.sessionId(), story.storyId(), "ACTIVITY-REPORTER", RealtimeImageKind.ACTIVITY);
             if (job == null) return null;
             var notes = List.of(paper.title(), paper.body(), paper.caption());
+            // 책 삽화를 참고 그림으로 넘겨 인물과 화풍을 책과 맞춘다(QA 12-03). 참고 그림 없이 글로만 그리면 다른 아이와 강아지가 나왔다.
+            var references = reporterReferences(story, input.selection());
+            var characters = story.cast().values().stream()
+                    .filter(entry -> "character".equalsIgnoreCase(entry.role()) && entry.profile() != null && !entry.profile().isBlank())
+                    .map(entry -> entry.profile().strip()).toList();
             images.generateAsync(job, () -> com.qstory.backend.realtimeimage.service.RealtimeImagePrompts.reporterPrompt(
-                    ai.generateActivityImagePrompt("REPORTER", story.title(), notes,
-                            RequestDeadline.startingNow(config.requestTimeoutMs()))), List.of(), images.activityOptions());
+                    ai.generateActivityImagePrompt("REPORTER", story.title(), notes, characters,
+                            RequestDeadline.startingNow(config.requestTimeoutMs())), !references.isEmpty()), references, images.activityOptions());
             return job.getId();
         } catch (RuntimeException failure) {
             log.warn("reporter.image-unavailable storyId={} reason={}", story.storyId(), failure.getClass().getSimpleName());
             return null;
         }
+    }
+
+    /** 신문 사진 참고 그림. 고른 인물의 취재거리 장면을 먼저, 다른 취재거리 장면, 표지 순으로 세 장까지. */
+    List<String> reporterReferences(StoryManifest story, String guestId) {
+        var urls = new LinkedHashSet<String>();
+        try {
+            var guests = interviewees(story).stream()
+                    .map(entry -> new OpenRouterClient.ReporterGuest(entry.speakerId(), entry.displayName(), entry.intro())).toList();
+            var topics = curatedTopics(story.storyId(), guests);
+            topics.stream().filter(topic -> String.valueOf(topic.get("guestId")).equals(guestId))
+                    .map(topic -> topic.get("imageUrl")).filter(url -> url instanceof String).forEach(url -> urls.add((String) url));
+            topics.stream().map(topic -> topic.get("imageUrl")).filter(url -> url instanceof String).forEach(url -> urls.add((String) url));
+        } catch (RuntimeException failure) {
+            log.warn("reporter.image-references-unavailable storyId={} reason={}", story.storyId(), failure.getClass().getSimpleName());
+        }
+        String cover = story.coverImageUrl();
+        if (cover != null && cover.startsWith("http")) urls.add(cover);
+        return urls.stream().limit(3).toList();
     }
 
     private static Map<String, String> credentialVars(StoryManifest story, WorkRequest input, int number) {

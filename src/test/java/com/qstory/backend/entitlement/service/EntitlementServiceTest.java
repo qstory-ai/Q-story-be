@@ -19,6 +19,7 @@ import com.qstory.backend.org.entity.Organization;
 import com.qstory.backend.org.repository.OrganizationRepository;
 import com.qstory.backend.org.tutor.repository.OrganizationTutorRepository;
 import com.qstory.backend.story.StoryManifest;
+import com.qstory.backend.storyreport.repository.StoryCompletionRepository;
 import com.qstory.backend.tutor.repository.ParentClassSeat;
 import com.qstory.backend.tutor.repository.TutorStudentRepository;
 import java.time.Instant;
@@ -38,12 +39,13 @@ class EntitlementServiceTest {
     private final AppUserRepository appUserRepository = mock(AppUserRepository.class);
     private final TutorStudentRepository tutorStudentRepository = mock(TutorStudentRepository.class);
     private final OrganizationTutorRepository organizationTutorRepository = mock(OrganizationTutorRepository.class);
+    private final StoryCompletionRepository completions = mock(StoryCompletionRepository.class);
     private final EntitlementService service = new EntitlementService(
             organizationRepository, appUserRepository, tutorStudentRepository, organizationTutorRepository,
-            new BetaProperties(false));
+            new BetaProperties(false), completions);
     private final EntitlementService betaOpenService = new EntitlementService(
             organizationRepository, appUserRepository, tutorStudentRepository, organizationTutorRepository,
-            new BetaProperties(true));
+            new BetaProperties(true), completions);
 
     private final StoryManifest paidStory = mock(StoryManifest.class);
     private final UUID parentId = UUID.randomUUID();
@@ -51,7 +53,54 @@ class EntitlementServiceTest {
 
     EntitlementServiceTest() {
         when(paidStory.requiresEntitlement()).thenReturn(true);
+        when(paidStory.storyId()).thenReturn("SLEEP");
         when(appUserRepository.findById(any())).thenReturn(Optional.of(AppUser.builder().role(Role.PARENT).build()));
+    }
+
+    @Test
+    void classReportOpensOnlyItsStoryWithoutGrantingAnAllStorySubscription() {
+        when(completions.findHomeExperienceStoryIds(parentId)).thenReturn(List.of("SLEEP"));
+        assertDoesNotThrow(() -> service.assertAccessible(paidStory, parent));
+        assertEquals(false, service.hasAccess(AppUser.builder().id(parentId).role(Role.PARENT).build()));
+        StoryManifest unrelated = mock(StoryManifest.class);
+        when(unrelated.requiresEntitlement()).thenReturn(true);
+        when(unrelated.storyId()).thenReturn("OTHER");
+        assertThrows(ApiException.class, () -> service.assertAccessible(unrelated, parent));
+    }
+
+    @Test
+    void classExperienceSurvivesExpiredSubscriptionAndExhaustedOrganizationSeats() {
+        AppUser expired = AppUser.builder().id(parentId).role(Role.PARENT)
+                .subscriptionStatus(SubscriptionStatus.EXPIRED).build();
+        when(appUserRepository.findById(parentId)).thenReturn(Optional.of(expired));
+        when(tutorStudentRepository.findClassSeatsOfParent(parentId)).thenReturn(List.of(childIn(activeOrganization(0))));
+        when(completions.findHomeExperienceStoryIds(parentId)).thenReturn(List.of("SLEEP"));
+        assertDoesNotThrow(() -> service.assertAccessible(paidStory, parent));
+        assertEquals(false, service.hasAccess(expired));
+    }
+
+    @Test
+    void anonymousOtherParentAndTutorCannotBorrowTheParentsExperience() {
+        when(completions.findHomeExperienceStoryIds(parentId)).thenReturn(List.of("SLEEP"));
+        assertThrows(ApiException.class, () -> service.assertAccessible(paidStory, null));
+        assertThrows(ApiException.class, () -> service.assertAccessible(paidStory, new CurrentUser(UUID.randomUUID(), Role.PARENT, null)));
+        assertThrows(ApiException.class, () -> service.assertAccessible(paidStory, new CurrentUser(parentId, Role.TUTOR, null)));
+    }
+
+    @Test
+    void deletedParentCannotUseAClassExperienceWithAnOldToken() {
+        AppUser deleted = AppUser.builder().id(parentId).role(Role.PARENT).deletedAt(Instant.now()).build();
+        when(appUserRepository.findById(parentId)).thenReturn(Optional.of(deleted));
+        when(completions.findHomeExperienceStoryIds(parentId)).thenReturn(List.of("SLEEP"));
+        assertThrows(ApiException.class, () -> service.assertAccessible(paidStory, parent));
+    }
+
+    @Test
+    void classEntitlementsAreReadAgainAfterLinkingOrUnlinking() {
+        when(completions.findHomeExperienceStoryIds(parentId)).thenReturn(List.of(), List.of("SLEEP"), List.of());
+        assertThrows(ApiException.class, () -> service.assertAccessible(paidStory, parent));
+        assertDoesNotThrow(() -> service.assertAccessible(paidStory, parent));
+        assertThrows(ApiException.class, () -> service.assertAccessible(paidStory, parent));
     }
 
     @Test

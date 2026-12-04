@@ -129,6 +129,34 @@ class ActivityWorkTest {
                 Map.of("guestId", "SLEEP-SPK-DUDU", "guestName", "두두", "title", "두두의 이야기", "description", "두두에게 그때 이야기를 들어 보자")));
         assertThatThrownBy(() -> controller.topics("SLEEP", new ActivityWorkController.TopicRequest("AUTHOR"))).isInstanceOf(ApiException.class);
     }
+    @Test void curatedReporterTopicsWinOverAiAndCarryArtAndOpening() {
+        var cast = new LinkedHashMap<String, CastEntry>();
+        cast.put("DANI", new CastEntry("SLEEP-SPK-DANI", "character", "단이", "voice", null, null, null, true));
+        cast.put("DUDU", new CastEntry("SLEEP-SPK-DUDU", "character", "두두", "voice", null, null, null, true));
+        var manifest = new StoryManifest("SLEEP", "sleep", "나 대신 좀 자 줘!", "v1", "INTERNAL", "p1", "r1", "n1", Map.of(), "c1", cast, false,
+                null, null, null, new StoryCatalogExtras(null, List.of(), List.of("REPORTER"), List.of()));
+        var registry = mock(StoryRegistryService.class); var ai = mock(OpenRouterClient.class); var context = mock(ActivityContextService.class);
+        var content = mock(ActivityContentService.class);
+        when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
+                .thenReturn(new StoryRegistryService.ResolvedCompanionContext(manifest, "REPORTER", "SLEEP-SPK-NARRATOR", List.of(), List.of(), List.of(), null, null));
+        when(context.assetUrl("SLEEP", "p29")).thenReturn("https://cdn/p29.webp");
+        when(content.resolve("SLEEP")).thenReturn(Map.of("REPORTER", Map.of("topics", List.of(
+                Map.of("guestId", "SLEEP-SPK-DUDU", "icon", "⚑", "title", "신기한 깃발의 비밀", "description", "양말로 만들어진 특별한 깃발 이야기",
+                        "art", "p29", "opening", "내가 양말로 깃발을 만들었잖아?"),
+                Map.of("guestId", "SLEEP-SPK-DAD", "title", "아빠 이야기"),
+                Map.of("guestId", "SLEEP-SPK-DANI", "title", "단이에게 찾아온 특별한 아침", "art", "p99")))));
+        var controller = new ActivityWorkController(registry, context, mock(CurrentUserResolver.class), ai, mock(RealtimeImageService.class),
+                mock(AppProperties.class), mock(ConversationRecordService.class), mock(ActivityRecordReader.class), mock(ActivityWorkRecordRepository.class),
+                content, null);
+        var result = controller.topics("SLEEP", new ActivityWorkController.TopicRequest("REPORTER"));
+        assertThat(result).containsEntry("fallback", false).containsEntry("version", "REPORTER_TOPIC_CURATED_V1");
+        assertThat(result.get("topics")).isEqualTo(List.of(
+                Map.of("guestId", "SLEEP-SPK-DUDU", "guestName", "두두", "title", "신기한 깃발의 비밀", "description", "양말로 만들어진 특별한 깃발 이야기",
+                        "icon", "⚑", "opening", "내가 양말로 깃발을 만들었잖아?", "imageUrl", "https://cdn/p29.webp"),
+                Map.of("guestId", "SLEEP-SPK-DANI", "guestName", "단이", "title", "단이에게 찾아온 특별한 아침", "description", "")));
+        verify(ai, never()).generateReporterTopics(anyString(), anyString(), any(), any());
+        assertThat(controller.reporterReferences(manifest, "SLEEP-SPK-DUDU")).containsExactly("https://cdn/p29.webp");
+    }
     @Test void characterCardCarriesTheCastIntroOnlyWhenPresent() {
         var cast = new LinkedHashMap<String, CastEntry>();
         cast.put("DANI", new CastEntry("SLEEP-SPK-DANI", "character", "단이", "voice", null, null, null, true, "곰돌이를 구하고 싶은 친구"));
