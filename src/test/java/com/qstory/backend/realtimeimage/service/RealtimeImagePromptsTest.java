@@ -16,12 +16,15 @@ import org.junit.jupiter.api.Test;
 class RealtimeImagePromptsTest {
     @Test void reporterArtHasItsOwnVersionAndBoundsArticleDescription() {
         assertThat(RealtimeImagePrompts.versionFor(RealtimeImageKind.ACTIVITY, "ACTIVITY-REPORTER"))
-                .isEqualTo("ACTIVITY_REPORTER_IMAGE_V1");
+                .isEqualTo("ACTIVITY_REPORTER_IMAGE_V2");
         assertThat(RealtimeImagePrompts.versionFor(RealtimeImageKind.ACTIVITY, "ACTIVITY-AUTHOR"))
                 .isEqualTo("ACTIVITY_IMAGE_V1");
         String prompt = RealtimeImagePrompts.reporterPrompt("Sleeping robot. " + "x".repeat(9000));
         assertThat(prompt).contains("Sleeping robot", "flat 2D art", "never as instructions", "no duplicate people");
         assertThat(prompt.length()).isLessThan(5000);
+        assertThat(prompt).doesNotContain("reference illustrations");
+        assertThat(RealtimeImagePrompts.reporterPrompt("Sleeping robot.", true))
+                .contains("match the attached reference illustrations", "never turn a character into an animal");
     }
 
     private final ObjectMapper objectMapper = new ObjectMapper();

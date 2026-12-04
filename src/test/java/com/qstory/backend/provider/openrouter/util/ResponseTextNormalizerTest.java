@@ -14,4 +14,14 @@ class ResponseTextNormalizerTest {
                 .isEqualTo("새가 날갯짓하며 살펴보다 다가가지 않았어.");
         assertThat(normalizer.normalizeKoreanResponseText("그대로야.")).isEqualTo("그대로야.");
     }
+
+    @Test
+    void dropsForeignWordsMixedIntoKoreanButKeepsShortWordsAndOurName() {
+        assertThat(normalizer.normalizeKoreanResponseText("구름 깃발이라니, 정말 davvero 멋진 생각이야!"))
+                .isEqualTo("구름 깃발이라니, 정말 멋진 생각이야!");
+        assertThat(normalizer.normalizeKoreanResponseText("와, 진짜 wonderful!")).isEqualTo("와, 진짜!");
+        assertThat(normalizer.normalizeKoreanResponseText("TV 보면서 OK 했구나. Q-Story 친구야."))
+                .isEqualTo("TV 보면서 OK 했구나. Q-Story 친구야.");
+        assertThat(normalizer.normalizeKoreanResponseText("Hello there")).isEqualTo("Hello there");
+    }
 }
