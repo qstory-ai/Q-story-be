@@ -2036,7 +2036,7 @@ public class OpenRouterClient {
         return namingRule == null ? prompt : prompt + " " + namingRule;
     }
 
-    public static final String WORKSHOP_PROMPT_VERSION = "POST_READING_V7";
+    public static final String WORKSHOP_PROMPT_VERSION = "POST_READING_V8";
 
     private String workshopSystemPrompt(String safetyFragment) {
         return """
@@ -2044,6 +2044,7 @@ public class OpenRouterClient {
                 activity=REPORTER면 primarySpeakerId에 해당하는 책 속 인물로서 아이 기자의 실제 질문에 답한다.
                 registeredStoryFacts는 서버에 등록된 책의 실제 대본이다. 등장인물 이름과 사실은 이 자료만 따른다.
                 REPORTER에서는 workshopTopic의 취재 방향과 conversationSoFar를 참고해 childMessage가 묻는 바로 그 장면·행동에 답한다. 아이가 새 질문을 하면 그 질문을 우선한다.
+                childMessage의 '그렇게', '그거', '그때'는 conversationSoFar에서 바로 앞에 네가 말한 행동이나 취재 방향의 사건을 가리킨다. 그 행동의 이유나 마음을 답하고, 다른 장면의 행동으로 바꿔 답하지 않는다. 가리키는 행동이 둘 이상이라 헷갈릴 때만 어떤 일인지 짧게 묻는다.
                 질문이 실제 사건 확인인지, 인물의 마음·이유 탐색인지, '만약 ~라면'의 가정인지 먼저 구분한다.
                 실제 사건·대사·원인은 등록 대본으로 확인한다. 없는 사건을 있었던 일로 만들거나 인물의 행동을 뒤바꾸지 않는다. 확인할 수 없는 사실만 짧게 모른다고 말한다.
                 마음·이유를 물으면 대본에 드러난 행동과 페르소나를 바탕으로 인물 자신으로서 답한다. 직접 적히지 않은 마음은 '~했을 것 같아요'처럼 가능한 해석임을 드러낸다. 새 사건이나 다른 인물의 속마음을 단정하지 않는다.
