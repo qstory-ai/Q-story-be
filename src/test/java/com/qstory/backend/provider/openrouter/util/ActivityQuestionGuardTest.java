@@ -12,6 +12,11 @@ class ActivityQuestionGuardTest {
         assertThat(ActivityQuestionGuard.previewsFlagMaking("깃발은 어떤 색으로 보이니?", book)).isFalse();
         assertThat(ActivityQuestionGuard.previewsFlagMaking("깃발을 달고 있는 배는 어떤 색이니?", book)).isFalse();
         assertThat(ActivityQuestionGuard.previewsFlagMaking("어떤 깃발을 만들고 싶어?", List.of())).isFalse();
+        // QA 12-06(#236): dev에서 필터를 지나간 두 질문
+        assertThat(ActivityQuestionGuard.previewsFlagMaking("표지를 보면 종이상자 배 뒤쪽에 휴지심처럼 생긴 기둥이 세워져 있어! 저 기둥은 어떤 용도로 쓰려고 세워둔 걸까?", book)).isTrue();
+        assertThat(ActivityQuestionGuard.previewsFlagMaking("표지를 보면 기둥에 노란 장갑 같은 게 매달려 있어! 왜 저기에 장갑을 붙여 두었을까?", book)).isTrue();
+        assertThat(ActivityQuestionGuard.previewsFlagMaking("해적 깃발이 달려 있네! 아이는 왜 웃고 있을까?", book)).isFalse();
+        assertThat(ActivityQuestionGuard.previewsFlagMaking("표지에 나온 종이상자 배에 멋진 해적 깃발이 달려 있네! 이 배에 어떤 이름을 지어 주고 싶어?", book)).isFalse();
     }
     @Test void punctuationAndWhitespaceCannotBypassExactDuplicateCheck() {
         assertThat(ActivityQuestionGuard.repeats("어떤 기분이 들어？", List.of("어떤  기분이 들어?"))).isTrue();
