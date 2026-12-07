@@ -191,6 +191,55 @@ class StoryImportServiceTest {
         assertThat(deletedAssets.getValue()).contains(staleArt).doesNotContain(keptArt);
     }
     @Test
+    void reimportDeletesAnchorsMissingFromPayload() throws Exception {
+        // 2026-12 헨젤과 그레텔 40쪽판: 질문이 A·B 둘로 줄었다. 업서트만 하면 HG-Q-C가 DB에 남는다.
+        String storyId = "HG";
+        StoryAnchor kept = StoryAnchor.builder().id("HG-Q-A").build();
+        StoryAnchor retired = StoryAnchor.builder().id("HG-Q-C").build();
+        StoryActionFamily retiredLive = StoryActionFamily.builder()
+                .id("LIVE_C_AAAAAAAA_0").origin(FamilyOrigin.LIVE_GENERATED).rejoinTarget("HG-F07-KEYS-TAKEN").build();
+
+        when(storyRepository.findById(storyId)).thenReturn(Optional.empty());
+        when(storyRepository.save(any(Story.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(anchorRepository.findByStory_Id(storyId)).thenReturn(List.of(kept, retired));
+        when(anchorRepository.save(any(StoryAnchor.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(familyRepository.findByAnchor_IdOrderByDisplayOrderAsc("HG-Q-C")).thenReturn(List.of(retiredLive));
+        when(familyRepository.findByAnchor_Story_IdAndOrigin(storyId, FamilyOrigin.LIVE_GENERATED)).thenReturn(List.of());
+        when(assetRepository.findByStory_IdOrderBySlugAsc(storyId)).thenReturn(List.of());
+        when(routePromptRepository.findByVersion(anyString())).thenReturn(Optional.empty());
+        when(sceneRepository.findByStory_IdOrderBySequenceAsc(storyId)).thenReturn(List.of());
+        when(castRepository.findByStory_Id(storyId)).thenReturn(List.of());
+
+        JsonNode body = objectMapper.readTree("""
+                {
+                  "generatedContent": {"story": {"id": "HG"}, "scenes": [], "fallbacks": []},
+                  "packageData": {
+                    "story": {"slug": "hansel-gretel", "title": "Hansel & Gretel", "contentVersion": "hg40-v1", "availability": "ACTIVE"},
+                    "routeContext": {
+                      "routePromptVersion": "v1", "routePolicyVersion": "v1",
+                      "responseTextNormalizationVersion": "v1",
+                      "anchors": {
+                        "HG-Q-A": {"slot": "A", "sceneId": "HG-F02", "summary": "s", "primarySpeakerId": "HG-SPK-GUIDE",
+                          "allowedSpeakerIds": ["HG-SPK-GUIDE"], "sttKeywords": [], "defaultFallbackFamilyId": null,
+                          "defaultRejoinAt": "HG-F03-MORNING-SONG", "forbiddenKnowledge": [], "conversationOnly": true,
+                          "actionFamilies": []}
+                      }
+                    },
+                    "cast": {"castVersion": "v1", "speakers": {}},
+                    "assets": [],
+                    "prompt": {"version": "v1", "system": ["hi"], "instruction": ["hi"]}
+                  }
+                }
+                """);
+
+        service.importStory(body);
+
+        verify(familyRepository).delete(retiredLive);
+        verify(anchorRepository).deleteById("HG-Q-C");
+        verify(anchorRepository, org.mockito.Mockito.never()).deleteById("HG-Q-A");
+    }
+
+    @Test
     void castIntroAndMainCharacterSurviveImport() throws Exception {
         // 꼬마 기자 인물 카드 소개(117)는 이야기 묶음 cast에서 온다. 다시 올려도 값이 유지되어야 한다.
         String storyId = "HG";
