@@ -81,7 +81,8 @@ class ReporterContextTest {
         var payload = client.companionUserPayload(req);
         assertThat(payload.path("workshopTopic").asText()).contains("단이 대신 잠자기");
         assertThat(payload.path("childMessage").asText()).isEqualTo(req.transcript());
-        assertThat(client.companionSystemPrompt(req)).contains("가정인지 먼저 구분", "가능한 해석임을 드러낸다", "조건을 유지", "실제로 일어났다고 말하지 않는다")
+        assertThat(client.companionSystemPrompt(req)).contains("가정인지 먼저 구분", "가능한 해석임을 드러낸다", "조건을 유지", "실제로 일어났다고 말하지 않는다",
+                        "바로 앞에 네가 말한 행동", "다른 장면의 행동으로 바꿔 답하지 않는다")
                 .doesNotContain("대본에 없는 이유나 사건은 지어내지 말고 '그건 이야기에서 나오지 않았어'라고 솔직히 말한다.");
     }
 
