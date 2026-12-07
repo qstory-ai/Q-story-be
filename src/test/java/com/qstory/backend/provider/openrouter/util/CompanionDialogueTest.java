@@ -133,6 +133,11 @@ class CompanionDialogueTest {
         // QA 12-03: 개입 질문 답에 한두 번은 이어 묻고, 아이 방법이 이야기에 나올 것처럼 말하지 않는다.
         assertThat(prompt).contains("그 답에서 이어지는 구체적인 질문 하나로 대화를 잇는다");
         assertThat(prompt).contains("아이가 낸 방법이나 생각이 이야기에 나올 것처럼 말하지 않는다");
+        // QA 12-06(#236): 질문에 방법으로 답하면 '하자'는 요청이 아니라 답이다. 바로 이야기로 돌려보내지 않는다.
+        assertThat(prompt).contains("이야기에서 하자는 요청이 아니라 질문에 대한 답이다");
+        assertThat(prompt).contains("이야기로 돌아가자는 말은 wrapUp이 NONE이 아니거나");
+        assertThat(prompt).contains("원작과 같아도 맞다고 확인하지 않고");
+        assertThat(prompt).doesNotContain("좋은 생각이라고 받아 주되 '이야기 속 인물들이 어떻게 하는지 이야기에서 같이 보자'처럼 이야기에서 보게 된다고 말한다");
     }
 
     @Test
