@@ -175,6 +175,28 @@ public class StoryImportService {
             familyRepository.deleteByAnchor_IdInAndOrigin(existingAnchorIds, FamilyOrigin.AUTHORED);
             familyRepository.flush();
         }
+        // 원고 개편으로 질문 지점이 줄면(2026-12 헨젤과 그레텔 40쪽판: HG-Q-C 삭제) 업서트만으로는 옛 앵커가
+        // DB에 남아 앱 문맥과 AI 프롬프트에 계속 실린다. 이 페이로드에 없는 앵커는 거기 달린 LIVE family와
+        // fallback segment까지 지운다(그 삽화 asset은 아래 asset 정리가 함께 지운다). 세션 기록은 앵커 id를
+        // 문자열로만 들고 있어 옛 기록과 리포트는 그대로 남는다.
+        Set<String> payloadAnchorIds = new java.util.HashSet<>();
+        routeContext.path("anchors").fieldNames().forEachRemaining(payloadAnchorIds::add);
+        List<String> retiredAnchorIds = existingAnchorIds.stream()
+                .filter(anchorId -> !payloadAnchorIds.contains(anchorId))
+                .toList();
+        for (String anchorId : retiredAnchorIds) {
+            for (StoryActionFamily family : familyRepository.findByAnchor_IdOrderByDisplayOrderAsc(anchorId)) {
+                fallbackSegmentRepository.deleteAll(
+                        fallbackSegmentRepository.findByFamily_IdOrderByDisplayOrderAsc(family.getId()));
+                familyRepository.delete(family);
+            }
+            log.warn("story-import.retired-anchor storyId={} anchorId={}", storyId, anchorId);
+            anchorRepository.deleteById(anchorId);
+        }
+        if (!retiredAnchorIds.isEmpty()) {
+            familyRepository.flush();
+            anchorRepository.flush();
+        }
         // 다만 LIVE family도 콘텐츠가 바뀌어 돌아갈 앵커가 사라지면 보존할 가치가 없다 - 앱은 갈 곳
         // 없는 분기 하나 때문에 이야기 전체를 열지 못한다(2026-10-21 운영: 7화 앵커가
         // HG-F07-DEMONSTRATION → HG-F07-KEYS-TAKEN으로 바뀐 뒤 남은 LIVE_C_*). 이 페이로드의 anchor
