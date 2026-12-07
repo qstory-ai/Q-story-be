@@ -42,12 +42,12 @@ class TrialGuardianContactServiceTest {
 
     private ClassStudentResponse added() {
         return new ClassStudentResponse(studentId, "김하늘", "?", "PENDING_PARENT", null, null,
-                Instant.now(), null, null, null, "ABC123");
+                Instant.now(), null, null, null, "ABC123", null);
     }
 
     @Test
     void nameOnlyAddsNoContact() {
-        AddClassStudentRequest request = new AddClassStudentRequest("김하늘", "  ", null);
+        AddClassStudentRequest request = new AddClassStudentRequest("김하늘", "  ", null, null);
         when(classService.addWalkInStudent(tutor, classId, request)).thenReturn(added());
 
         service.addWalkInStudent(tutor, classId, request);
@@ -57,7 +57,7 @@ class TrialGuardianContactServiceTest {
 
     @Test
     void phoneIsNormalizedAndSavedWithConsent() {
-        AddClassStudentRequest request = new AddClassStudentRequest("김하늘", "010-1234-5678", true);
+        AddClassStudentRequest request = new AddClassStudentRequest("김하늘", "010-1234-5678", true, null);
         when(classService.addWalkInStudent(tutor, classId, request)).thenReturn(added());
         TutorStudent ref = TutorStudent.builder().id(studentId).build();
         when(students.getReferenceById(studentId)).thenReturn(ref);
@@ -74,7 +74,7 @@ class TrialGuardianContactServiceTest {
 
     @Test
     void phoneWithoutConsentIsRejectedBeforeTheStudentIsAdded() {
-        AddClassStudentRequest request = new AddClassStudentRequest("김하늘", "01012345678", false);
+        AddClassStudentRequest request = new AddClassStudentRequest("김하늘", "01012345678", false, null);
 
         assertThatThrownBy(() -> service.addWalkInStudent(tutor, classId, request)).isInstanceOf(ApiException.class);
         verify(classService, never()).addWalkInStudent(any(), any(), any());
@@ -83,7 +83,7 @@ class TrialGuardianContactServiceTest {
     @Test
     void badPhoneIsRejectedBeforeTheStudentIsAdded() {
         for (String bad : List.of("1234", "02-123-4567", "010123456789", "01512345678")) {
-            AddClassStudentRequest request = new AddClassStudentRequest("김하늘", bad, true);
+            AddClassStudentRequest request = new AddClassStudentRequest("김하늘", bad, true, null);
             assertThatThrownBy(() -> service.addWalkInStudent(tutor, classId, request))
                     .as(bad).isInstanceOf(ApiException.class);
         }

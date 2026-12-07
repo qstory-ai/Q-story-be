@@ -441,8 +441,27 @@ public class ClassService {
         if (access.level() == AccessLevel.FORMER_HOMEROOM || access.classGroup().getArchivedAt() != null) {
             throw forbidden();
         }
-        return ClassStudentResponse.of(
-                tutorStudentService.addWalkInStudent(access.classGroup(), request == null ? null : request.name()));
+        return ClassStudentResponse.of(tutorStudentService.addWalkInStudent(
+                access.classGroup(),
+                request == null ? null : request.name(),
+                request == null ? null : guardianPhoneLast4(request)));
+    }
+
+    /**
+     * 명단에 같이 보일 보호자 번호 뒷자리. guardianPhoneLast4가 있으면 숫자 4자리여야 하고, 없으면 전체 번호의 마지막 4자리를 쓴다.
+     * 둘 다 없으면 null.
+     */
+    static String guardianPhoneLast4(AddClassStudentRequest request) {
+        String last4 = request.guardianPhoneLast4() == null ? "" : request.guardianPhoneLast4().replaceAll("[^0-9]", "");
+        if (!last4.isEmpty()) {
+            if (last4.length() != 4) {
+                throw ApiException.contractError(
+                        ErrorCode.VALIDATION_FAILED, "보호자 번호 뒷자리는 숫자 4자리로 적어 주세요.", 400);
+            }
+            return last4;
+        }
+        String phone = request.guardianPhone() == null ? "" : request.guardianPhone().replaceAll("[^0-9]", "");
+        return phone.length() >= 4 ? phone.substring(phone.length() - 4) : null;
     }
 
     /**

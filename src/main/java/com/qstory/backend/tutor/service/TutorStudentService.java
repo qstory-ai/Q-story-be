@@ -196,6 +196,12 @@ public class TutorStudentService {
      */
     @Transactional
     public TutorStudent addWalkInStudent(ClassGroup classGroup, String nameInput) {
+        return addWalkInStudent(classGroup, nameInput, null);
+    }
+
+    /** 이름과 함께 보호자 번호 뒷자리 4자리(선택, 호출하는 쪽이 검사한 값)를 남긴다. */
+    @Transactional
+    public TutorStudent addWalkInStudent(ClassGroup classGroup, String nameInput, String guardianPhoneLast4) {
         String name = nameInput == null ? "" : nameInput.trim();
         if (name.isEmpty()) {
             throw ApiException.contractError(ErrorCode.CHILD_INFO_REQUIRED, "아이 이름을 입력해 주세요.");
@@ -212,6 +218,7 @@ public class TutorStudentService {
                 .classGroup(classGroup)
                 .status(TutorStudentStatus.PENDING_PARENT)
                 .parentClaimCode(newClaimCode())
+                .guardianPhoneLast4(guardianPhoneLast4)
                 .createdAt(now)
                 .build();
         student = tutorStudentRepository.saveAndFlush(student);
