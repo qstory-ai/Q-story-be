@@ -22,11 +22,9 @@ import java.nio.charset.StandardCharsets;
 import com.qstory.backend.story.ChildFacingTerms;
 import com.qstory.backend.story.CompanionPersona;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -624,7 +622,7 @@ public class OpenRouterClient {
 
     public static final String ACTIVITY_WORK_VERSION = "ACTIVITY_WORK_V1";
     public static final String REPORTER_PAPER_VERSION = "REPORTER_PAPER_V1";
-    public static final String REPORTER_HINT_VERSION = "REPORTER_HINT_V3";
+    public static final String REPORTER_HINT_VERSION = "REPORTER_HINT_V4";
 
     /** 신문에 실을 인터뷰 한 칸. 아이의 질문과 인물의 답은 대화 원장의 원문 그대로다. */
     public record ReporterInterview(String question, String answer) {}
@@ -716,6 +714,10 @@ public class OpenRouterClient {
                     아이가 주제를 여러 쪽에서 취재할 수 있게 두 질문은 서로 다른 관점을 고른다. 관점은 무슨 일이 있었는지, 어떻게 했는지, 왜 그랬는지, 그때 마음, 그다음 일, 만약 다르게 했다면 가운데서 고른다.
                     이미 물어본 질문이 다룬 관점은 피하고 아직 안 다룬 관점을 먼저 고른다.
                     recentInterviews의 질문과 답을 함께 읽고, 답으로 이미 알게 된 내용을 다시 묻지 않는다. 마음과 까닭 두 종류를 억지로 반복하지 않는다.
+                    두 질문 모두 대화에 이어지게 만든다. 첫 질문은 followFrom의 답에 나온 낱말이나 일을 하나 짚어 더 묻는다.
+                    둘째 질문은 recentInterviews의 다른 답에서 아직 더 묻지 않은 것을 짚는다. 대화와 상관없는 새 질문을 아무렇게나 만들지 않는다.
+                    latestAnswerIsClosing이 true면 인물이 인터뷰를 마무리하는 인사를 한 것이다. 그 인사말은 짚지 않고 followFrom을 따른다.
+                    이미 물어본 질문을 말만 바꿔 다시 묻지 않는다(예: 그때 마음이 어땠어?와 그때 기분이 어땠어?는 같은 질문이다).
                     취재 방향이 비었으면 최근 인터뷰에서 이어지는 질문을 만들고, 인터뷰도 없으면 이 인물과 책의 실제 사건에서 시작한다.
                     다른 사건이나 다른 책 소재로 넘어가지 않는다. 상상 질문은 '만약'이라고 표시하고, 실제로 없던 사건을 있었던 일처럼 전제하지 않는다.
                     아이가 그대로 읽을 수 있게 20자 안팎의 쉬운 반말로, 물음표로 끝낸다.
@@ -729,6 +731,11 @@ public class OpenRouterClient {
             ArrayNode recent = payload.putArray("recentInterviews");
             interviews.stream().skip(Math.max(0, interviews.size() - 8)).forEach(turn ->
                     recent.addObject().put("question", turn.question()).put("answer", turn.answer()));
+            ReporterInterview follow = reporterFollowFrom(interviews);
+            if (follow != null) {
+                payload.putObject("followFrom").put("question", follow.question()).put("answer", follow.answer());
+                payload.put("latestAnswerIsClosing", follow != interviews.get(interviews.size() - 1));
+            }
             messages.addObject().put("role", "user").put("content", payload.toString());
             ObjectNode schema = jsonSchema(root, "reporter_hints");
             schema.putArray("required").add("hints");
@@ -738,12 +745,15 @@ public class OpenRouterClient {
             JsonNode response = postChat(root, deadline);
             JsonNode hints = objectMapper.readTree(response.path("choices").path(0).path("message").path("content").asText()).path("hints");
             List<String> result = new ArrayList<>();
-            Set<String> seen = new HashSet<>();
+            List<String> seen = new ArrayList<>();
             interviews.forEach(turn -> seen.add(reporterQuestionKey(turn.question())));
             for (JsonNode hint : hints) {
                 String text = hint.asText("").trim();
-                if (hint.isTextual() && !text.isBlank() && text.length() <= 60 && result.size() < 2
-                        && seen.add(reporterQuestionKey(text))) result.add(text);
+                if (!hint.isTextual() || text.isBlank() || text.length() > 60 || result.size() >= 2) continue;
+                String key = reporterQuestionKey(text);
+                if (seen.stream().anyMatch(earlier -> reporterNearSame(earlier, key))) continue;
+                seen.add(key);
+                result.add(text);
             }
             if (result.isEmpty()) throw new IllegalStateException("Invalid reporter hints");
             return result;
@@ -755,6 +765,44 @@ public class OpenRouterClient {
 
     private static String reporterQuestionKey(String question) {
         return question.replaceAll("[^\\p{L}\\p{N}]", "").toLowerCase(Locale.ROOT);
+    }
+
+    /** 인물이 인터뷰를 마무리하며 건넨 인사. 이 답에는 이어 물을 내용이 없다(QA 12-07). */
+    private static final java.util.regex.Pattern REPORTER_CLOSING = java.util.regex.Pattern.compile(
+            "인터뷰.{0,6}(고마|즐거|재미|마칠|마무리|끝)|(고마워|즐거웠|재미있었).{0,8}(안녕|또 만나|다음에)|(이제|여기까지).{0,10}(마칠|마무리|끝낼|신문)");
+
+    /**
+     * 힌트가 이어 물을 인터뷰 한 칸. 마지막 답이 마무리 인사면 그 앞의 답을 고른다.
+     * 인터뷰가 없거나 모두 인사뿐이면 null이다.
+     */
+    static ReporterInterview reporterFollowFrom(List<ReporterInterview> interviews) {
+        for (int i = interviews.size() - 1; i >= 0; i--) {
+            String answer = interviews.get(i).answer();
+            if (answer != null && !answer.isBlank() && !reporterClosing(answer)) return interviews.get(i);
+        }
+        return null;
+    }
+
+    static boolean reporterClosing(String answer) {
+        return REPORTER_CLOSING.matcher(answer).find();
+    }
+
+    /** 말만 조금 바꾼 같은 질문인지. 두 글자씩 자른 조각이 75% 이상 겹치면 같은 질문으로 본다. */
+    static boolean reporterNearSame(String a, String b) {
+        if (a.equals(b)) return true;
+        if (a.length() < 4 || b.length() < 4) return false;
+        List<String> left = reporterBigrams(a);
+        List<String> right = new ArrayList<>(reporterBigrams(b));
+        int total = left.size() + right.size();
+        int shared = 0;
+        for (String gram : left) if (right.remove(gram)) shared++;
+        return 2.0 * shared / total >= 0.75;
+    }
+
+    private static List<String> reporterBigrams(String text) {
+        List<String> grams = new ArrayList<>();
+        for (int i = 0; i + 2 <= text.length(); i++) grams.add(text.substring(i, i + 2));
+        return grams;
     }
 
     public static final String REPORTER_ANGLE_VERSION = "REPORTER_ANGLE_V1";
@@ -1133,6 +1181,8 @@ public class OpenRouterClient {
                     ROBOT은 Q-Story의 부드러운 선, 둥근 단순한 형태, 따뜻한 색, 무광의 2D 그림책 로봇이다. 실사·영화·광택 나는 3D 갑옷 표현을 피한다.
                     아이가 아이언맨 등 유명 캐릭터를 말하면 이름을 쓰지 말고 색이나 비행 같은 큰 특징만 나만의 다정한 로봇으로 풀어 쓴다.
                     유명 캐릭터의 고유한 가면·갑옷·로고는 재현하지 않는다. 아이가 명시한 색과 역할은 유지한다.
+                    유명 캐릭터에서는 아이가 직접 말한 큰 특징을 두 가지까지만 가져온다. 나머지 생김새는 둥근 머리, 웃는 얼굴, 짧고 통통한 팔다리처럼 새로 지어 쓴다.
+                    armor, suit, helmet, visor, faceplate, arc reactor, repulsor 같은 낱말과 가슴의 둥근 빛, 눈이 가늘게 빛나는 가면은 쓰지 않는다.
                     REPORTER: 완성된 기사 제목·본문·사진 설명에서 핵심 장면 하나를 골라 그린다. 책 표지를 반복하지 않고 기사에 없는 사건·인물을 보태지 않는다.
                     REPORTER의 인물은 이름 대신 bookCharacters의 생김새로 쓴다(예: a small kind toy robot, a lively six-year-old Korean child). 강아지 같은 동물이나 다른 아이로 바꾸지 않는다.
                     아이가 말한 생김새와 하는 일을 우선하고, 말하지 않은 색·능력·행동을 크게 덧붙이지 않는다.
