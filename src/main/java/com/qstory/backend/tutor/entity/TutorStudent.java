@@ -114,6 +114,13 @@ public class TutorStudent {
     private String parentClaimCode;
 
     /**
+     * 선생님이 미리 올린 학생의 보호자 번호 뒷자리 4자리(139). 반 코드로 들어온 학부모가 명단에서 아이를 고를 때
+     * 같은 이름을 구분하는 표시로만 쓴다. 문자 발송용 전체 번호는 trial_guardian_contact에 따로 둔다.
+     */
+    @Column(name = "guardian_phone_last4", length = 4)
+    private String guardianPhoneLast4;
+
+    /**
      * 소프트 삭제(053). 선생님이 지운 학생은 목록·일정·수업에서 사라지지만 행은 남는다 - story_completion이
      * 이 학생을 계속 가리켜야 부모가 선생님 리포트를 잃지 않는다. 모든 조회는 deletedAt is null로 거른다.
      */
