@@ -142,7 +142,41 @@ class RealtimeImagePromptsTest {
         assertThat(next).contains("CONTINUITY").contains("previous page");
         assertThat(next.length()).isLessThanOrEqualTo(5000);
         assertThat(RealtimeImagePrompts.versionFor(RealtimeImageKind.ACTIVITY, RealtimeImageService.AUTHOR_TURN_ANCHOR))
-                .isEqualTo("REALTIME_IMAGE_AUTHOR_TURN_V2");
+                .isEqualTo("REALTIME_IMAGE_AUTHOR_TURN_V3");
         assertThat(RealtimeImagePrompts.versionFor(RealtimeImageKind.ACTIVITY, "ACTIVITY-AUTHOR")).isEqualTo("ACTIVITY_IMAGE_V1");
+    }
+
+    /** QA 12-07: 새 장면 그림에 단이가 두 번 나왔다. 이름과 생김새를 알려 주고, 참고 그림의 인물을 옮겨 붙이지 말라고 한다. */
+    @Test
+    void authorTurnPromptMapsKoreanNamesToTheReferenceCharactersSoNoOneIsDrawnTwice() {
+        String prompt = RealtimeImagePrompts.authorTurnPrompt("나 대신 좀 자 줘!", "새로운 모험", "단이랑 두두가 구름 위에서 놀아요",
+                "단이와 두두가 구름 위에서 논다", true,
+                List.of("단이: A lively six-year-old Korean child.", "두두: A small, kind toy robot friend."));
+        assertThat(prompt).contains("BOOK CHARACTERS").contains("단이: A lively six-year-old Korean child.")
+                .contains("두두: A small, kind toy robot friend.").contains("drawn exactly once")
+                .contains("A robot stays the same robot").contains("Do not copy their layout or paste their figures")
+                .contains("every character appears once").contains("CONTINUITY");
+        String noCast = RealtimeImagePrompts.authorTurnPrompt("나 대신 좀 자 줘!", "", "구름", "", false);
+        assertThat(noCast).doesNotContain("BOOK CHARACTERS").contains("REFERENCES:");
+        String many = RealtimeImagePrompts.authorTurnPrompt("책", "", "가".repeat(9000), "", true,
+                java.util.Collections.nCopies(20, "인물: " + "x".repeat(400)));
+        assertThat(many.length()).isLessThanOrEqualTo(5000);
+    }
+
+    /** QA 12-07: 아이언맨을 말하면 아이언맨이 그대로 나왔다. 이름은 지우고 갑옷 낱말은 둥근 로봇 말로 바꾼다. */
+    @Test
+    void robotPromptStripsFranchiseNamesAndArmorWordsButKeepsTheChildsColorsAndJob() {
+        String scene = "An Iron Man style red and gold armored robot with a faceplate, a glowing arc reactor and repulsors, "
+                + "flying over the city to carry lost teddy bears home. Like 아이언맨 and Optimus Prime.";
+        String prompt = RealtimeImagePrompts.robotPrompt(scene);
+        assertThat(prompt).doesNotContainIgnoringCase("iron man").doesNotContain("아이언맨").doesNotContainIgnoringCase("optimus")
+                .doesNotContainIgnoringCase("arc reactor").doesNotContainIgnoringCase("repulsor").doesNotContainIgnoringCase("faceplate")
+                .doesNotContain("armored robot");
+        assertThat(prompt).contains("red and gold").contains("flying over the city to carry lost teddy bears home")
+                .contains("ORIGINAL DESIGN").contains("friendly visible face").contains("never a face mask with slit eyes")
+                .contains("never a round glowing disc").contains("Keep at most two broad traits");
+        assertThat(RealtimeImagePrompts.robotDescription("A yellow robot helps a bumblebee find flowers."))
+                .isEqualTo("A yellow robot helps a bumblebee find flowers.");
+        assertThat(RealtimeImagePrompts.versionFor(RealtimeImageKind.ACTIVITY, "ACTIVITY-ROBOT")).isEqualTo("ACTIVITY_ROBOT_IMAGE_V3");
     }
 }

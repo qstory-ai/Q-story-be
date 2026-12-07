@@ -443,13 +443,25 @@ public class CompanionChatPipelineService {
             if (sceneArt != null && !sceneArt.isBlank()) references.add(sceneArt);
             previous.map(RealtimeImage::getImageUrl).filter(url -> url != null && !url.isBlank()).ifPresent(references::add);
             String prompt = RealtimeImagePrompts.authorTurnPrompt(context.story().title(), dialogue.workshop().topic(),
-                    transcript, reply.childMeaning(), previous.isPresent());
+                    transcript, reply.childMeaning(), previous.isPresent(), authorTurnCast(context.story()));
             realtimeImageService.generateAsync(reservation, prompt, references, realtimeImageService.authorTurnOptions());
             return reservation.getId();
         } catch (Exception error) {
             log.warn("realtime-image.author-turn-start-failed storyId={} cause={}", context.story().storyId(), error.toString());
             return null;
         }
+    }
+
+    /** 동화작가 턴 그림에 알려 줄 책 인물 "이름: 생김새". 안내자(큐돌이)와 내레이터는 빼고, 생김새가 없으면 이름만 둔다. */
+    static List<String> authorTurnCast(com.qstory.backend.story.StoryManifest story) {
+        if (story == null || story.cast() == null) return List.of();
+        return story.cast().values().stream()
+                .filter(entry -> "character".equalsIgnoreCase(entry.role()))
+                .filter(entry -> entry.displayName() != null && !entry.displayName().isBlank())
+                .map(entry -> entry.profile() == null || entry.profile().isBlank()
+                        ? entry.displayName().strip()
+                        : entry.displayName().strip() + ": " + entry.profile().strip())
+                .toList();
     }
 
     /** 시도 장면에 그릴 인물 - 남매는 늘 함께 있고, 장면 줄에 마녀·할머니·새가 나오면 더한다(내레이터는 인물이 아니다). */
