@@ -96,7 +96,7 @@ public class TrialSessionService {
     }
 
     @Transactional
-    public Map<String, Object> claim(UUID id, String token, CurrentUser caller) {
+    public Map<String, Object> claim(UUID id, String token, UUID childId, CurrentUser caller) {
         if (caller == null || caller.role() != Role.PARENT) throw invalid();
         Trial trial = require(id, token, caller, true);
         if (trial.owner() == null) {
@@ -113,7 +113,7 @@ public class TrialSessionService {
         if (reading.path("state").hasNonNull("status") && !"idle".equals(reading.path("state").path("status").asText())) {
             List<Map<String, Object>> outcomes = json.convertValue(reading.path("questionOutcomes").isArray() ? reading.path("questionOutcomes") : json.createArrayNode(), new com.fasterxml.jackson.core.type.TypeReference<>() {});
             completions.record(caller, new RecordStoryCompletionRequest(trial.story(), Math.max(1, reading.path("elapsedSeconds").asInt(1)), outcomes,
-                    null, null, id, null, "complete".equals(reading.path("state").path("status").asText()) ? "COMPLETED" : "EXITED",
+                    null, childId, id, null, "complete".equals(reading.path("state").path("status").asText()) ? "COMPLETED" : "EXITED",
                     null, text(reading, "readFromSceneId"), text(reading, "readThroughSceneId"), trial.beta(), "HOME"));
         }
         return Map.of("claimed", true);
