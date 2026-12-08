@@ -46,7 +46,7 @@ public class TutorClassController {
     }
 
     @Operation(summary = "Create a class",
-            description = "TUTOR only. Body {name, organizationId?}. With organizationId the tutor must belong to that "
+            description = "TUTOR only. Body {name, organizationId?, targetAge?}. targetAge is an optional free-text age label (max 20). With organizationId the tutor must belong to that "
                     + "organization and the class shows up in the organization's class list too.")
     @PostMapping("/v1/tutor-classes")
     @ResponseStatus(HttpStatus.CREATED)
