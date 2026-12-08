@@ -50,6 +50,8 @@ class TrialSessionIntegrationTest {
             String migration = new String(Objects.requireNonNull(TrialSessionIntegrationTest.class.getResourceAsStream("/db/schema/134-trial-records.sql")).readAllBytes(), StandardCharsets.UTF_8);
             // JDBC executes this migration as one script so PL/pgSQL semicolons stay inside the function.
             try (var statement = connection.createStatement()) { statement.execute(migration.replace("public.",schema + ".")); }
+            String guardianCode = new String(Objects.requireNonNull(TrialSessionIntegrationTest.class.getResourceAsStream("/db/schema/140-trial-guardian-code.sql")).readAllBytes(), StandardCharsets.UTF_8);
+            try (var statement = connection.createStatement()) { statement.execute(guardianCode.replace("public.",schema + ".")); }
         }
     }
     @AfterAll static void cleanup() { if (db != null) new JdbcTemplate(db).execute("drop schema " + schema + " cascade"); }
