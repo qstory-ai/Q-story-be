@@ -275,6 +275,7 @@ public class AccountErasureService {
         user.setOauthProvider(null);
         user.setOauthSubject(null);
         user.setChildName(null);
+        user.setWorkPhone(null);
         user.setDeletedAt(now);
     }
 

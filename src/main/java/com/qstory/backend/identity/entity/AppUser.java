@@ -114,6 +114,10 @@ public class AppUser {
     @Column(name = "profile_image_object_name")
     private String profileImageObjectName;
 
+    /** DIRECTOR 가입에서만 받는 업무용 전화번호(선택). 숫자만 저장한다. 탈퇴하면 비운다. */
+    @Column(name = "work_phone", length = 11)
+    private String workPhone;
+
     /** PARENT 역할에서만 의미가 있다 - 마이페이지 "내 정보 관리"에서 학부모가 직접 입력한다. */
     @Column(name = "child_name")
     private String childName;
