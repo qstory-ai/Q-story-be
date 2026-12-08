@@ -59,6 +59,10 @@ public class Child {
     @Column(name = "birth_year")
     private Integer birthYear;
 
+    /** 출생 월(1-12). 아이 프로필 화면에서 받는다. 예전 프로필과 예전 앱은 null이다. 연령 계산은 지금처럼 출생연도만 쓴다. */
+    @Column(name = "birth_month")
+    private Integer birthMonth;
+
     /**
      * 프리셋 아바타 식별자 - 프리셋 파일들은 FE에 상수로 존재하고 서버는 해당 키만 저장한다.
      * 커스텀 이미지 업로드는 아직 지원 범위 밖.

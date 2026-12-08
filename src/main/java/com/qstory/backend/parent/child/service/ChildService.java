@@ -63,6 +63,7 @@ public class ChildService {
                 .name(name)
                 .ageBand(ageBand)
                 .birthYear(birthYear)
+                .birthMonth(validateBirthMonth(request.birthMonth()))
                 .avatarKey(avatarKey)
                 .gender(gender)
                 .createdAt(now)
@@ -82,6 +83,7 @@ public class ChildService {
         } else if (request.ageBand() != null) {
             child.setAgeBand(requireField(request.ageBand(), MAX_AGE_BAND_LENGTH, "연령대를 선택해 주세요."));
         }
+        if (request.birthMonth() != null) child.setBirthMonth(validateBirthMonth(request.birthMonth()));
         if (request.avatarKey() != null) child.setAvatarKey(requireField(request.avatarKey(), MAX_AVATAR_KEY_LENGTH, "아바타를 선택해 주세요."));
         // gender는 빈 문자열로 "지우기"를 허용한다 - null이 온 경우는 "값 미포함(그대로)"으로 해석.
         if (request.gender() != null) child.setGender(optionalField(request.gender(), MAX_GENDER_LENGTH, "성별 값이 올바르지 않아요."));
@@ -93,6 +95,15 @@ public class ChildService {
     public void delete(CurrentUser caller, UUID childId) {
         Child child = requireOwn(caller, childId);
         childRepository.delete(child);
+    }
+
+    /** 출생 월은 선택 값이다. 보내면 1-12만 받는다. */
+    static Integer validateBirthMonth(Integer month) {
+        if (month == null) return null;
+        if (month < 1 || month > 12) {
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "출생 월을 다시 골라 주세요.");
+        }
+        return month;
     }
 
     private Child requireOwn(CurrentUser caller, UUID childId) {

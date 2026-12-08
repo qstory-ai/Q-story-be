@@ -27,4 +27,6 @@ public record CompletionSurveySubmission(
         String interviewPhone,
         Boolean interviewContactConsent,
         /** 앱이 판정한 접속 구분(beta/qa/dev). QA 주소나 QA·STAFF 계정의 후기는 통계에서 뺀다. 없으면 BETA. */
-        String trafficType) {}
+        String trafficType,
+        /** 오늘 누가 체험했는지: CHILD(아이가 직접 이용) / GUARDIAN_ONLY(보호자만 둘러봄). 예전 앱은 보내지 않는다. */
+        String experiencedBy) {}
