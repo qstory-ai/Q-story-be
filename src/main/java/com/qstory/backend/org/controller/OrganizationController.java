@@ -37,7 +37,8 @@ public class OrganizationController {
             description = "DIRECTOR only, and only once - 409s if the caller already owns one. Returns a fresh "
                     + "token (the caller's prior one has no orgId claim yet) - the client must swap to it. "
                     + "With publicInstitutionId the organization takes that public kindergarten/daycare's name; "
-                    + "409 PUBLIC_INSTITUTION_ALREADY_REGISTERED if another director already registered it.")
+                    + "409 PUBLIC_INSTITUTION_ALREADY_REGISTERED if another director already registered it. "
+                    + "Optional institutionType is a free-text type label (max 40).")
     @PostMapping("/v1/organizations")
     @ResponseStatus(HttpStatus.CREATED)
     public AuthResponse create(@RequestBody CreateOrganizationRequest request) {

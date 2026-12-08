@@ -68,10 +68,12 @@ public class OrganizationService {
         if (name == null || name.isBlank()) {
             throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "유치원 이름을 입력해 주세요.");
         }
+        String institutionType = normalizeInstitutionType(request.institutionType());
         Instant now = Instant.now();
         Organization organization = saveUnique(Organization.builder()
                 .name(name.trim())
                 .publicInstitutionId(institution == null ? null : institution.getId())
+                .institutionType(institutionType)
                 .guardianConsentAckAt(now)
                 .guardianConsentAckVersion(version)
                 .guardianConsentAckBy(director.getId())
@@ -117,6 +119,18 @@ public class OrganizationService {
         }
         return OrganizationProfileResponse.of(organization, institution);
     }
+
+    /** 기관 유형(147)은 선택 - 비우면 null, 40자를 넘기면 400. */
+    static String normalizeInstitutionType(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String trimmed = raw.trim();
+        if (trimmed.length() > INSTITUTION_TYPE_MAX) {
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "기관 유형은 40자까지 적을 수 있어요.");
+        }
+        return trimmed;
+    }
+
+    private static final int INSTITUTION_TYPE_MAX = 40;
 
     private PublicInstitution requireRegistrable(UUID publicInstitutionId) {
         PublicInstitution institution = publicInstitutionRepository.findById(publicInstitutionId)

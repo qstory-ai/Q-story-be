@@ -103,6 +103,7 @@ public class TutorClassService {
         if (request == null || request.name() == null || request.name().isBlank()) {
             throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "반 이름을 입력해 주세요.");
         }
+        String targetAge = normalizeTargetAge(request.targetAge());
         AppUser tutor = userRepository.getReferenceById(caller.userId());
         Organization organization = null;
         if (request.organizationId() != null) {
@@ -116,12 +117,25 @@ public class TutorClassService {
                 .organization(organization)
                 .tutor(tutor)
                 .name(request.name().trim())
+                .targetAge(targetAge)
                 .joinCode(joinCodeGenerator.generateUniqueClassCode(classGroupRepository))
                 .createdAt(Instant.now())
                 .build());
         homeroomHistoryService.start(saved, tutor, saved.getCreatedAt());
         return ClassResponse.of(saved);
     }
+
+    /** 대상 연령(146)은 선택 - 비우면 null, 20자를 넘기면 400. */
+    static String normalizeTargetAge(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String trimmed = raw.trim();
+        if (trimmed.length() > TARGET_AGE_MAX) {
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "대상 연령은 20자까지 적을 수 있어요.");
+        }
+        return trimmed;
+    }
+
+    private static final int TARGET_AGE_MAX = 20;
 
     /**
      * 학생 등록·수업 생성에서 반 id를 받았을 때 - 선생님이 볼 수 있는 반(자기가 담임인 반)이 아니면 404.
