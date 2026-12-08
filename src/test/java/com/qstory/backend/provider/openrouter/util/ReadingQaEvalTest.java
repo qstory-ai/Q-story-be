@@ -42,7 +42,16 @@ class ReadingQaEvalTest {
   var history=List.of(new DialogueInput.Turn("CHARACTER","깃발을 어떻게 붙일 수 있을까?"),new DialogueInput.Turn("CHILD","색종이를 구멍 사이에 뭉쳐서 끼우면 안 돼?"),new DialogueInput.Turn("CHARACTER","색종이를 뭉쳐서 끼우는 생각이구나! 잘 고정될 것 같아?"));
   String returned=reply(client,flag,history,"그건 잘 모르겠는데.",null,"SUGGEST_RETURN");
   assertThat(returned).doesNotContain("네 방법을 이야기", "색종이를 끼우면 어떻게 될지 이야기", "양말");results.add(Map.of("case","상상 구현 약속 없이 복귀","reply",returned));
+  // QA 12-06(#236): 깃발 질문에 방법으로 답하면 바로 이야기로 돌려보내지 않고 이어 묻는다.
+  var bad=new ArrayList<String>();
+  var asked=List.of(new DialogueInput.Turn("CHARACTER","종이 깃발이 자꾸 떨어지네. 너라면 어떻게 해 보고 싶어?"));
+  for (String idea : List.of("테이프로 붙이면 돼","스테이플러로 찍어","돌멩이로 눌러 놓을래","양말에 끼우면 돼?")) {
+   String r=reply(client,flag,asked,idea,null,"NONE");
+   results.add(Map.of("case","방법 답 이어 묻기: "+idea,"reply",r));
+   if (!r.contains("?") || r.matches("(?s).*이야기(에서|속에서|로).*")) bad.add(idea+" -> "+r);
+  }
   Files.createDirectories(Path.of("build/eval"));Files.writeString(Path.of("build/eval/reading-qa.json"),mapper.writerWithDefaultPrettyPrinter().writeValueAsString(results));
+  assertThat(bad).isEmpty();
  }
  private String reply(OpenRouterClient client,Anchor anchor,List<DialogueInput.Turn> history,String child,DialogueInput.Help help,String wrap) {
   var scene=new DialogueInput.Scene(anchor.summary(),List.of(anchor.summary()),List.of(),anchor.summary());

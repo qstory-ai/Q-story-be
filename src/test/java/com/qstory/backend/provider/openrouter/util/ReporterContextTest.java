@@ -57,6 +57,47 @@ class ReporterContextTest {
         assertThat(payload.at("/alreadyAsked/0").asText()).isEqualTo("잠을 잘 수 있었어?");
     }
 
+    /** QA 12-07: 인물이 인터뷰를 마무리하는 인사를 하면 힌트가 앞 대화를 되풀이하거나 엉뚱하게 나왔다. */
+    @Test void closingAnswerIsSkippedSoHintsFollowTheLastRealAnswer() throws Exception {
+        respond("{\"hints\":[\"장갑 깃발은 어떻게 만들었어?\", \"깃발을 보고 단이는 뭐라고 했어?\"]}");
+        var client = client();
+        var interviews = List.of(
+                new OpenRouterClient.ReporterInterview("왜 밤새 안 잤어?", "단이한테 깃발을 만들어 주고 싶었거든."),
+                new OpenRouterClient.ReporterInterview("깃발은 뭘로 만들었어?", "단이 장갑이랑 빨래집게로 만들었어!"),
+                new OpenRouterClient.ReporterInterview("고마워!", "나도 인터뷰 즐거웠어. 멋진 기사 기대할게, 안녕!"));
+        assertThat(client.generateReporterHints("나 대신 좀 자 줘!", "대본", "두두", interviews, "깃발 만들기",
+                RequestDeadline.startingNow(5000))).hasSize(2);
+        var body = mapper.readTree(requestBody(requests.getValue()));
+        var payload = mapper.readTree(body.at("/messages/1/content").asText());
+        assertThat(payload.at("/followFrom/answer").asText()).isEqualTo("단이 장갑이랑 빨래집게로 만들었어!");
+        assertThat(payload.path("latestAnswerIsClosing").asBoolean()).isTrue();
+        assertThat(body.at("/messages/0/content").asText()).contains("followFrom").contains("latestAnswerIsClosing")
+                .contains("대화와 상관없는 새 질문");
+        assertThat(OpenRouterClient.REPORTER_HINT_VERSION).isEqualTo("REPORTER_HINT_V4");
+    }
+
+    @Test void ordinaryLastAnswerIsTheOneToFollow() throws Exception {
+        respond("{\"hints\":[\"빨래집게는 어디서 찾았어?\"]}");
+        var client = client();
+        client.generateReporterHints("책", "대본", "두두", List.of(
+                new OpenRouterClient.ReporterInterview("깃발은 뭘로 만들었어?", "단이 장갑이랑 빨래집게로 만들었어!")), "깃발",
+                RequestDeadline.startingNow(5000));
+        var payload = mapper.readTree(mapper.readTree(requestBody(requests.getValue())).at("/messages/1/content").asText());
+        assertThat(payload.at("/followFrom/question").asText()).isEqualTo("깃발은 뭘로 만들었어?");
+        assertThat(payload.path("latestAnswerIsClosing").asBoolean()).isFalse();
+        assertThat(OpenRouterClient.reporterFollowFrom(List.of())).isNull();
+    }
+
+    @Test void hintsThatOnlyRewordAnAskedQuestionAreDropped() throws Exception {
+        respond("{\"hints\":[\"왜 깃발을 만들었니?\", \"깃발을 단 배는 어디로 갔어?\"]}");
+        assertThat(client().generateReporterHints("책", "대본", "두두",
+                List.of(new OpenRouterClient.ReporterInterview("왜 깃발을 만들었어?", "단이를 기쁘게 해 주고 싶었어.")), "깃발",
+                RequestDeadline.startingNow(5000))).containsExactly("깃발을 단 배는 어디로 갔어?");
+        assertThat(OpenRouterClient.reporterNearSame("단이는뭐라고했어", "아빠는뭐라고했어")).isFalse();
+        assertThat(OpenRouterClient.reporterClosing("단이 장갑이랑 빨래집게로 만들었어!")).isFalse();
+        assertThat(OpenRouterClient.reporterClosing("오늘 인터뷰 정말 고마워!")).isTrue();
+    }
+
     @Test void legacyRequestsHaveAnEmptyAngleAndStillUseTheConversation() throws Exception {
         respond("{\"hints\":[\"그때 어떤 마음이었어?\"]}");
         client().generateReporterHints("책", "대본", "두두", List.of(), null, RequestDeadline.startingNow(5000));
@@ -81,7 +122,8 @@ class ReporterContextTest {
         var payload = client.companionUserPayload(req);
         assertThat(payload.path("workshopTopic").asText()).contains("단이 대신 잠자기");
         assertThat(payload.path("childMessage").asText()).isEqualTo(req.transcript());
-        assertThat(client.companionSystemPrompt(req)).contains("가정인지 먼저 구분", "가능한 해석임을 드러낸다", "조건을 유지", "실제로 일어났다고 말하지 않는다")
+        assertThat(client.companionSystemPrompt(req)).contains("가정인지 먼저 구분", "가능한 해석임을 드러낸다", "조건을 유지", "실제로 일어났다고 말하지 않는다",
+                        "바로 앞에 네가 말한 행동", "다른 장면의 행동으로 바꿔 답하지 않는다")
                 .doesNotContain("대본에 없는 이유나 사건은 지어내지 말고 '그건 이야기에서 나오지 않았어'라고 솔직히 말한다.");
     }
 
