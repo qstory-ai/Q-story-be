@@ -57,6 +57,8 @@ public class CompletionSurveyService {
             "아이 나이대와 함께 익명으로 공개해도 괜찮아요",
             "Q-Story 내부 개선에만 사용해 주세요",
             "한 줄 후기를 작성하지 않았어요");
+    /** 후기 첫 문항 "오늘 누가 체험했나요?"의 값. 화면 글과 따로 두어 문구가 바뀌어도 통계 값은 그대로다. */
+    private static final Set<String> EXPERIENCED_BY = Set.of("CHILD", "GUARDIAN_ONLY");
     private static final Set<String> WANTS_NEXT_STORIES_OPTIONS =
             Set.of("네, 안내받을 연락처를 남길게요", "이번에는 괜찮아요");
     private static final Set<String> CONTACT_CONSENT_OPTIONS =
@@ -138,6 +140,8 @@ public class CompletionSurveyService {
                 submission.reviewUsageConsent(),
                 options(questions, "reviewUsageConsent", REVIEW_USAGE_CONSENT_OPTIONS, OPTION_LENGTH),
                 "후기 사용 동의 여부를 선택해 주세요.");
+        String experiencedBy = submission.experiencedBy() == null ? null : requireOneOf(
+                submission.experiencedBy(), EXPERIENCED_BY, "오늘 누가 체험했는지 다시 선택해 주세요.");
         boolean interviewForm = submission.interviewParticipation() != null;
         String participation = interviewForm ? requireOneOf(submission.interviewParticipation(),
                 Set.of("YES", "NO", "SKIPPED"), "인터뷰 참여 여부를 다시 선택해 주세요.") : null;
@@ -180,6 +184,7 @@ public class CompletionSurveyService {
                 .interviewConsentVersion(optedIn ? "PHONE_INTERVIEW_V1" : null)
                 .formVersion(form.map(CompletionSurveyForm::getVersion).orElse(null))
                 .trafficType(trafficType(submission.trafficType()))
+                .experiencedBy(experiencedBy)
                 .createdAt(Instant.now())
                 .build());
     }

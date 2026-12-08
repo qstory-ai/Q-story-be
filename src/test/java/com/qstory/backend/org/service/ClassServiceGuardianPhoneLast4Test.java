@@ -37,8 +37,14 @@ class ClassServiceGuardianPhoneLast4Test {
     }
 
     @Test
-    void 명단_응답에_뒷자리가_실린다() {
+    void 명단_응답에는_뒷자리_대신_있는지만_실린다() {
+        // 출석표는 로그인 없이 열리므로 뒷자리 자체는 내보내지 않는다(148). 보호자가 직접 넣어 확인한다.
         TutorStudent student = TutorStudent.builder().id(UUID.randomUUID()).name("하늘").guardianPhoneLast4("1234").build();
-        assertThat(ClassRosterEntryResponse.of(student).phoneLast4()).isEqualTo("1234");
+        ClassRosterEntryResponse entry = ClassRosterEntryResponse.of(student, 3);
+        assertThat(entry.phoneLast4()).isNull();
+        assertThat(entry.hasPhoneLast4()).isTrue();
+        assertThat(entry.number()).isEqualTo(3);
+        TutorStudent without = TutorStudent.builder().id(UUID.randomUUID()).name("별").build();
+        assertThat(ClassRosterEntryResponse.of(without).hasPhoneLast4()).isFalse();
     }
 }

@@ -60,6 +60,10 @@ public class ClassGroup {
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
+    /** 대상 연령(146). 선생님이 반을 만들 때 선택으로 적는 안내 문구("만 5세"). 없으면 null. */
+    @Column(name = "target_age", length = 20)
+    private String targetAge;
+
     /**
      * 지난 반으로 보관한 시각(076). 반은 지우지 않고 보관한다 - 보관된 반은 반 코드·담임 초대로 더 들어올 수 없고
      * 원장 목록에서 기본으로 빠지지만, 수업 기록과 명단 이력은 그대로 남는다. null이면 지금 쓰는 반.

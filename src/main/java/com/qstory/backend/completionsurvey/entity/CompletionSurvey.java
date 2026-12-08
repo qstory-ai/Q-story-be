@@ -102,6 +102,10 @@ public class CompletionSurvey {
     @Column(name = "form_version")
     private Integer formVersion;
 
+    /** 오늘 누가 체험했는지(CHILD / GUARDIAN_ONLY). 예전 앱이 보낸 답은 null이다. */
+    @Column(name = "experienced_by", length = 20)
+    private String experiencedBy;
+
     /** TrafficType 값. QA·DEV 후기는 디스코드 통계와 그라파나에서 테스트로 뺀다. */
     @Column(name = "traffic_type", nullable = false, length = 16)
     @Builder.Default

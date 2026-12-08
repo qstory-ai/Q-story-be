@@ -119,4 +119,29 @@ class AuthServiceConsentTest {
         service.loginOrSignupWithOAuth(OAuthProvider.GOOGLE, new OAuthLoginRequest("tok", Role.PARENT, OK));
         verify(consents).recordSignup(any(AppUser.class), eq(OK), eq("OAUTH_SIGNUP"));
     }
+
+    /** 업무용 전화번호는 기관 관리자 가입에서만 숫자로 저장하고, 다른 역할이 보내면 버린다. */
+    @Test
+    void workPhoneIsStoredOnlyForDirectorSignup() {
+        java.util.List<AppUser> saved = new java.util.ArrayList<>();
+        when(users.saveOrThrowDuplicate(any(), anyString())).thenAnswer(call -> {
+            AppUser user = call.getArgument(0);
+            saved.add(user);
+            return user;
+        });
+        service.signupOrganizationOwner(
+                new SignupOrganizationOwnerRequest("director", "a@b.co", "password1", "원장", OK, "02-1234-5678"));
+        service.signupParent(
+                new SignupOrganizationOwnerRequest("parent1", "p@b.co", "password1", "엄마", OK, "010-1234-5678"));
+        assertEquals("0212345678", saved.get(0).getWorkPhone());
+        assertEquals(null, saved.get(1).getWorkPhone());
+    }
+
+    @Test
+    void directorSignupWithBadWorkPhoneIsRejectedBeforeSaving() {
+        ApiException e = assertThrows(ApiException.class, () -> service.signupOrganizationOwner(
+                new SignupOrganizationOwnerRequest("director", "a@b.co", "password1", "원장", OK, "12-34")));
+        assertEquals(ErrorCode.VALIDATION_FAILED, e.code());
+        verify(users, never()).saveOrThrowDuplicate(any(), anyString());
+    }
 }

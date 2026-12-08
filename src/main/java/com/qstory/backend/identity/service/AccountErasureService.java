@@ -76,6 +76,8 @@ public class AccountErasureService {
     static final String DELETE_VOICE_RESEARCH_PREFERENCE = "delete from voice_research_preferences where user_id = ?";
 
     private static final String DELETE_JOIN_REQUESTS = "delete from public.organization_join_request where tutor_id = ?";
+    static final String DELETE_CLASS_LINK_ATTEMPTS = "delete from public.class_link_attempt where parent_user_id = ?";
+    static final String DELETE_CLASS_LINK_REQUESTS = "delete from public.class_link_request where parent_user_id = ?";
     static final String DELETE_LOGIN_LOG = "delete from public.auth_login_log where user_id = ?";
     static final String DELETE_CREDENTIAL_ISSUE = "delete from public.credential_issue where user_id = ?";
     static final String DELETE_ACTIVITY_WORK = "delete from public.activity_work where user_id = ?";
@@ -183,6 +185,9 @@ public class AccountErasureService {
         pushDeviceTokenRepository.deleteAllByUserId(userId);
         // 선생님의 기관 소속 신청(083) - 대기·처리 기록 모두. 원장 화면에 탈퇴 계정의 신청이 남지 않게.
         jdbc.update(DELETE_JOIN_REQUESTS, userId);
+        // 보호자의 반 연결 확인 기록(148)과 연결 요청(149) - 요청에 적은 아이 이름이 담임 화면에 남지 않게.
+        jdbc.update(DELETE_CLASS_LINK_ATTEMPTS, userId);
+        jdbc.update(DELETE_CLASS_LINK_REQUESTS, userId);
         // 로그인 기록(095).
         jdbc.update(DELETE_LOGIN_LOG, userId);
         improvementFeedbackRepository.deleteAllByUserId(userId);
@@ -275,6 +280,7 @@ public class AccountErasureService {
         user.setOauthProvider(null);
         user.setOauthSubject(null);
         user.setChildName(null);
+        user.setWorkPhone(null);
         user.setDeletedAt(now);
     }
 

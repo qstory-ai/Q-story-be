@@ -55,6 +55,10 @@ public class Organization {
     @Column(name = "public_institution_id")
     private UUID publicInstitutionId;
 
+    /** 기관 유형 문구(147). 원장이 등록할 때 선택으로 적는다("유치원", "학원"). 없으면 null. */
+    @Column(name = "institution_type", length = 40)
+    private String institutionType;
+
     /**
      * 기관이 "원아의 보호자 동의를 받아 이용한다(기관이 보호자에게 안내·동의를 받는다)"를 마지막으로 확인한 시각·문구 버전·확인한
      * 원장(A5, db/schema/082). 원장 계정의 동의 이력(user_consent, ORG_GUARDIAN_ACK)에도 매번 한 줄씩 쌓인다.
