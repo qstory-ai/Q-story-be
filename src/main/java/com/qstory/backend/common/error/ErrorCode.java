@@ -81,7 +81,13 @@ public enum ErrorCode {
     /** 이미 그 기관 소속인 선생님이 소속 신청을 했다(083). */
     ALREADY_ORGANIZATION_MEMBER(409),
     /** 이미 처리(수락·거절·취소)된 소속 신청을 다시 처리하려 했다(083). */
-    JOIN_REQUEST_ALREADY_DECIDED(409);
+    JOIN_REQUEST_ALREADY_DECIDED(409),
+    /** 출석표에서 고른 학생의 보호자 번호 뒷자리가 선생님이 적어 둔 것과 다르다(148). 상세 문구에 남은 횟수가 있다. */
+    PHONE_LAST4_MISMATCH(409),
+    /** 뒷자리를 여러 번 틀려 더 시도할 수 없다 - 선생님께 연결 요청을 보내야 한다(148). */
+    PHONE_LAST4_LOCKED(429),
+    /** 뒷자리 확인이 필요한 학생을 가입과 동시에 고르려 했다 - 가입한 뒤 출석표에서 골라야 한다(148). */
+    PHONE_LAST4_REQUIRED(409);
 
     private final int defaultStatus;
 

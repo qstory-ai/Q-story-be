@@ -202,6 +202,13 @@ public class TutorStudentService {
     /** 이름과 함께 보호자 번호 뒷자리 4자리(선택, 호출하는 쪽이 검사한 값)를 남긴다. */
     @Transactional
     public TutorStudent addWalkInStudent(ClassGroup classGroup, String nameInput, String guardianPhoneLast4) {
+        return addWalkInStudent(classGroup, nameInput, guardianPhoneLast4, null);
+    }
+
+    /** 출생연도(선택, 호출하는 쪽이 검사한 값)가 있으면 나이 칸도 채운다 - 일괄 등록 표(2026-12-08). */
+    @Transactional
+    public TutorStudent addWalkInStudent(
+            ClassGroup classGroup, String nameInput, String guardianPhoneLast4, Integer birthYear) {
         String name = nameInput == null ? "" : nameInput.trim();
         if (name.isEmpty()) {
             throw ApiException.contractError(ErrorCode.CHILD_INFO_REQUIRED, "아이 이름을 입력해 주세요.");
@@ -213,7 +220,8 @@ public class TutorStudentService {
         TutorStudent student = TutorStudent.builder()
                 .tutor(classGroup.getTutor())
                 .name(name)
-                .ageBand(UNKNOWN_AGE_BAND)
+                .ageBand(birthYear == null ? UNKNOWN_AGE_BAND : ChildAge.tutorLabel(birthYear))
+                .birthYear(birthYear)
                 .lessonType(TutorLessonType.CLASS)
                 .classGroup(classGroup)
                 .status(TutorStudentStatus.PENDING_PARENT)
