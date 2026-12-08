@@ -163,6 +163,8 @@ public class AuthService {
     @Transactional
     public AppUser registerAccount(Role role, SignupOrganizationOwnerRequest request, String consentSource) {
         validator.validateSignup(request);
+        // 업무용 전화번호는 기관 관리자만 받는다. 형식이 틀리면 계정을 만들기 전에 거절한다.
+        String workPhone = role == Role.DIRECTOR ? AuthValidator.normalizeWorkPhone(request.workPhone()) : null;
         // STAFF는 내부 계정이라 고객 약관 동의 대상이 아니다.
         boolean needsConsent = role != Role.STAFF && role != Role.QA;
         if (needsConsent) {
@@ -176,6 +178,7 @@ public class AuthService {
                 .email(email)
                 .passwordHash(passwordEncoder.encode(request.password()))
                 .displayName(request.displayName().trim())
+                .workPhone(workPhone)
                 .createdAt(Instant.now())
                 .build();
         if (role == Role.QA) {

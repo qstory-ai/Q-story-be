@@ -22,6 +22,8 @@ public class AuthValidator {
      * 24자 남짓에서 걸린다. 업그레이드 전 72바이트를 넘겨 가입한 계정의 로그인(matches)은 그대로 된다.
      */
     static final int MAX_PASSWORD_BYTES = 72;
+    /** 국내 유선·휴대 전화번호 - 0으로 시작하는 9~11자리(지역번호 02 포함). */
+    private static final Pattern WORK_PHONE_PATTERN = Pattern.compile("^0\\d{8,10}$");
 
     public void validateSignup(SignupOrganizationOwnerRequest request) {
         if (isBlank(request.loginId()) || !LOGIN_ID_PATTERN.matcher(request.loginId().trim()).matches()) {
@@ -59,5 +61,20 @@ public class AuthValidator {
 
     private static boolean isBlank(String value) {
         return value == null || value.isBlank();
+    }
+
+    /**
+     * 업무용 전화번호(선택)를 숫자만 남겨 돌려준다. 비어 있으면 null. 하이픈·공백·괄호는 지우고, 남은 숫자가 국내
+     * 전화번호 꼴이 아니면 400으로 거절한다. 원래 입력값은 오류 문구나 로그에 남기지 않는다.
+     */
+    public static String normalizeWorkPhone(String raw) {
+        if (isBlank(raw)) {
+            return null;
+        }
+        String digits = raw.replaceAll("[\\s()\\-]", "");
+        if (!WORK_PHONE_PATTERN.matcher(digits).matches()) {
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "전화번호를 확인해 주세요. (예: 02-1234-5678)");
+        }
+        return digits;
     }
 }

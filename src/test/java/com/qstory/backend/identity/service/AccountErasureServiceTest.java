@@ -93,6 +93,7 @@ class AccountErasureServiceTest {
                 .passwordHash("hash")
                 .displayName("엄마")
                 .childName("하린")
+                .workPhone("0212345678")
                 .createdAt(Instant.parse("2026-01-01T00:00:00Z"))
                 .build();
     }
@@ -176,6 +177,7 @@ class AccountErasureServiceTest {
         assertNull(user.getOauthProvider());
         assertNull(user.getOauthSubject());
         assertNull(user.getChildName());
+        assertNull(user.getWorkPhone());
         verify(users).save(user);
         // login_id unique와 (oauth_provider, oauth_subject) 부분 unique index 모두 원래 값을 비운다 -
         // 같은 아이디·같은 구글 계정으로 새로 가입해도 탈퇴 행과 충돌하지 않는다.
