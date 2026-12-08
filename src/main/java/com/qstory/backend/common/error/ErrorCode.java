@@ -87,7 +87,17 @@ public enum ErrorCode {
     /** 뒷자리를 여러 번 틀려 더 시도할 수 없다 - 선생님께 연결 요청을 보내야 한다(148). */
     PHONE_LAST4_LOCKED(429),
     /** 뒷자리 확인이 필요한 학생을 가입과 동시에 고르려 했다 - 가입한 뒤 출석표에서 골라야 한다(148). */
-    PHONE_LAST4_REQUIRED(409);
+    PHONE_LAST4_REQUIRED(409),
+    /** 가입 이메일 인증이 켜져 있는데 인증 토큰 없이 가입하려 했다(150). */
+    EMAIL_VERIFICATION_REQUIRED(400),
+    /** 인증 코드가 틀렸다. 상세 문구에 남은 횟수가 있다(150). */
+    EMAIL_VERIFICATION_CODE_MISMATCH(400),
+    /** 인증 코드나 인증 토큰이 만료됐거나 이미 쓰였다 - 코드를 다시 받아야 한다(150). */
+    EMAIL_VERIFICATION_EXPIRED(410),
+    /** 코드를 여러 번 틀렸거나 너무 자주 보냈다(150). */
+    EMAIL_VERIFICATION_LIMITED(429),
+    /** 메일 서버가 설정되지 않았거나 보내기에 실패했다(150). */
+    EMAIL_VERIFICATION_UNAVAILABLE(503);
 
     private final int defaultStatus;
 

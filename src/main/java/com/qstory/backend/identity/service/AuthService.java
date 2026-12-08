@@ -89,6 +89,7 @@ public class AuthService {
     private final ConsentService consentService;
     private final TokenVersionCheck tokenVersionCheck;
     private final TransactionTemplate transactionTemplate;
+    private final EmailVerificationService emailVerification;
 
     public AuthService(
             AppUserRepository userRepository, PasswordResetTokenRepository passwordResetTokenRepository,
@@ -98,8 +99,10 @@ public class AuthService {
             SecureTokenGenerator tokenGenerator, SupabaseStorageClient storageClient, AppProperties config,
             UserSummaryFactory userSummaryFactory, VoiceResearchService voiceResearchService,
             AccountErasureService accountErasureService, ConsentService consentService,
-            TokenVersionCheck tokenVersionCheck, TransactionTemplate transactionTemplate) {
+            TokenVersionCheck tokenVersionCheck, TransactionTemplate transactionTemplate,
+            EmailVerificationService emailVerification) {
         this.transactionTemplate = transactionTemplate;
+        this.emailVerification = emailVerification;
         this.consentService = consentService;
         this.tokenVersionCheck = tokenVersionCheck;
         this.userRepository = userRepository;
@@ -172,6 +175,8 @@ public class AuthService {
         }
         String loginId = request.loginId().trim().toLowerCase();
         String email = request.email().trim().toLowerCase();
+        // 이메일 인증(150) - 고객 계정만. 토큰은 이 트랜잭션에서 쓰이므로 가입이 실패하면 다시 쓸 수 있다.
+        Instant emailVerifiedAt = needsConsent ? emailVerification.consume(email, request.emailVerificationToken()) : null;
         AppUser user = AppUser.builder()
                 .role(role)
                 .loginId(loginId)
@@ -179,6 +184,7 @@ public class AuthService {
                 .passwordHash(passwordEncoder.encode(request.password()))
                 .displayName(request.displayName().trim())
                 .workPhone(workPhone)
+                .emailVerifiedAt(emailVerifiedAt)
                 .createdAt(Instant.now())
                 .build();
         if (role == Role.QA) {
@@ -245,6 +251,8 @@ public class AuthService {
                 .oauthProvider(provider)
                 .oauthSubject(identity.subject())
                 .displayName(displayName)
+                // 소셜 계정의 이메일은 제공자가 확인한 것으로 본다(150).
+                .emailVerifiedAt(identity.email() != null && !identity.email().isBlank() ? Instant.now() : null)
                 .createdAt(Instant.now())
                 .build();
         user = userRepository.saveOrThrowDuplicate(user, "이미 등록된 계정이에요.");

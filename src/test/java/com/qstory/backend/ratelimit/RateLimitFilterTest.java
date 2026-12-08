@@ -59,6 +59,11 @@ class RateLimitFilterTest {
         assertThat(RateLimitFilter.rulesFor("POST", "/v1/auth/signup/staff")).containsExactly(RateLimitRule.SIGNUP_STAFF);
         assertThat(RateLimitFilter.rulesFor("POST", "/v1/auth/password-reset/request"))
                 .containsExactly(RateLimitRule.PASSWORD_RESET_REQUEST);
+        assertThat(RateLimitFilter.rulesFor("POST", "/v1/auth/email-verification"))
+                .containsExactly(RateLimitRule.EMAIL_VERIFICATION_SEND, RateLimitRule.EMAIL_VERIFICATION_SEND_GLOBAL);
+        assertThat(RateLimitFilter.rulesFor("POST", "/v1/auth/email-verification/confirm"))
+                .containsExactly(RateLimitRule.EMAIL_VERIFICATION_CONFIRM);
+        assertThat(RateLimitFilter.rulesFor("GET", "/v1/auth/email-verification")).isEmpty();
         assertThat(RateLimitFilter.rulesFor("POST", "/v1/play-sessions/" + java.util.UUID.randomUUID() + "/turns"))
                 .containsExactly(RateLimitRule.PLAY_SESSION_TURNS);
         assertThat(RateLimitFilter.rulesFor("POST", "/v1/session-recordings/chunks"))

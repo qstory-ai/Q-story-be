@@ -163,6 +163,9 @@ qstory:
       signup-staff: { requests: 5, window: 1h }
       admin-token-failure: { requests: 10, window: 1h }
       password-reset-request: { requests: 5, window: 1h }
+      email-verification-send: { requests: 10, window: 1h }
+      email-verification-send-global: { requests: 300, window: 1h }
+      email-verification-confirm: { requests: 30, window: 1h }
       password-reset-confirm: { requests: 10, window: 1h }
       password-change: { requests: 10, window: 15m }
       interactions: { requests: 120, window: 1m }
@@ -259,6 +262,10 @@ qstory:
     # "로그인 유지" 체크 시(와 회원가입) 토큰 수명 / 체크 해제 시 토큰 수명. 앱이 만료가 가까워지면 /v1/auth/refresh로 연장한다.
     remember-me-ttl-days: ${QSTORY_REMEMBER_ME_TTL_DAYS:90}
     session-ttl-hours: ${QSTORY_SESSION_TTL_HOURS:12}
+  # 가입 이메일 인증(150). 켜면 아이디·비밀번호 가입(원장·선생님·보호자, 반 코드 가입 포함)이 인증 토큰을 요구한다.
+  # 메일 서버(SMTP_HOST)가 비어 있으면 켜 두어도 꺼진 것으로 본다 - 코드를 보낼 수 없으니 가입을 막지 않는다.
+  email-verification:
+    required: ${EMAIL_VERIFICATION_REQUIRED:false}
   fcm:
     # 앱 푸시(FCM HTTP v1). Firebase 콘솔 > 프로젝트 설정 > 서비스 계정에서 받은 키 JSON 원문 또는 그 base64.
     # 비어 있으면 푸시는 보내지 않는다(부팅 때 fcm.disabled 한 줄). 인앱 알림은 영향 없다.

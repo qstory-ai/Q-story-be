@@ -362,7 +362,8 @@ public class ClassService {
         AppUser parent = authService.registerAccount(
                 Role.PARENT,
                 new SignupOrganizationOwnerRequest(
-                        request.loginId(), request.email(), request.password(), request.displayName(), request.consents()),
+                        request.loginId(), request.email(), request.password(), request.displayName(), request.consents(),
+                        null, request.emailVerificationToken()),
                 "CLASS_JOIN_SIGNUP");
 
         tutorStudentService.enrollParentInClass(
