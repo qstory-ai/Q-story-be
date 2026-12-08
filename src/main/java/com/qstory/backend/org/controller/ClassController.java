@@ -24,6 +24,7 @@ import com.qstory.backend.org.dto.TermTransitionRequest;
 import com.qstory.backend.org.dto.TermTransitionResponse;
 import com.qstory.backend.org.guardiancontact.TrialGuardianContactService;
 import com.qstory.backend.org.service.ClassLifecycleService;
+import com.qstory.backend.org.service.ClassLinkService;
 import com.qstory.backend.org.service.ClassService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -49,14 +50,16 @@ public class ClassController {
     private final ClassLifecycleService lifecycleService;
     private final CurrentUserResolver currentUserResolver;
     private final TrialGuardianContactService guardianContactService;
+    private final ClassLinkService classLinkService;
 
     public ClassController(
             ClassService service, ClassLifecycleService lifecycleService, CurrentUserResolver currentUserResolver,
-            TrialGuardianContactService guardianContactService) {
+            TrialGuardianContactService guardianContactService, ClassLinkService classLinkService) {
         this.service = service;
         this.lifecycleService = lifecycleService;
         this.currentUserResolver = currentUserResolver;
         this.guardianContactService = guardianContactService;
+        this.classLinkService = classLinkService;
     }
 
     @Operation(summary = "Create a class", description = "DIRECTOR of the organization only. homeroomTutorId is optional; without it the class has no homeroom tutor until one is assigned.")
@@ -212,14 +215,21 @@ public class ClassController {
     @PostMapping("/v1/classes/join")
     @ResponseStatus(HttpStatus.CREATED)
     public AuthResponse join(@RequestBody JoinClassRequest request) {
+        if (request != null) classLinkService.rejectUnverifiedSignupPick(request.classCode(), request.rosterStudentId());
         return service.join(request);
     }
 
     @Operation(summary = "Add a child to a class with an existing parent account",
-            description = "PARENT only. Adds the child to the class roster using the class code; call once per child. childId links an existing child profile instead of childName/childBirthYear.")
+            description = "PARENT only. Adds the child to the class roster using the class code; call once per child. childId links an existing child profile instead of childName/childBirthYear. "
+                    + "When the picked roster student has guardian phone digits, guardianPhoneLast4 must match "
+                    + "(409 PHONE_LAST4_MISMATCH, 429 PHONE_LAST4_LOCKED after 3 misses).")
     @PostMapping("/v1/classes/join-existing")
     public AuthResponse joinExisting(@RequestBody JoinExistingClassRequest request) {
-        return service.joinExistingParent(currentUserResolver.requireRole(Role.PARENT), request);
+        var caller = currentUserResolver.requireRole(Role.PARENT);
+        if (request != null) {
+            classLinkService.verifyRosterPick(caller, request.classCode(), request.rosterStudentId(), request.guardianPhoneLast4());
+        }
+        return service.joinExistingParent(caller, request);
     }
 
     @Operation(summary = "List the classes the caller's children are in", description = "PARENT only.")

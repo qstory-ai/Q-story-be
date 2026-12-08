@@ -3,6 +3,7 @@ package com.qstory.backend.org.service;
 import com.qstory.backend.common.util.TeacherName;
 import com.qstory.backend.common.error.ApiException;
 import com.qstory.backend.common.error.ErrorCode;
+import com.qstory.backend.common.util.ChildAge;
 import com.qstory.backend.identity.Role;
 import com.qstory.backend.identity.dto.AuthResponse;
 import com.qstory.backend.identity.dto.SignupOrganizationOwnerRequest;
@@ -386,16 +387,27 @@ public class ClassService {
     /** 반 초대 링크 미리보기 - 로그인 없이 반 코드만으로 기관·반·담임 이름을 보여 준다. */
     @Transactional(readOnly = true)
     public ClassPreviewResponse preview(String classCode) {
-        return ClassPreviewResponse.of(resolveClassGroup(classCode));
+        ClassGroup classGroup = resolveClassGroup(classCode);
+        return ClassPreviewResponse.of(classGroup, currentStudents(classGroup).size());
+    }
+
+    /** 지금 명단(지운 학생 제외, 올린 순서). 출석 번호는 이 순서의 1부터다. */
+    private List<TutorStudent> currentStudents(ClassGroup classGroup) {
+        return tutorStudentRepository.findByClassGroup_IdAndDeletedAtIsNullOrderByCreatedAtAsc(classGroup.getId()).stream()
+                .filter(student -> !student.isGraduated())
+                .toList();
     }
 
     /** 반 코드로 본 명단 중 아직 학부모가 없는 학생 - 이름이 명단과 다를 때 학부모가 우리 아이를 골라 잇는다. */
     @Transactional(readOnly = true)
     public List<ClassRosterEntryResponse> pendingRoster(String classCode) {
         ClassGroup classGroup = resolveClassGroup(classCode);
+        java.util.Map<UUID, Integer> numbers = new java.util.HashMap<>();
+        List<TutorStudent> current = currentStudents(classGroup);
+        for (int i = 0; i < current.size(); i++) numbers.put(current.get(i).getId(), i + 1);
         return tutorStudentRepository.findByClassGroup_IdAndLinkedParentUserIsNullAndDeletedAtIsNull(classGroup.getId()).stream()
                 .sorted(java.util.Comparator.comparing(TutorStudent::getCreatedAt))
-                .map(ClassRosterEntryResponse::of)
+                .map(student -> ClassRosterEntryResponse.of(student, numbers.get(student.getId())))
                 .toList();
     }
 
@@ -444,7 +456,8 @@ public class ClassService {
         return ClassStudentResponse.of(tutorStudentService.addWalkInStudent(
                 access.classGroup(),
                 request == null ? null : request.name(),
-                request == null ? null : guardianPhoneLast4(request)));
+                request == null ? null : guardianPhoneLast4(request),
+                request == null ? null : ChildAge.validateBirthYear(request.birthYear())));
     }
 
     /**
@@ -525,7 +538,7 @@ public class ClassService {
         return authService.issueResponse(parent, rememberMe, authTime);
     }
 
-    private ClassGroup resolveClassGroup(String classCode) {
+    ClassGroup resolveClassGroup(String classCode) {
         if (classCode == null || classCode.isBlank()) {
             throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "반 코드가 필요해요.");
         }
@@ -572,7 +585,7 @@ public class ClassService {
      * 반을 볼 수 있는 사람: 그 반이 속한 기관의 원장, 담임 선생님, 그리고 지난 담임(076 - 담임 이력에 있고 아직 그 기관
      * 소속인 선생님). 지난 담임은 자기가 진행한 수업만 본다.
      */
-    private Access requireAccess(CurrentUser caller, UUID classId) {
+    Access requireAccess(CurrentUser caller, UUID classId) {
         ClassGroup classGroup = requireClass(classId);
         if (isOwningDirector(caller, classGroup)) {
             return new Access(classGroup, AccessLevel.DIRECTOR);
