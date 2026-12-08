@@ -114,7 +114,7 @@ class TrialSessionIntegrationTest {
         jdbc.update("update realtime_image set kind='ATTEMPT', status='FAILED' where id=?",image);
         assertThat(plays.listAnonymousTurns(id).getFirst()).doesNotContainKey("resultImageUrl");
         jdbc.update("update realtime_image set status='READY' where id=?",image);
-        service.claim(id,token,parent());
+        service.claim(id,token,null,parent());
         assertThat(plays.listAnonymousTurns(id)).isEmpty();
         assertThat(plays.listTurns(id,owner).getFirst()).containsEntry("resultImageUrl","https://example.test/art.png");
         assertThat(plays.listTurns(id,UUID.randomUUID())).isEmpty();
@@ -128,7 +128,7 @@ class TrialSessionIntegrationTest {
         service.checkpoint(id,token,"ROBOT",1,snapshot,null);
         var reading=json.createObjectNode().put("elapsedSeconds",30); reading.putObject("state").put("status","complete");
         service.checkpoint(id,token,"READING",1,reading,null);
-        service.claim(id,token,parent()); service.claim(id,token,parent());
+        service.claim(id,token,null,parent()); service.claim(id,token,null,parent());
         for (String table : List.of("play_session","activity_session","conversation_record","activity_work","credential_issue"))
             assertThat(jdbc.queryForList("select distinct user_id from " + table,UUID.class)).containsExactly(owner);
         verify(completions,times(2)).record(eq(parent()),argThat(value -> id.equals(value.companionConversationId()) && value.durationSeconds()==30 && "COMPLETED".equals(value.endStatus())));
@@ -136,15 +136,22 @@ class TrialSessionIntegrationTest {
         assertThat(service.forCompletion(completion,parent())).hasSize(1);
         var stranger=new CurrentUser(UUID.randomUUID(),Role.PARENT,null);
         assertThat(service.forCompletion(completion,stranger)).isEmpty();
-        assertThatThrownBy(() -> service.claim(id,token,stranger)).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> service.claim(id,token,null,stranger)).isInstanceOf(ApiException.class);
         assertThatThrownBy(() -> service.open(id,token,beta,"SLEEP",null)).isInstanceOf(ApiException.class);
+    }); }
+    @Test void claimSavesTheReadingAsTheChosenChildsRecord() { rollback(() -> {
+        open(); user(); UUID child=UUID.randomUUID();
+        var reading=json.createObjectNode().put("elapsedSeconds",12); reading.putObject("state").put("status","complete");
+        service.checkpoint(id,token,"READING",1,reading,null);
+        service.claim(id,token,child,parent());
+        verify(completions).record(eq(parent()),argThat(value -> child.equals(value.childId()) && id.equals(value.companionConversationId())));
     }); }
     @Test void linksApplicationWithoutRequiringLoginOrCompletedReading() { rollback(() -> {
         open(); user(); UUID application=UUID.randomUUID();
         jdbc.update("insert into launch_notification_requests(id) values (?)",application);
         service.linkRegistration(application,id,token);
         assertThat(jdbc.queryForObject("select trial_id from launch_notification_requests where id=?",UUID.class,application)).isEqualTo(id);
-        service.claim(id,token,parent()); verifyNoInteractions(completions);
+        service.claim(id,token,null,parent()); verifyNoInteractions(completions);
     }); }
     @Test void retentionRemovesActivityRecordsBeforeTheirCapabilityMapping() { rollback(() -> {
         open(); UUID robot=activity("ROBOT"); UUID application=UUID.randomUUID();

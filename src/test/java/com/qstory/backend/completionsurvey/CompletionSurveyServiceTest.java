@@ -32,7 +32,7 @@ class CompletionSurveyServiceTest {
         return new CompletionSurveySubmission("SLEEP", ageBand, 4, "잘 모르겠어요", "거의 혼자 듣고 답했어요",
                 List.of("다음 장면을 예상했어요"), List.of("특별히 불편한 점은 없었어요"), 5, "아무거나", null,
                 "아직 잘 모르겠어요", null, "한 줄 후기를 작성하지 않았어요", "이번에는 괜찮아요", null,
-                "연락처를 남기지 않았습니다", formVersion, null, null, null, null);
+                "연락처를 남기지 않았습니다", formVersion, null, null, null, null, null);
     }
 
     private static CompletionSurveyForm form(int version, Map<String, Object> questions) {
@@ -48,7 +48,7 @@ class CompletionSurveyServiceTest {
         return new CompletionSurveySubmission(base.storyId(), base.childAgeBand(), base.childEngagement(),
                 base.inputUnderstanding(), base.helpNeeded(), base.childReactions(), base.disruptions(),
                 base.reportHelpfulness(), base.bestAspect(), base.topPriority(), base.retryInterest(),
-                base.oneLineReview(), base.reviewUsageConsent(), null, null, null, null, participation, phone, consent, null);
+                base.oneLineReview(), base.reviewUsageConsent(), null, null, null, null, participation, phone, consent, null, null);
     }
 
     @Test
@@ -159,6 +159,28 @@ class CompletionSurveyServiceTest {
     void currentFormIsEmptyWhenReadFails() {
         when(forms.findFirstByActiveTrue()).thenThrow(new IllegalStateException("db down"));
         assertTrue(service.currentForm().isEmpty());
+    }
+
+    @Test
+    void storesWhoExperiencedAndRejectsUnknownValues() {
+        var base = submission("7세", null);
+        service.submit(withExperiencedBy(base, "GUARDIAN_ONLY"));
+        assertEquals("GUARDIAN_ONLY", saved().getExperiencedBy());
+        assertThrows(ApiException.class, () -> service.submit(withExperiencedBy(base, "SIBLING")));
+    }
+
+    @Test
+    void oldAppsWithoutWhoExperiencedStillSubmit() {
+        service.submit(submission("7세", null));
+        assertNull(saved().getExperiencedBy());
+    }
+
+    private static CompletionSurveySubmission withExperiencedBy(CompletionSurveySubmission b, String experiencedBy) {
+        return new CompletionSurveySubmission(b.storyId(), b.childAgeBand(), b.childEngagement(), b.inputUnderstanding(),
+                b.helpNeeded(), b.childReactions(), b.disruptions(), b.reportHelpfulness(), b.bestAspect(), b.topPriority(),
+                b.retryInterest(), b.oneLineReview(), b.reviewUsageConsent(), b.wantsNextStories(), b.contact(),
+                b.contactConsent(), b.formVersion(), b.interviewParticipation(), b.interviewPhone(),
+                b.interviewContactConsent(), b.trafficType(), experiencedBy);
     }
 
     @Test
