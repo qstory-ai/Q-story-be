@@ -42,10 +42,13 @@ class EntitlementServiceTest {
     private final StoryCompletionRepository completions = mock(StoryCompletionRepository.class);
     private final EntitlementService service = new EntitlementService(
             organizationRepository, appUserRepository, tutorStudentRepository, organizationTutorRepository,
-            new BetaProperties(false), completions);
+            new BetaProperties(false, false), completions);
     private final EntitlementService betaOpenService = new EntitlementService(
             organizationRepository, appUserRepository, tutorStudentRepository, organizationTutorRepository,
-            new BetaProperties(true), completions);
+            new BetaProperties(true, false), completions);
+    private final EntitlementService freeAccessService = new EntitlementService(
+            organizationRepository, appUserRepository, tutorStudentRepository, organizationTutorRepository,
+            new BetaProperties(false, true), completions);
 
     private final StoryManifest paidStory = mock(StoryManifest.class);
     private final UUID parentId = UUID.randomUUID();
@@ -273,5 +276,41 @@ class EntitlementServiceTest {
         when(organizationTutorRepository.findOrganizationsOfTutor(tutor.getId())).thenReturn(List.of());
         assertEquals(true, betaOpenService.hasAccess(tutor));
         assertEquals(false, service.hasAccess(tutor));
+    }
+    @Test
+    void freeAccessOpensEveryStoryToParentWithoutSubscription() {
+        when(appUserRepository.findById(parentId))
+                .thenReturn(Optional.of(AppUser.builder().role(Role.PARENT).subscriptionStatus(SubscriptionStatus.NONE).build()));
+        when(tutorStudentRepository.findClassSeatsOfParent(parentId)).thenReturn(List.of());
+        assertDoesNotThrow(() -> freeAccessService.assertAccessible(paidStory, parent));
+        assertEquals(true, freeAccessService.hasAccess(AppUser.builder().id(parentId).role(Role.PARENT).build()));
+        assertEquals(true, freeAccessService.freeAccess());
+    }
+
+    @Test
+    void freeAccessOpensEveryRole() {
+        for (Role role : List.of(Role.PARENT, Role.TUTOR, Role.DIRECTOR)) {
+            AppUser user = AppUser.builder().id(UUID.randomUUID()).role(role).subscriptionStatus(SubscriptionStatus.NONE).build();
+            when(organizationTutorRepository.findOrganizationsOfTutor(user.getId())).thenReturn(List.of());
+            when(tutorStudentRepository.findClassSeatsOfParent(user.getId())).thenReturn(List.of());
+            assertDoesNotThrow(() -> freeAccessService.assertAccessible(paidStory, new CurrentUser(user.getId(), role, null)));
+            assertEquals(true, freeAccessService.hasAccess(user));
+        }
+    }
+
+    @Test
+    void freeAccessStillAsksAnonymousCallerToLogIn() {
+        ApiException error = assertThrows(ApiException.class, () -> freeAccessService.assertAccessible(paidStory, null));
+        assertEquals(402, error.statusCode());
+    }
+
+    @Test
+    void turningFreeAccessOffRestoresSubscriptionRules() {
+        when(appUserRepository.findById(parentId))
+                .thenReturn(Optional.of(AppUser.builder().role(Role.PARENT).subscriptionStatus(SubscriptionStatus.NONE).build()));
+        when(tutorStudentRepository.findClassSeatsOfParent(parentId)).thenReturn(List.of());
+        assertThrows(ApiException.class, () -> service.assertAccessible(paidStory, parent));
+        assertEquals(false, service.freeAccess());
+        assertEquals(false, service.hasAccess(AppUser.builder().id(parentId).role(Role.PARENT).build()));
     }
 }

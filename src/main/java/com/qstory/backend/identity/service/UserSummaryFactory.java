@@ -21,6 +21,7 @@ public class UserSummaryFactory {
     }
 
     public UserSummary of(AppUser user) {
-        return UserSummary.of(user, entitlementService.hasAccess(user), consentService.pendingConsents(user));
+        return UserSummary.of(user, entitlementService.hasAccess(user), consentService.pendingConsents(user),
+                entitlementService.freeAccess());
     }
 }

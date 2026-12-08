@@ -32,6 +32,9 @@ import org.springframework.stereotype.Service;
  * 없다. 모든 값을 JWT 클레임이 아니라 매 호출마다 DB에서 새로 읽는다 - 구독 상태와 명단은 토큰 발급
  * 이후에도 바뀔 수 있어서다. 보호자는 열람 가능한 수업 기록의 동화를 가정에서 무료로 이용할 수 있다.
  * 이 작품별 체험권은 전체 이용권(hasAccess)에 포함하지 않으며, 기존 수업 리포트의 연결/이력 규칙을 따른다.
+ *
+ * <p>전체 무료 개방(qstory.beta.open-access-all)이 켜져 있으면 위 규칙보다 먼저 로그인한 모든 호출자를 통과시킨다. 구독 데이터는
+ * 읽지도 바꾸지도 않으므로 스위치를 끄면 위 규칙이 그대로 다시 적용된다. 비로그인 호출자는 여전히 402다.
  */
 @Service
 public class EntitlementService {
@@ -59,7 +62,7 @@ public class EntitlementService {
         if (!story.requiresEntitlement()) {
             return;
         }
-        if (callerOrNull == null || !(betaOpen(callerOrNull.role()) || orgGrantsAccess(callerOrNull)
+        if (callerOrNull == null || !(freeAccess() || betaOpen(callerOrNull.role()) || orgGrantsAccess(callerOrNull)
                 || personalGrantsAccess(callerOrNull) || homeExperienceStoryIds(callerOrNull).contains(story.storyId()))) {
             throw ApiException.contractError(ErrorCode.ENTITLEMENT_REQUIRED, "이 이야기는 이용권이 있어야 열려요.", 402);
         }
@@ -77,12 +80,20 @@ public class EntitlementService {
     /** 화면이 잠금을 판단하는 "지금 전체 이야기를 이용할 수 있는가" - 개인 구독과 기관 구독을 합친 값이다. */
     public boolean hasAccess(AppUser user) {
         if (user.getQaAccessStatus() == com.qstory.backend.identity.QaAccessStatus.APPROVED) return true;
-        if (betaOpen(user.getRole())) {
+        if (freeAccess() || betaOpen(user.getRole())) {
             return true;
         }
         boolean personal = user.getSubscriptionStatus().grantsAccessAt(user.getSubscriptionExpiresAt(), Instant.now());
         return personal || orgGrantsAccess(new CurrentUser(
                 user.getId(), user.getRole(), user.getOrganization() == null ? null : user.getOrganization().getId()));
+    }
+
+    /**
+     * 지금 전체 무료 개방 중인가(qstory.beta.open-access-all). 켜져 있으면 로그인한 모든 역할이 결제 없이 이용한다.
+     * 화면은 UserSummary.freeAccess로 이 값을 받아 가격·결제 안내를 숨긴다.
+     */
+    public boolean freeAccess() {
+        return beta.openAccessAll();
     }
 
     /** 베타 기간 선생님·관리자 전체 개방 - 보호자는 해당하지 않는다. */
