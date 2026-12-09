@@ -33,6 +33,30 @@ public class ActivityContentService {
         return merge(found);
     }
 
+    /**
+     * 로봇 활동의 테마. 헨젤과 그레텔은 같은 활동(ROBOT) 흐름으로 로봇 대신 집을 짓는다(db/schema/152, ROBOT.theme = HOUSE).
+     * AI 프롬프트는 이 값으로 로봇 설계와 집 설계를 가른다. 문구를 못 읽거나 모르는 값이면 ROBOT이다.
+     */
+    public static final String HOUSE = "HOUSE";
+
+    public String robotTheme(String storyId) {
+        return robotTheme(resolve(storyId));
+    }
+
+    /** 합친 문구(resolve 결과)에서 테마를 읽는다. 부르는 쪽이 서비스를 목으로 바꿔도 빈 맵이면 ROBOT이 나온다. */
+    public static String robotTheme(Map<String, Object> resolved) {
+        return resolved != null && HOUSE.equals(asMap(resolved.get("ROBOT")).get("theme")) ? HOUSE : "ROBOT";
+    }
+
+    /** AI에게 넘길 활동 이름. 집 짓기 이야기의 ROBOT 활동은 HOUSE로 바꿔 프롬프트가 집 설계 규칙을 따르게 한다. */
+    public String promptActivity(String storyId, String activity) {
+        return "ROBOT".equals(activity) ? promptActivity(resolve(storyId), activity) : activity;
+    }
+
+    public static String promptActivity(Map<String, Object> resolved, String activity) {
+        return "ROBOT".equals(activity) && HOUSE.equals(robotTheme(resolved)) ? HOUSE : activity;
+    }
+
     static Map<String, Object> merge(List<ActivityContent> found) {
         var result = new LinkedHashMap<String, Object>();
         found.stream()
