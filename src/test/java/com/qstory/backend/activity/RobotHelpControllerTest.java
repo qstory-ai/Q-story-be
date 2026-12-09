@@ -48,6 +48,19 @@ class RobotHelpControllerTest {
         assertThat(result).containsEntry("hints", RobotHelpController.FALLBACK.get("REASON")).containsEntry("fallback", true);
     }
 
+    @Test void houseStoryAsksForHouseHintsAndFallsBackToHouseExamples() {
+        var content = mock(ActivityContentService.class);
+        when(content.resolve("SLEEP")).thenReturn(Map.of("ROBOT", Map.of("theme", "HOUSE")));
+        var controller = controller(List.of("ROBOT"));
+        controller.setActivityContent(content);
+        when(ai.generateRobotHints(any(), any())).thenThrow(new IllegalStateException("down"));
+        var result = controller.hints("SLEEP", new RobotHelpController.RobotHintRequest("JOB", null, null, null));
+        assertThat(result).containsEntry("hints", RobotHelpController.HOUSE_FALLBACK.get("JOB"));
+        var input = ArgumentCaptor.forClass(OpenRouterClient.RobotHintInput.class);
+        verify(ai).generateRobotHints(input.capture(), any());
+        assertThat(input.getValue().theme()).isEqualTo("HOUSE");
+    }
+
     @Test void rejectsUnknownTopicAndStoriesWithoutRobot() {
         assertThatThrownBy(() -> controller(List.of("ROBOT")).hints("SLEEP", new RobotHelpController.RobotHintRequest("COLOR", null, null, null)))
                 .isInstanceOf(ApiException.class);
