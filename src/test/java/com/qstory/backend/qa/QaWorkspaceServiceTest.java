@@ -54,6 +54,17 @@ class QaWorkspaceServiceTest {
         assertEquals("/admin/qa/ACCOUNT/account?step=signupParent", path(new Screen("ACCOUNT", "계정 화면", "account", "signupParent", "normal", "")));
         assertThrows(ApiException.class, () -> path(new Screen("ACCOUNT", "계정 화면", "account", "talk", "normal", "")));
         assertThrows(ApiException.class, () -> path(new Screen("ACCOUNT", "계정 화면", "account", "login", "stt-failed", "")));
+        assertEquals("/admin/qa/HG/author?step=ingredients", path(new Screen("HG", "book", "author", "ingredients", "normal", "")));
+    }
+
+    @ParameterizedTest @ValueSource(strings = {"", "1home", "home?x=1", "home&scenario=mic-denied", "a/b", "../x", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"})
+    void appPageStepsMustBeSimpleNames(String step) {
+        assertThrows(ApiException.class, () -> path(new Screen("APP", "앱 화면", "pages", step, "normal", "")));
+    }
+
+    @Test void acceptsAppPageSteps() {
+        assertEquals("/admin/qa/APP/pages?step=mypageChildren", path(new Screen("APP", "앱 화면", "pages", "mypageChildren", "normal", "")));
+        assertThrows(ApiException.class, () -> path(new Screen("APP", "앱 화면", "pages", "home", "mic-denied", "")));
     }
 
     @Test void boundsReportsBeforeAnyWrite() {
