@@ -82,6 +82,12 @@ public class CompanionChatController {
     // QStory Extension Kit: StoryPal 나이대를 아이 프로필에서 채운다. 없으면(테스트 등) 요청 그대로.
     private com.qstory.backend.extension.learning.LearningAgeResolver learningAgeResolver;
 
+    // 로봇 활동의 테마(집 짓기). 없으면(테스트 등) 늘 로봇이다.
+    private com.qstory.backend.activity.ActivityContentService activityContent;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setActivityContent(com.qstory.backend.activity.ActivityContentService content) { this.activityContent = content; }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setLearningAgeResolver(com.qstory.backend.extension.learning.LearningAgeResolver resolver) {
         this.learningAgeResolver = resolver;
@@ -147,6 +153,8 @@ public class CompanionChatController {
         if (dialogue.isActivity() && !context.story().catalog().activities().contains(dialogue.activity())) {
             throw ApiException.contractError(ErrorCode.STORY_CONTEXT_NOT_ALLOWED, "이 작품은 해당 활동이 열려 있지 않아요.");
         }
+        if (dialogue.robot() != null && activityContent != null)
+            dialogue = dialogue.withRobotTheme(com.qstory.backend.activity.ActivityContentService.robotTheme(activityContent.resolve(context.story().storyId())));
         if (dialogue.workshop() != null) dialogue = dialogue.withWorkshopFacts(activityContext.facts(context.story()),
                 activityContext.sceneImageUrl(context.story().storyId(), dialogue.workshop().sceneId()));
         if (learningAgeResolver != null) {
