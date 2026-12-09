@@ -34,10 +34,13 @@ public class QaWorkspaceService {
     public record Screens(List<SavedScreen> favorites, List<SavedScreen> recent) {}
     private static final Map<String, Set<String>> STEPS = Map.of(
             "before", Set.of("intro", "prompt", "heard", "reply", "closing1", "closing2", "done"),
+            "reading", Set.of("start", "play", "question", "last"),
             "after", Set.of("done", "pick", "reporter", "author", "robot"),
             "author", Set.of("intro", "overview", "plan", "talk", "sceneDone", "theme", "talk2", "scenes", "view", "done", "credential"),
             "reporter", Set.of("request", "who", "angle", "interview", "pass", "thought", "paper", "license", "done"),
-            "robot", Set.of("intro", "ask", "ask2", "ask3", "review", "sheet", "confirm", "certificate", "done"));
+            "robot", Set.of("intro", "ask", "ask2", "ask3", "review", "sheet", "confirm", "certificate", "done"),
+            // 로그인·회원가입 화면. 책과 상관없어서 FE는 storyId 자리에 ACCOUNT를 넣는다.
+            "account", Set.of("login", "signup", "signupParent", "signupTutor", "signupOrganization", "reset"));
     private static final Set<String> SCENARIOS = Set.of("normal", "mic-denied", "stt-failed", "reply-delay");
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
