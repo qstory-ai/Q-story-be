@@ -37,6 +37,11 @@ public class AuthValidator {
         validateDisplayName(request.displayName());
     }
 
+    /** 가입과 같은 이메일 형식 검사 - 이메일 인증 코드 받기(EmailVerificationService)도 쓴다. */
+    public static boolean isValidEmail(String email) {
+        return email != null && email.length() <= 320 && EMAIL_PATTERN.matcher(email.trim()).matches();
+    }
+
     public void validateLogin(LoginRequest request) {
         if (isBlank(request.loginId()) || isBlank(request.password())) {
             throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "아이디와 비밀번호를 입력해 주세요.");

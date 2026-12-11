@@ -9,13 +9,22 @@ public record JoinClassRequest(
         /** 가입 동의(이용약관·개인정보 필수). */
         com.qstory.backend.identity.dto.ConsentPayload consents,
         /** 체험 모드 QR의 보호자 연결 코드(선택, 104) - 있으면 현장에서 올린 그 학생에 잇는다. */
-        String studentClaimCode) {
+        String studentClaimCode,
+        /** 이메일 인증 토큰(158) - 인증이 켜져 있으면 꼭 있어야 한다. */
+        String emailVerificationToken) {
 
     public JoinClassRequest(
             String classCode, String loginId, String email, String password, String displayName,
             String childName, Integer childBirthYear, java.util.UUID rosterStudentId,
             com.qstory.backend.identity.dto.ConsentPayload consents) {
-        this(classCode, loginId, email, password, displayName, childName, childBirthYear, rosterStudentId, consents, null);
+        this(classCode, loginId, email, password, displayName, childName, childBirthYear, rosterStudentId, consents, null, null);
+    }
+
+    public JoinClassRequest(
+            String classCode, String loginId, String email, String password, String displayName,
+            String childName, Integer childBirthYear, java.util.UUID rosterStudentId,
+            com.qstory.backend.identity.dto.ConsentPayload consents, String studentClaimCode) {
+        this(classCode, loginId, email, password, displayName, childName, childBirthYear, rosterStudentId, consents,
+                studentClaimCode, null);
     }
 }
-
