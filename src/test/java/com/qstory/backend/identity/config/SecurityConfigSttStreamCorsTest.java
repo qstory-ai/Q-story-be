@@ -29,6 +29,8 @@ class SecurityConfigSttStreamCorsTest {
         assertEquals("https://dev.qstory.ai.kr", stream.checkOrigin("https://dev.qstory.ai.kr"));
         assertEquals("https://admin.qstory.ai.kr", stream.checkOrigin("https://admin.qstory.ai.kr"));
         assertNull(stream.checkOrigin("https://admin.qstory.ai.kr.evil.example"));
+        assertEquals("https://qa.qstory.ai.kr", stream.checkOrigin("https://qa.qstory.ai.kr"));
+        assertNull(stream.checkOrigin("https://qa.qstory.ai.kr.evil.example"));
         assertNull(stream.checkOrigin("https://evil.example"));
     }
 
@@ -37,6 +39,7 @@ class SecurityConfigSttStreamCorsTest {
         CorsConfiguration other = corsFor("/v1/companion-chat/messages");
         assertNull(other.checkOrigin("https://demo.qstory.ai.kr"));
         assertNull(other.checkOrigin("https://admin.qstory.ai.kr"));
+        assertNull(other.checkOrigin("https://qa.qstory.ai.kr"));
         assertEquals("https://app.qstory.ai.kr", other.checkOrigin("https://app.qstory.ai.kr"));
     }
 }
