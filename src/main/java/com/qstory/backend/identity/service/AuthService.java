@@ -89,6 +89,8 @@ public class AuthService {
     private final ConsentService consentService;
     private final TokenVersionCheck tokenVersionCheck;
     private final TransactionTemplate transactionTemplate;
+    private final EmailVerificationService emailVerification;
+    private final PasswordResetMailService passwordResetMail;
 
     public AuthService(
             AppUserRepository userRepository, PasswordResetTokenRepository passwordResetTokenRepository,
@@ -98,8 +100,11 @@ public class AuthService {
             SecureTokenGenerator tokenGenerator, SupabaseStorageClient storageClient, AppProperties config,
             UserSummaryFactory userSummaryFactory, VoiceResearchService voiceResearchService,
             AccountErasureService accountErasureService, ConsentService consentService,
-            TokenVersionCheck tokenVersionCheck, TransactionTemplate transactionTemplate) {
+            TokenVersionCheck tokenVersionCheck, TransactionTemplate transactionTemplate,
+            EmailVerificationService emailVerification, PasswordResetMailService passwordResetMail) {
+        this.passwordResetMail = passwordResetMail;
         this.transactionTemplate = transactionTemplate;
+        this.emailVerification = emailVerification;
         this.consentService = consentService;
         this.tokenVersionCheck = tokenVersionCheck;
         this.userRepository = userRepository;
@@ -172,6 +177,12 @@ public class AuthService {
         }
         String loginId = request.loginId().trim().toLowerCase();
         String email = request.email().trim().toLowerCase();
+        // 이미 가입된 이메일은 새 고객 계정에 쓸 수 없다(158). 인증 코드 보내기에서도 막지만 토큰을 받은 뒤 다른 가입이 먼저 끝날 수 있다.
+        if (needsConsent && userRepository.existsActiveEmail(email)) {
+            throw ApiException.contractError(ErrorCode.EMAIL_ALREADY_REGISTERED, EmailVerificationService.EMAIL_TAKEN_MESSAGE);
+        }
+        // 이메일 인증(158) - 고객 계정만. 토큰은 이 트랜잭션에서 쓰이므로 가입이 실패하면 다시 쓸 수 있다.
+        Instant emailVerifiedAt = needsConsent ? emailVerification.consume(email, request.emailVerificationToken()) : null;
         AppUser user = AppUser.builder()
                 .role(role)
                 .loginId(loginId)
@@ -179,6 +190,7 @@ public class AuthService {
                 .passwordHash(passwordEncoder.encode(request.password()))
                 .displayName(request.displayName().trim())
                 .workPhone(workPhone)
+                .emailVerifiedAt(emailVerifiedAt)
                 .createdAt(Instant.now())
                 .build();
         if (role == Role.QA) {
@@ -245,6 +257,8 @@ public class AuthService {
                 .oauthProvider(provider)
                 .oauthSubject(identity.subject())
                 .displayName(displayName)
+                // 소셜 계정의 이메일은 제공자가 확인한 것으로 본다(158).
+                .emailVerifiedAt(identity.email() != null && !identity.email().isBlank() ? Instant.now() : null)
                 .createdAt(Instant.now())
                 .build();
         user = userRepository.saveOrThrowDuplicate(user, "이미 등록된 계정이에요.");
@@ -444,10 +458,9 @@ public class AuthService {
      * 여기서 "그런 계정 없음" 응답을 준다면 누구든 어떤 이메일이 등록되어 있는지 조사할 수
      * 있게 된다.
      *
-     * <p>이메일 발송 provider가 아직 연결되지 않아 발급된 토큰을 보낼 곳이 없다. 로그에는 userId와 "이메일 미연결"
-     * 경고만 남기고 원본 토큰은 어떤 레벨로도 남기지 않는다(보안 점검 L11 - 로그가 Loki로 나가므로 DEBUG로 올린 환경에서
-     * 재설정 토큰이 새어 나갔다). 이메일 provider가 연결되면 이 log 라인을 실제 발송으로 교체하면 되고, 토큰 생명주기
-     * 나머지 부분은 그대로다.
+     * <p>계정이 있으면 30분짜리 토큰을 저장하고, 커밋 뒤 계정 이메일로 재설정 링크를 보낸다(PasswordResetMailService).
+     * 메일은 별도 풀에서 나가므로 응답 시간으로도 계정이 있는지 알 수 없다. 원본 토큰은 어떤 레벨로도 로그에 남기지
+     * 않는다(보안 점검 L11 - 로그가 Loki로 나간다).
      */
     @Transactional
     public void requestPasswordReset(RequestPasswordResetRequest request) {
@@ -462,9 +475,8 @@ public class AuthService {
                     .expiresAt(Instant.now().plus(PASSWORD_RESET_TTL))
                     .createdAt(Instant.now())
                     .build());
-            // 원본 토큰은 어떤 로그 레벨로도 남기지 않는다(보안 점검 L11) - 이메일 발송이 연결되면 여기서 보낸다.
-            log.warn("password-reset.token-issued userId={} - 이메일 provider 미연결. 토큰을 보낼 경로가 없어요.",
-                    user.getId());
+            // 원본 토큰은 어떤 로그 레벨로도 남기지 않는다(보안 점검 L11). 메일은 커밋 뒤 별도 풀에서 보낸다(158).
+            passwordResetMail.sendAfterCommit(user.getId(), user.getEmail(), rawToken, PASSWORD_RESET_TTL.toMinutes());
         });
     }
 

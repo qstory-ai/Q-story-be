@@ -1,12 +1,16 @@
 package com.qstory.backend.identity.controller;
 import com.qstory.backend.identity.repository.LoginLogRepository;
 import com.qstory.backend.identity.service.AuthService;
+import com.qstory.backend.identity.service.EmailVerificationService;
 
 import com.qstory.backend.common.util.AdminTokenGuard;
 import com.qstory.backend.identity.dto.AuthResponse;
 import com.qstory.backend.identity.dto.ChangePasswordRequest;
 import com.qstory.backend.identity.dto.ConfirmPasswordResetRequest;
 import com.qstory.backend.identity.dto.DeleteAccountRequest;
+import com.qstory.backend.identity.dto.EmailVerificationConfirmRequest;
+import com.qstory.backend.identity.dto.EmailVerificationRequest;
+import com.qstory.backend.identity.dto.EmailVerificationResponses;
 import com.qstory.backend.identity.dto.LoginRequest;
 import com.qstory.backend.identity.dto.RequestPasswordResetRequest;
 import com.qstory.backend.identity.dto.SignupOrganizationOwnerRequest;
@@ -44,15 +48,41 @@ public class AuthController {
     private final AdminTokenGuard adminTokenGuard;
     private final RateLimitService rateLimitService;
     private final LoginLogRepository loginLog;
+    private final EmailVerificationService emailVerification;
 
     public AuthController(
             AuthService authService, CurrentUserResolver currentUserResolver, AdminTokenGuard adminTokenGuard,
-            RateLimitService rateLimitService, LoginLogRepository loginLog) {
+            RateLimitService rateLimitService, LoginLogRepository loginLog, EmailVerificationService emailVerification) {
+        this.emailVerification = emailVerification;
         this.authService = authService;
         this.currentUserResolver = currentUserResolver;
         this.adminTokenGuard = adminTokenGuard;
         this.rateLimitService = rateLimitService;
         this.loginLog = loginLog;
+    }
+
+    @Operation(summary = "Is signup email verification on",
+            description = "enabled=true when qstory.email-verification.required is on and SMTP is configured. The signup "
+                    + "form shows the code step only then; otherwise signups need no emailVerificationToken.")
+    @GetMapping("/v1/auth/email-verification")
+    public EmailVerificationResponses.Status emailVerificationStatus() {
+        return emailVerification.status();
+    }
+
+    @Operation(summary = "Send a 6-digit signup verification code",
+            description = "One code per address every 60s, 5 per hour. The code is valid for 10 minutes. 503 when mail is "
+                    + "off or sending failed.")
+    @PostMapping("/v1/auth/email-verification")
+    public EmailVerificationResponses.Sent sendEmailVerification(@RequestBody EmailVerificationRequest request) {
+        return emailVerification.send(request.email());
+    }
+
+    @Operation(summary = "Confirm the code",
+            description = "Returns a 30-minute verificationToken to send as emailVerificationToken on signup. A code allows "
+                    + "5 wrong tries.")
+    @PostMapping("/v1/auth/email-verification/confirm")
+    public EmailVerificationResponses.Verified confirmEmailVerification(@RequestBody EmailVerificationConfirmRequest request) {
+        return emailVerification.confirm(request.email(), request.code());
     }
 
     @Operation(summary = "Sign up as an organization owner",
@@ -170,8 +200,9 @@ public class AuthController {
 
     @Operation(summary = "Request a password reset",
             description = "Always responds 200 regardless of whether loginId matches an account, so this can't be "
-                    + "used to probe which emails are registered. No email delivery is wired up yet - the reset "
-                    + "token is only reachable through server logs until an email provider is configured.")
+                    + "used to probe which emails are registered. When the account exists, a one-time link "
+                    + "(QSTORY_WEB_BASE_URL/reset-password?token=..., valid 30 minutes) is emailed to the account's "
+                    + "address after the request commits. The token is never logged.")
     @PostMapping("/v1/auth/password-reset/request")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void requestPasswordReset(@RequestBody RequestPasswordResetRequest request) {

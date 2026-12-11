@@ -183,6 +183,54 @@ class CompletionSurveyServiceTest {
                 b.interviewContactConsent(), b.trafficType(), experiencedBy);
     }
 
+    private static CompletionSurveySubmission withoutChildObservation(String experiencedBy, List<String> emptyList) {
+        var b = submission("7세", null);
+        return new CompletionSurveySubmission(b.storyId(), b.childAgeBand(), null, null, " ", emptyList, emptyList,
+                b.reportHelpfulness(), b.bestAspect(), b.topPriority(), b.retryInterest(), b.oneLineReview(),
+                b.reviewUsageConsent(), b.wantsNextStories(), b.contact(), b.contactConsent(), b.formVersion(),
+                b.interviewParticipation(), b.interviewPhone(), b.interviewContactConsent(), b.trafficType(), experiencedBy);
+    }
+
+    @Test
+    void guardianOnlyMaySkipChildObservationQuestions() {
+        service.submit(withoutChildObservation("GUARDIAN_ONLY", null));
+        var answer = saved();
+        assertEquals("GUARDIAN_ONLY", answer.getExperiencedBy());
+        assertNull(answer.getChildEngagement());
+        assertNull(answer.getInputUnderstanding());
+        assertNull(answer.getHelpNeeded());
+        assertNull(answer.getChildReactions());
+        assertNull(answer.getDisruptions());
+        assertEquals(5, answer.getReportHelpfulness());
+    }
+
+    @Test
+    void guardianOnlyEmptyListsAreStoredAsNull() {
+        service.submit(withoutChildObservation("GUARDIAN_ONLY", List.of()));
+        assertNull(saved().getChildReactions());
+        assertNull(saved().getDisruptions());
+    }
+
+    @Test
+    void childAndOldAppsStillRequireChildObservationQuestions() {
+        assertThrows(ApiException.class, () -> service.submit(withoutChildObservation("CHILD", null)));
+        assertThrows(ApiException.class, () -> service.submit(withoutChildObservation(null, null)));
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void guardianOnlyAnswersThatAreSentAreStillChecked() {
+        var b = withExperiencedBy(submission("7세", null), "GUARDIAN_ONLY");
+        service.submit(b);
+        assertEquals(Integer.valueOf(4), saved().getChildEngagement());
+        var badScale = new CompletionSurveySubmission(b.storyId(), b.childAgeBand(), 9, b.inputUnderstanding(),
+                b.helpNeeded(), b.childReactions(), b.disruptions(), b.reportHelpfulness(), b.bestAspect(), b.topPriority(),
+                b.retryInterest(), b.oneLineReview(), b.reviewUsageConsent(), b.wantsNextStories(), b.contact(),
+                b.contactConsent(), b.formVersion(), b.interviewParticipation(), b.interviewPhone(),
+                b.interviewContactConsent(), b.trafficType(), "GUARDIAN_ONLY");
+        assertThrows(ApiException.class, () -> service.submit(badScale));
+    }
+
     @Test
     void storesTrafficTypeSoQaSurveysStayOutOfStats() {
         service.submit(submission("7세", null));

@@ -35,10 +35,11 @@ class AuthServiceConsentTest {
     private final AppUserRepository users = mock(AppUserRepository.class);
     private final GoogleOAuthVerifier google = mock(GoogleOAuthVerifier.class);
     private final ConsentService consents = mock(ConsentService.class);
+    private final EmailVerificationService emailVerification = mock(EmailVerificationService.class);
     private final AuthService service = new AuthService(
             users, null, null, mock(AuthValidator.class), mock(PasswordEncoder.class), mock(JwtService.class),
             google, null, null, null, null, mock(UserSummaryFactory.class), null, null, consents,
-            mock(com.qstory.backend.identity.security.TokenVersionCheck.class), null);
+            mock(com.qstory.backend.identity.security.TokenVersionCheck.class), null, emailVerification, mock(PasswordResetMailService.class));
 
     private SignupOrganizationOwnerRequest signup(ConsentPayload consent) {
         return new SignupOrganizationOwnerRequest("loginid", "a@b.co", "password1", "이름", consent);
@@ -143,5 +144,52 @@ class AuthServiceConsentTest {
                 new SignupOrganizationOwnerRequest("director", "a@b.co", "password1", "원장", OK, "12-34")));
         assertEquals(ErrorCode.VALIDATION_FAILED, e.code());
         verify(users, never()).saveOrThrowDuplicate(any(), anyString());
+    }
+
+    /** 이메일 인증(158) - 고객 가입은 토큰을 쓰고 인증 시각을 남긴다. */
+    @Test
+    void customerSignupConsumesEmailVerificationToken() {
+        java.time.Instant verifiedAt = java.time.Instant.parse("2026-12-09T01:00:00Z");
+        when(emailVerification.consume("p@b.co", "tok")).thenReturn(verifiedAt);
+        when(users.saveOrThrowDuplicate(any(), anyString())).thenAnswer(i -> i.getArgument(0));
+        service.signupParent(new SignupOrganizationOwnerRequest("parent1", " P@b.co ", "password1", "엄마", OK, null, "tok"));
+        verify(users).saveOrThrowDuplicate(org.mockito.ArgumentMatchers.argThat(u -> verifiedAt.equals(u.getEmailVerifiedAt())), anyString());
+    }
+
+    /** 이미 가입된 이메일은 새 고객 계정에 쓸 수 없다(158). 토큰도 쓰지 않는다. */
+    @Test
+    void customerSignupWithRegisteredEmailIsRejected() {
+        when(users.existsActiveEmail("p@b.co")).thenReturn(true);
+        ApiException e = assertThrows(ApiException.class, () -> service.signupParent(
+                new SignupOrganizationOwnerRequest("parent1", " P@b.co ", "password1", "엄마", OK, null, "tok")));
+        assertEquals(ErrorCode.EMAIL_ALREADY_REGISTERED, e.code());
+        verify(users, never()).saveOrThrowDuplicate(any(), anyString());
+        org.mockito.Mockito.verifyNoInteractions(emailVerification);
+    }
+
+    @Test
+    void signupIsRejectedBeforeSavingWhenVerificationFails() {
+        when(emailVerification.consume(any(), any()))
+                .thenThrow(ApiException.contractError(ErrorCode.EMAIL_VERIFICATION_REQUIRED, "x"));
+        ApiException e = assertThrows(ApiException.class, () -> service.signupTutor(signup(OK)));
+        assertEquals(ErrorCode.EMAIL_VERIFICATION_REQUIRED, e.code());
+        verify(users, never()).saveOrThrowDuplicate(any(), anyString());
+    }
+
+    @Test
+    void qaSignupSkipsEmailVerification() {
+        when(users.saveOrThrowDuplicate(any(), anyString())).thenAnswer(i -> i.getArgument(0));
+        service.signupQa(signup(null));
+        org.mockito.Mockito.verifyNoInteractions(emailVerification);
+    }
+
+    @Test
+    void oauthSignupWithProviderEmailCountsAsVerified() {
+        when(google.verify("tok")).thenReturn(new GoogleOAuthVerifier.GoogleIdentity("sub", "a@b.co", "이름"));
+        when(users.findByOauthProviderAndOauthSubjectAndDeletedAtIsNull(OAuthProvider.GOOGLE, "sub")).thenReturn(Optional.empty());
+        when(users.saveOrThrowDuplicate(any(), anyString())).thenAnswer(i -> i.getArgument(0));
+        service.loginOrSignupWithOAuth(OAuthProvider.GOOGLE, new OAuthLoginRequest("tok", Role.PARENT, OK));
+        verify(users).saveOrThrowDuplicate(org.mockito.ArgumentMatchers.argThat(u -> u.getEmailVerifiedAt() != null), anyString());
+        org.mockito.Mockito.verifyNoInteractions(emailVerification);
     }
 }
