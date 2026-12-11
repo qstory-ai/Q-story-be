@@ -59,6 +59,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
             new Route("POST", "^/v1/auth/password-reset/request$", RateLimitRule.PASSWORD_RESET_REQUEST),
             new Route("POST", "^/v1/auth/password-reset/confirm$", RateLimitRule.PASSWORD_RESET_CONFIRM),
             new Route("POST", "^/v1/auth/me/(password|delete)$", RateLimitRule.PASSWORD_CHANGE),
+            // 부모 비밀번호를 잊었을 때 계정 비밀번호로 지우는 호출. 계정 비밀번호를 맞혀 보는 데 쓰이지 않게 같은 한도를 건다.
+            new Route("DELETE", "^/v1/me/parent-pin$", RateLimitRule.PASSWORD_CHANGE),
             // 익명 쓰기
             new Route("POST", "^/v1/interactions$", RateLimitRule.INTERACTIONS),
             new Route("POST", "^/v1/session-recordings/chunks$", RateLimitRule.RECORDING_CHUNKS),

@@ -201,6 +201,8 @@ public class AccountErasureService {
         jdbc.update(DELETE_ACTIVITY_WORK, userId);
         jdbc.update(DELETE_ACTIVITY_SESSION, userId);
         jdbc.update(DELETE_TRIAL_SESSION, userId);
+        // 부모 비밀번호(db/schema/154) 해시도 지운다. 계정 행은 남지만 쓸 일이 없다.
+        jdbc.update("update app_user set parent_pin_hash = null, parent_pin_failures = 0, parent_pin_locked_until = null where id = ?", userId);
 
         String profileObject = user.getProfileImageObjectName();
         user.setProfileImageObjectName(null);
