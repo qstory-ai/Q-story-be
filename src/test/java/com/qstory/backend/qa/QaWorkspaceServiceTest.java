@@ -67,6 +67,13 @@ class QaWorkspaceServiceTest {
         assertThrows(ApiException.class, () -> path(new Screen("APP", "앱 화면", "pages", "home", "mic-denied", "")));
     }
 
+    @Test void acceptsTrialFlowStepsOnAnyBook() {
+        assertEquals("/admin/qa/HG/trial?step=lastScene", path(new Screen("HG", "헨젤과 그레텔", "trial", "lastScene", "normal", "")));
+        assertEquals("/admin/qa/RR/trial?step=saveTrial", path(new Screen("RR", "빨간 모자", "trial", "saveTrial", "normal", "")));
+        assertThrows(ApiException.class, () -> path(new Screen("HG", "헨젤과 그레텔", "trial", "../x", "normal", "")));
+        assertThrows(ApiException.class, () -> path(new Screen("HG", "헨젤과 그레텔", "trial", "start", "mic-denied", "")));
+    }
+
     @Test void boundsReportsBeforeAnyWrite() {
         approved();
         assertThrows(ApiException.class, () -> service.report(new Report(UUID.randomUUID(), screen(), " ", List.of(), "")));
