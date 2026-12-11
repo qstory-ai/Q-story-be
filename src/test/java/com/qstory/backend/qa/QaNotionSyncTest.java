@@ -94,6 +94,59 @@ class QaNotionSyncTest {
         verify(jdbc).update(startsWith("update qa_issue set notion_page_id=?"), eq("page-1"), eq("개발 대기"), eq(id));
     }
 
+    @Test void screenshotSituationAndEnvironmentGoIntoCard() {
+        UUID id = UUID.randomUUID();
+        byte[] jpeg = {(byte) 0xff, (byte) 0xd8, (byte) 0xff, 1};
+        when(jdbc.queryForList(startsWith("select id from qa_issue where notion_page_id is null"), eq(UUID.class))).thenReturn(List.of(id));
+        var row = new java.util.HashMap<String, Object>(Map.of(
+                "screen", "{\"storyId\":\"account\",\"storyTitle\":null,\"activity\":\"trial\",\"step\":\"intro\",\"scenario\":\"normal\",\"runtimeStage\":\"\"}",
+                "description", "버튼이 안 눌려요", "transcript", "[]", "release", "1.2.0", "status", "ISSUE",
+                "created_at", Timestamp.from(now), "reporter", "토니", "situation", "2장을 고르고 다음을 눌렀어요"));
+        row.put("environment", "{\"device\":\"아이패드\",\"server\":\"운영\",\"viewport\":\"1024x768\"}");
+        row.put("screenshot", jpeg);
+        row.put("screenshot_type", "image/jpeg");
+        when(jdbc.queryForMap(anyString(), eq(id))).thenReturn(row);
+        when(notion.uploadImage(eq("secret"), eq(jpeg), eq("image/jpeg"), eq("qa-" + id + ".jpg"))).thenReturn("upload-1");
+        when(notion.create(any(), any(), any(), any())).thenReturn("page-1");
+
+        sync.createCards();
+
+        @SuppressWarnings("unchecked")
+        var propsCaptor = org.mockito.ArgumentCaptor.forClass((Class<Map<String, Object>>) (Class<?>) Map.class);
+        @SuppressWarnings("unchecked")
+        var bodyCaptor = org.mockito.ArgumentCaptor.forClass((Class<List<Map<String, Object>>>) (Class<?>) List.class);
+        verify(notion).create(eq("secret"), eq("db1"), propsCaptor.capture(), bodyCaptor.capture());
+        assertTrue(propsCaptor.getValue().get("환경").toString().contains("name=아이패드"));
+        String body = bodyCaptor.getValue().toString();
+        assertTrue(body.indexOf("버튼이 안 눌려요") < body.indexOf("2장을 고르고"), body);
+        assertTrue(body.contains("file_upload={id=upload-1}"), body);
+        assertTrue(body.contains("서버: 운영") && body.contains("화면 크기: 1024x768"), body);
+    }
+
+    @Test void failedScreenshotUploadStillCreatesCard() {
+        UUID id = UUID.randomUUID();
+        when(jdbc.queryForList(startsWith("select id from qa_issue where notion_page_id is null"), eq(UUID.class))).thenReturn(List.of(id));
+        var row = new java.util.HashMap<String, Object>(Map.of(
+                "screen", "{\"storyId\":\"HG\",\"storyTitle\":\"헨젤과 그레텔\",\"activity\":\"before\",\"step\":\"prompt\",\"scenario\":\"normal\",\"runtimeStage\":\"\"}",
+                "description", "질문이 안 나와요", "transcript", "[]", "release", "", "status", "ISSUE", "created_at", Timestamp.from(now), "reporter", "토니"));
+        row.put("screenshot", new byte[] {1});
+        row.put("screenshot_type", "image/png");
+        row.put("environment", "{\"device\":\"냉장고\"}");
+        when(jdbc.queryForMap(anyString(), eq(id))).thenReturn(row);
+        when(notion.uploadImage(any(), any(), any(), any())).thenThrow(new NotionQaClient.NotionException("status=400"));
+        when(notion.create(any(), any(), any(), any())).thenReturn("page-1");
+
+        sync.createCards();
+
+        @SuppressWarnings("unchecked")
+        var propsCaptor = org.mockito.ArgumentCaptor.forClass((Class<Map<String, Object>>) (Class<?>) Map.class);
+        @SuppressWarnings("unchecked")
+        var bodyCaptor = org.mockito.ArgumentCaptor.forClass((Class<List<Map<String, Object>>>) (Class<?>) List.class);
+        verify(notion).create(any(), any(), propsCaptor.capture(), bodyCaptor.capture());
+        assertFalse(propsCaptor.getValue().containsKey("환경"));
+        assertTrue(bodyCaptor.getValue().toString().contains("캡처를 노션에 올리지 못했어요"));
+    }
+
     @Test void notionDoneClosesIssueAndRecomputesScreenStatus() {
         runTransactions();
         UUID id = UUID.randomUUID();
