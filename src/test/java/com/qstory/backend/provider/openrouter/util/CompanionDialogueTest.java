@@ -189,6 +189,70 @@ class CompanionDialogueTest {
     }
 
     @Test
+    void anchoredHelpFocusesOnTheQuestionJustAsked() {
+        // QA 12-11: "왜 반짝이는 나뭇잎을 골랐어?" 뒤 도와줘에 미리 쓴 도움 대사대로 다른 것을 물었다.
+        var dialogue = new DialogueInput(
+                List.of(new DialogueInput.Turn("CHILD", "반짝이는 나뭇잎"),
+                        new DialogueInput.Turn("CHARACTER", "왜 반짝이는 나뭇잎을 골랐어?"),
+                        new DialogueInput.Turn("CHILD", "도와줘")),
+                null, List.of(), "HG-Q-C", "NONE", new DialogueInput.Help(2, 4, "어떤 길로 가면 좋을까?"));
+        JsonNode help = client.companionUserPayload(request(dialogue, anchorC())).path("helpRequest");
+        assertThat(help.path("questionToHelpWith").asText()).isEqualTo("왜 반짝이는 나뭇잎을 골랐어?");
+        assertThat(help.has("childLastAnswer")).isFalse();
+        assertThat(help.path("childHasSpoken").asBoolean()).isTrue();
+        assertThat(help.path("hint").asText()).isEqualTo("어떤 길로 가면 좋을까?");
+        assertThat(client.companionSystemPrompt(request(dialogue, anchorC())))
+                .contains("hint가 이 질문과 다른 것을 물으면 hint를 따르지 않고 이 질문을 돕는다");
+    }
+
+    @Test
+    void freeHelpWorksInEverydayChatWithoutAnInvite() {
+        var opening = new DialogueInput(List.of(new DialogueInput.Turn("CHARACTER", "뭐가 궁금해?")), null, List.of(), null, "NONE",
+                new DialogueInput.Help(1, 0, ""));
+        var request = request(opening, null);
+        JsonNode help = client.companionUserPayload(request).path("helpRequest");
+        assertThat(help.path("totalSteps").asInt()).isZero();
+        assertThat(help.has("hint")).isFalse();
+        assertThat(help.path("questionToHelpWith").asText()).isEqualTo("뭐가 궁금해?");
+        assertThat(help.path("childHasSpoken").asBoolean()).isFalse();
+        String prompt = client.companionSystemPrompt(request);
+        assertThat(prompt).contains("궁금해할 만한 질문 예시를 1~2개").contains("미리 쓴 도움 대사(hint)는 없다")
+                .doesNotContain("helpRequest.hint는 이번 도움 단계");
+
+        var midway = new DialogueInput(
+                List.of(new DialogueInput.Turn("CHILD", "마녀는 왜 과자집에 살아?"),
+                        new DialogueInput.Turn("CHARACTER", "아이들이 좋아하는 걸로 꾀려는 걸까? 너는 어떻게 생각해?")),
+                null, List.of(), null, "NONE", new DialogueInput.Help(1, 0, ""));
+        JsonNode mid = client.companionUserPayload(request(midway, null)).path("helpRequest");
+        assertThat(mid.path("childHasSpoken").asBoolean()).isTrue();
+        assertThat(mid.path("questionToHelpWith").asText()).startsWith("아이들이 좋아하는");
+        assertThat(client.validateCompanionReply(json("{\"interactionMode\":\"ANSWER\",\"responseText\":\"과자로 꾀려는 걸까?\","
+                + "\"speakerId\":\"HG-SPK-GRETEL\",\"topicTag\":null,\"toneTag\":null,\"valueTag\":null,"
+                + "\"replyKind\":\"ANSWER\",\"childWantsToEnd\":false,\"childMeaning\":\"도움\","
+                + "\"asksForHelp\":true,\"proposedActionFamilyId\":null}"), request(midway, null)).asksForHelp()).isFalse();
+    }
+
+    @Test
+    void freeHelpParsesAndReachesTheCoverChatOnly() {
+        assertThat(DialogueInput.fromBody(json("{\"help\":{\"step\":2,\"total\":0,\"hint\":\"\"}}")).help())
+                .isEqualTo(new DialogueInput.Help(2, 0, ""));
+        assertThat(DialogueInput.fromBody(json("{\"help\":{\"step\":0,\"total\":0,\"hint\":\"\"}}")).help()).isNull();
+        assertThat(DialogueInput.fromBody(json("{\"help\":{\"step\":11,\"total\":0,\"hint\":\"\"}}")).help()).isNull();
+
+        var cover = new DialogueInput(List.of(new DialogueInput.Turn("CHARACTER", "표지를 보니 어떤 기분이 들어?")), null, List.of(),
+                null, "NONE", new DialogueInput.Help(1, 0, ""), null, true);
+        assertThat(cover.help()).isNotNull();
+        var request = request(cover, null);
+        assertThat(client.companionUserPayload(request).path("helpRequest").path("questionToHelpWith").asText())
+                .isEqualTo("표지를 보니 어떤 기분이 들어?");
+        assertThat(client.companionSystemPrompt(request)).contains("표지 이미지에 실제로 보이는 것을 바탕으로");
+
+        // 표지 대화에 섞여 온 단계 도움은 버린다.
+        var stepped = new DialogueInput(List.of(), null, List.of(), null, "NONE", new DialogueInput.Help(1, 3, "x"), null, true);
+        assertThat(stepped.help()).isNull();
+    }
+
+    @Test
     void oldWomanIsNeverSentToOrReturnedFromTheModel() {
         DialogueInput dialogue = DialogueInput.fromBody(json(
                 "{\"scene\":{\"title\":\"과자집 문 앞의 초대\",\"storySoFar\":[],"

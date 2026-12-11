@@ -139,7 +139,8 @@ public record DialogueInput(
             scene = null;
             executedActions = List.of();
             anchorId = null;
-            help = null;
+            // 표지 대화의 도와줘는 미리 쓴 도움 대사가 없는 자유 도움만 받는다(QA 12-11).
+            if (!preReading || help == null || !help.free()) help = null;
             attempt = Attempt.NONE;
         }
     }
@@ -160,7 +161,13 @@ public record DialogueInput(
      * @param total 이 질문 지점의 도움 단계 수
      * @param hint  이 단계의 미리 쓴 도움 대사 - 정답을 알려 주지 않는 범위가 이미 지켜진 문장이다
      */
-    public record Help(int step, int total, String hint) {}
+    /**
+     * total이 0이면 자유 도움이다. 질문 초대 밖(상시 대화·표지 대화)에서 누른 도와줘라 미리 쓴 도움 대사가 없다.
+     * 큐돌이는 바로 앞 질문과 아이 답만 보고 돕는다(QA 12-11).
+     */
+    public record Help(int step, int total, String hint) {
+        public boolean free() { return total == 0; }
+    }
 
     public DialogueInput(List<Turn> history, Scene scene, List<String> executedActions, String anchorId, String wrapUp) {
         this(history, scene, executedActions, anchorId, wrapUp, null, Attempt.NONE);
@@ -279,12 +286,16 @@ public record DialogueInput(
         return List.copyOf(values);
     }
 
-    /** 도움 요청은 질문 초대 안에서만 의미가 있다 - 단계·대사가 어긋나면 도움 요청이 아닌 것으로 본다. */
+    /**
+     * 질문 초대의 도움은 단계·대사가 맞아야 받는다. 어긋나면 도움 요청이 아닌 것으로 본다.
+     * total이 0이고 hint가 비었으면 자유 도움(상시 대화·표지 대화)이다.
+     */
     private static Help help(JsonNode node) {
         if (!node.isObject()) return null;
         int step = node.path("step").asInt(0);
         int total = node.path("total").asInt(0);
         String hint = clip(node.path("hint").asText(""));
+        if (total == 0 && hint.isBlank()) return step >= 1 && step <= 10 ? new Help(step, 0, "") : null;
         if (step < 1 || total < step || total > 10 || hint.isBlank()) return null;
         return new Help(step, total, hint);
     }
