@@ -41,7 +41,10 @@ class ActivityWorkTest {
         when(ai.generateActivityQuestion(any(), any())).thenReturn("표지를 보고 어떤 모험이 떠올라?");
         var controller = new ActivityWorkController(registry, mock(ActivityContextService.class), mock(CurrentUserResolver.class), ai, mock(RealtimeImageService.class), config, mock(ConversationRecordService.class), mock(ActivityRecordReader.class), mock(ActivityWorkRecordRepository.class));
         var input = new ActivityWorkController.QuestionRequest("PRE_READING", "", null, List.of(), List.of());
-        assertThat(controller.question("SLEEP", input).get("speakerId")).isEqualTo("SLEEP-SPK-NARRATOR");
+        var answer = controller.question("SLEEP", input);
+        assertThat(answer.get("speakerId")).isEqualTo("SLEEP-SPK-NARRATOR");
+        // 화면은 QDORI_QUESTION_V1만 받는다. 프롬프트 버전을 올려도 응답 계약은 그대로여야 한다(12-09 V2 노출로 질문이 모두 실패).
+        assertThat(answer.get("version")).isEqualTo("QDORI_QUESTION_V1");
     }
     @Test void interviewGuestsExcludeNarratorAndGuideBuddy() {
         var cast = new LinkedHashMap<String, CastEntry>();
