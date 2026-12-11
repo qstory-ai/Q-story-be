@@ -161,8 +161,8 @@ public class ActivityWorkController {
         // 이야기 밖 안내자(role guide)가 있으면 그 목소리, 없으면 대화 기본 화자(내레이터).
         String voice = guideSpeakerId(story).orElse(chat.primarySpeakerId());
         if (voice != null && !voice.isBlank())
-            return Map.of("question", question, "version", OpenRouterClient.ACTIVITY_QUESTION_VERSION, "speakerId", voice);
-        return Map.of("question", question, "version", OpenRouterClient.ACTIVITY_QUESTION_VERSION);
+            return Map.of("question", question, "version", OpenRouterClient.ACTIVITY_QUESTION_CONTRACT, "speakerId", voice);
+        return Map.of("question", question, "version", OpenRouterClient.ACTIVITY_QUESTION_CONTRACT);
     }
 
     public record HintRequest(String activity, String selection, UUID sessionId, String angle) {
