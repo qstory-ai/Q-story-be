@@ -15,6 +15,14 @@ public class QaWorkspaceController {
     @GetMapping("/issues") public Issues issues(@RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "") String storyId, @RequestParam(required = false) Status status) { return service.issues(page, storyId, status); }
     @GetMapping("/issues/{id}") public Issue issue(@PathVariable UUID id) { return service.issue(id); }
+    /** 제보에 붙은 화면 캡처. QA 계정만 본다. */
+    @GetMapping("/issues/{id}/screenshot") public org.springframework.http.ResponseEntity<byte[]> screenshot(@PathVariable UUID id) {
+        var shot = service.screenshot(id);
+        return org.springframework.http.ResponseEntity.ok()
+                .contentType(org.springframework.http.MediaType.parseMediaType(shot.contentType()))
+                .cacheControl(org.springframework.http.CacheControl.noStore())
+                .body(shot.bytes());
+    }
     @PostMapping("/issues") public Issue report(@RequestBody Report request) { return service.report(request); }
     @PatchMapping("/issues/{id}") public Issue review(@PathVariable UUID id, @RequestBody Review request) { return service.review(id, request); }
     @GetMapping("/screens") public Screens screens() { return service.screens(); }

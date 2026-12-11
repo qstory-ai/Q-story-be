@@ -118,4 +118,15 @@ class QaWorkspaceServiceTest {
         assertThrows(ApiException.class, () -> service.review(UUID.randomUUID(), new Review(Status.PASSED, 0, "")));
         verifyNoInteractions(jdbc);
     }
+
+    @Test void screenshotMustBeSmallRealImage() {
+        String jpeg = "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(new byte[] {(byte) 0xff, (byte) 0xd8, (byte) 0xff, 0});
+        assertEquals("image/jpeg", QaWorkspaceService.screenshot(jpeg).contentType());
+        assertNull(QaWorkspaceService.screenshot(" "));
+        String fakePng = "data:image/png;base64," + java.util.Base64.getEncoder().encodeToString("<svg>hello</svg>".getBytes());
+        assertThrows(ApiException.class, () -> QaWorkspaceService.screenshot(fakePng));
+        assertThrows(ApiException.class, () -> QaWorkspaceService.screenshot("data:image/svg+xml;base64,PHN2Zz4="));
+        String huge = "data:image/jpeg;base64," + java.util.Base64.getEncoder().encodeToString(new byte[QaWorkspaceService.MAX_SCREENSHOT_BYTES + 10]);
+        assertThrows(ApiException.class, () -> QaWorkspaceService.screenshot(huge));
+    }
 }

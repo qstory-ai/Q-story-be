@@ -98,15 +98,21 @@ public class QaNotionSync {
                 "select id from qa_issue where notion_page_id is null and created_at > now() - interval '7 days' order by created_at limit 20", UUID.class);
         for (UUID id : pending) {
             Map<String, Object> row = jdbc.queryForMap(
-                    "select i.screen::text as screen, i.description, i.transcript::text as transcript, i.release, i.status, i.created_at, r.display_name as reporter"
+                    "select i.screen::text as screen, i.description, i.transcript::text as transcript, i.release, i.status, i.created_at, r.display_name as reporter,"
+                            + " i.situation, i.environment::text as environment, i.screenshot, i.screenshot_type"
                             + " from qa_issue i join app_user r on r.id=i.reporter_id where i.id=?", id);
             Status status = Status.valueOf((String) row.get("status"));
             String initial = status == Status.ISSUE ? NEW : notionStatusFor(status, null);
-            String pageId = notion.create(properties.token(), properties.databaseId().trim(),
-                    cardProperties(id, decode((String) row.get("screen"), Screen.class), (String) row.get("description"), initial,
-                            ((java.sql.Timestamp) row.get("created_at")).toInstant()),
-                    cardBody(id, decode((String) row.get("screen"), Screen.class), (String) row.get("description"), (String) row.get("reporter"),
-                            (String) row.get("release"), messages((String) row.get("transcript"))));
+            Map<String, String> environment = environment((String) row.get("environment"));
+            String upload = uploadScreenshot(id, (byte[]) row.get("screenshot"), (String) row.get("screenshot_type"));
+            Map<String, Object> props = cardProperties(id, decode((String) row.get("screen"), Screen.class), (String) row.get("description"), initial,
+                    ((java.sql.Timestamp) row.get("created_at")).toInstant());
+            String device = device(environment);
+            if (device != null) props.put("환경", Map.of("select", Map.of("name", device)));
+            List<Map<String, Object>> body = cardBody(id, decode((String) row.get("screen"), Screen.class), (String) row.get("description"), (String) row.get("reporter"),
+                    (String) row.get("release"), messages((String) row.get("transcript")));
+            body.addAll(chunks((String) row.get("description"), 1900).size(), details((String) row.get("situation"), environment, upload));
+            String pageId = notion.create(properties.token(), properties.databaseId().trim(), props, body);
             jdbc.update("update qa_issue set notion_page_id=?, notion_status=? where id=? and notion_page_id is null", pageId, initial, id);
             log.info("qa-notion.created issue={}", id);
         }
@@ -164,6 +170,66 @@ public class QaNotionSync {
         props.put("원본", Map.of("url", properties.issueUrl(id.toString())));
         props.put("Date", Map.of("date", Map.of("start", createdAt.atZone(KST).toLocalDate().toString())));
         return props;
+    }
+
+    /** 노션 DB 환경 칸의 선택지. 앱이 보낸 device가 이 중 하나면 그대로 고른다. */
+    static final java.util.Set<String> DEVICES = java.util.Set.of("Mac/Chrome", "아이패드", "갤럭시탭", "아이폰", "갤럭시폰");
+
+    static String device(Map<String, String> environment) {
+        String device = environment.get("device");
+        return device != null && DEVICES.contains(device) ? device : null;
+    }
+
+    /** 캡처를 노션에 올린다. 실패하면 카드는 그림 없이 만들고 본문에 QA 페이지에서 보라고 적는다. */
+    private String uploadScreenshot(UUID id, byte[] bytes, String contentType) {
+        if (bytes == null || contentType == null) return null;
+        try {
+            String extension = contentType.substring(contentType.indexOf('/') + 1).replace("jpeg", "jpg");
+            return notion.uploadImage(properties.token(), bytes, contentType, "qa-" + id + "." + extension);
+        } catch (RuntimeException failure) {
+            log.warn("qa-notion.screenshot-failed issue={} reason={}", id, failure.getMessage());
+            return "";
+        }
+    }
+
+    /** 상황, 캡처, 접속 환경 블록. 설명 바로 다음에 넣는다. */
+    List<Map<String, Object>> details(String situation, Map<String, String> environment, String upload) {
+        List<Map<String, Object>> blocks = new ArrayList<>();
+        if (situation != null && !situation.isBlank()) {
+            blocks.add(heading("상황"));
+            for (String chunk : chunks(situation, 1900)) blocks.add(paragraph(chunk));
+        }
+        if (upload != null) {
+            blocks.add(heading("화면 캡처"));
+            blocks.add(upload.isEmpty() ? paragraph("캡처를 노션에 올리지 못했어요. QA 페이지 제보에서 볼 수 있어요.")
+                    : Map.of("object", "block", "type", "image", "image", Map.of("type", "file_upload", "file_upload", Map.of("id", upload))));
+        }
+        if (!environment.isEmpty()) {
+            blocks.add(heading("접속 환경"));
+            for (var entry : ENVIRONMENT_LABELS.entrySet()) {
+                String value = environment.get(entry.getKey());
+                if (value != null && !value.isBlank()) blocks.add(bullet(entry.getValue() + ": " + cut(value, 1900)));
+            }
+        }
+        return blocks;
+    }
+
+    private static final Map<String, String> ENVIRONMENT_LABELS = environmentLabels();
+    private static Map<String, String> environmentLabels() {
+        Map<String, String> labels = new LinkedHashMap<>();
+        labels.put("device", "기기");
+        labels.put("server", "서버");
+        labels.put("host", "접속 주소");
+        labels.put("viewport", "화면 크기");
+        labels.put("screen", "기기 화면");
+        labels.put("pixelRatio", "픽셀 배율");
+        labels.put("orientation", "방향");
+        labels.put("browser", "브라우저");
+        labels.put("os", "운영체제");
+        labels.put("userAgent", "User-Agent");
+        labels.put("language", "언어");
+        labels.put("app", "앱");
+        return labels;
     }
 
     List<Map<String, Object>> cardBody(UUID id, Screen screen, String description, String reporter, String release, List<Message> transcript) {
@@ -225,6 +291,16 @@ public class QaNotionSync {
                 + ("normal".equals(screen.scenario()) ? "" : " / " + screen.scenario());
     }
 
+    private static Map<String, Object> heading(String content) {
+        return Map.of("object", "block", "type", "heading_3", "heading_3", Map.of("rich_text", List.of(text(content))));
+    }
+    private static Map<String, Object> bullet(String content) {
+        return Map.of("object", "block", "type", "bulleted_list_item", "bulleted_list_item", Map.of("rich_text", List.of(text(content))));
+    }
+    private Map<String, String> environment(String value) {
+        try { return value == null ? Map.of() : json.readValue(value, new TypeReference<Map<String, String>>() {}); }
+        catch (JsonProcessingException e) { return Map.of(); }
+    }
     private static Map<String, Object> text(String content) { return Map.of("type", "text", "text", Map.of("content", content)); }
     private static Map<String, Object> paragraph(String content) {
         return Map.of("object", "block", "type", "paragraph", "paragraph", Map.of("rich_text", List.of(text(content))));
