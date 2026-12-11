@@ -46,6 +46,14 @@ class ActivityQuestionRetryTest {
         verify(http, times(2)).send(any(), any());
     }
 
+    @Test void stackedModifierTriggersOneRegenerationWithoutReview() throws Exception {
+        var awkward = response("{\"question\":\"어떤 맛 맛있는 과자를 먼저 먹어 보고 싶어?\"}");
+        var tidy = response("{\"question\":\"어떤 맛 과자를 먼저 먹어 보고 싶어?\"}");
+        var review = response("{\"overlap\":false}");
+        when(http.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class))).thenReturn(awkward, tidy, review);
+        assertThat(client().generateActivityQuestion(input(), RequestDeadline.startingNow(30000))).isEqualTo("어떤 맛 과자를 먼저 먹어 보고 싶어?");
+        verify(http, times(3)).send(any(), any());
+    }
     @Test void semanticOverlapTriggersOneRegeneration() throws Exception {
         var responses = List.of(
                 response("{\"question\":\"너도 잠들기 싫었던 적 있어?\"}"), response("{\"overlap\":true}"),
