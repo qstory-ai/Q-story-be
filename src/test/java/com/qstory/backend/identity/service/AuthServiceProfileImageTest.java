@@ -40,7 +40,8 @@ class AuthServiceProfileImageTest {
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
     private final AuthService service = new AuthService(
             users, null, null, null, null, null, null, null, null, storage, config,
-            mock(UserSummaryFactory.class), null, null, null, null, new TransactionTemplate(transactions));
+            mock(UserSummaryFactory.class), null, null, null, null, new TransactionTemplate(transactions),
+            org.mockito.Mockito.mock(EmailVerificationService.class), org.mockito.Mockito.mock(PasswordResetMailService.class));
 
     private final AppUser tutor = AppUser.builder()
             .id(UUID.randomUUID()).role(Role.TUTOR).loginId("t").displayName("t").build();

@@ -42,6 +42,11 @@ public enum RateLimitRule {
     ADMIN_TOKEN_FAILURE("admin-token-failure", 10, Duration.ofHours(1), Scope.PER_CLIENT),
     PASSWORD_RESET_REQUEST("password-reset-request", 5, Duration.ofHours(1), Scope.PER_CLIENT),
     PASSWORD_RESET_CONFIRM("password-reset-confirm", 10, Duration.ofHours(1), Scope.PER_CLIENT),
+    /** 가입 이메일 인증 코드 보내기(158) - 주소마다. 같은 이메일 상한(1시간 5번)은 EmailVerificationService가 센다. */
+    EMAIL_VERIFICATION_SEND("email-verification-send", 10, Duration.ofHours(1), Scope.PER_CLIENT),
+    /** 메일 발송량 총량 - 주소를 바꿔 가며 남의 이메일로 쏟아 보내지 못하게. */
+    EMAIL_VERIFICATION_SEND_GLOBAL("email-verification-send-global", 300, Duration.ofHours(1), Scope.GLOBAL),
+    EMAIL_VERIFICATION_CONFIRM("email-verification-confirm", 30, Duration.ofHours(1), Scope.PER_CLIENT),
     /** 로그인한 채 비밀번호 바꾸기·탈퇴 - 지금 비밀번호를 확인하므로 토큰을 훔친 쪽의 대입을 막는다. */
     PASSWORD_CHANGE("password-change", 10, Duration.ofMinutes(15), Scope.PER_CLIENT),
 

@@ -18,6 +18,14 @@ public interface AppUserRepository extends JpaRepository<AppUser, UUID> {
 
     boolean existsByLoginId(String loginId);
 
+    /**
+     * 탈퇴하지 않은 계정 중 이 이메일(소문자)을 쓰는 계정이 있는지(158). 가입 이메일 인증과 새 가입에서 중복을 막을 때 쓴다.
+     * 예전 계정은 대소문자가 섞여 있을 수 있어 lower로 비교한다.
+     */
+    @org.springframework.data.jpa.repository.Query("select count(u) > 0 from AppUser u "
+            + "where lower(u.email) = :email and u.deletedAt is null")
+    boolean existsActiveEmail(@org.springframework.data.repository.query.Param("email") String email);
+
     org.springframework.data.domain.Page<AppUser> findByQaAccessStatusIsNotNullAndDeletedAtIsNullOrderByQaRequestedAtDesc(
             org.springframework.data.domain.Pageable pageable);
 
