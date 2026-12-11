@@ -1,6 +1,6 @@
 package com.qstory.backend.identity.dto;
 
-/** 이메일 인증 응답들(150). */
+/** 이메일 인증 응답들(158). */
 public final class EmailVerificationResponses {
 
     private EmailVerificationResponses() {}

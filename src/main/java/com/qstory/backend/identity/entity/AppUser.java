@@ -73,7 +73,7 @@ public class AppUser {
      */
     private String email;
 
-    /** 이메일 인증을 거쳐 가입했거나 소셜 계정으로 가입한 시각(150). 그 전 계정은 null. */
+    /** 이메일 인증을 거쳐 가입했거나 소셜 계정으로 가입한 시각(158). 그 전 계정은 null. */
     @Column(name = "email_verified_at")
     private Instant emailVerifiedAt;
 

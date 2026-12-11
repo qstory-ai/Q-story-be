@@ -96,4 +96,21 @@ public class AsyncConfig {
         executor.initialize();
         return executor;
     }
+
+    /**
+     * 비밀번호 재설정 메일 전용 풀(PasswordResetMailService). 재설정 요청 응답이 SMTP를 기다리지 않게 한다.
+     * 대기열이 차면 그 메일은 버리고 password-reset.mail-failed reason=queue-full을 남긴다(사용자는 다시 요청하면 된다).
+     */
+    @Bean
+    public Executor authMailExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(2);
+        executor.setQueueCapacity(100);
+        executor.setThreadNamePrefix("auth-mail-");
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(15);
+        executor.initialize();
+        return executor;
+    }
 }

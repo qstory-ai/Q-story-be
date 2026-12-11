@@ -200,8 +200,9 @@ public class AuthController {
 
     @Operation(summary = "Request a password reset",
             description = "Always responds 200 regardless of whether loginId matches an account, so this can't be "
-                    + "used to probe which emails are registered. No email delivery is wired up yet - the reset "
-                    + "token is only reachable through server logs until an email provider is configured.")
+                    + "used to probe which emails are registered. When the account exists, a one-time link "
+                    + "(QSTORY_WEB_BASE_URL/reset-password?token=..., valid 30 minutes) is emailed to the account's "
+                    + "address after the request commits. The token is never logged.")
     @PostMapping("/v1/auth/password-reset/request")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void requestPasswordReset(@RequestBody RequestPasswordResetRequest request) {

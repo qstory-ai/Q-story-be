@@ -52,7 +52,7 @@ class AuthServiceTokenRevocationTest {
     private final AuthService service = new AuthService(
             users, resetTokens, null, mock(AuthValidator.class), passwords, jwt, null, null, tokenGenerator, null, null,
             mock(UserSummaryFactory.class), null, null, mock(ConsentService.class), tokenVersions, null,
-            org.mockito.Mockito.mock(EmailVerificationService.class));
+            org.mockito.Mockito.mock(EmailVerificationService.class), org.mockito.Mockito.mock(PasswordResetMailService.class));
 
     private static JwtService jwtService() {
         AppProperties config = mock(AppProperties.class);

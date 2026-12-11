@@ -20,6 +20,7 @@ import com.qstory.backend.common.error.ErrorCode;
 import com.qstory.backend.common.util.DigestUtil;
 import com.qstory.backend.common.util.SecureTokenGenerator;
 import com.qstory.backend.identity.entity.EmailVerification;
+import com.qstory.backend.identity.repository.AppUserRepository;
 import com.qstory.backend.identity.repository.EmailVerificationRepository;
 import java.time.Duration;
 import java.time.Instant;
@@ -34,7 +35,8 @@ class EmailVerificationServiceTest {
     private final EmailVerificationRepository repo = mock(EmailVerificationRepository.class);
     private final EmailVerificationMailer mailer = mock(EmailVerificationMailer.class);
     private final SecureTokenGenerator tokens = mock(SecureTokenGenerator.class);
-    private final EmailVerificationService service = new EmailVerificationService(repo, mailer, tokens, true);
+    private final AppUserRepository users = mock(AppUserRepository.class);
+    private final EmailVerificationService service = new EmailVerificationService(repo, users, mailer, tokens, true);
 
     @BeforeEach
     void mailOn() {
@@ -58,9 +60,19 @@ class EmailVerificationServiceTest {
     }
 
     @Test
+    void refusesEmailThatIsAlreadyRegistered() throws Exception {
+        when(users.existsActiveEmail("taken@b.co")).thenReturn(true);
+        ApiException e = assertThrows(ApiException.class, () -> service.send(" Taken@B.co "));
+        assertEquals(ErrorCode.EMAIL_ALREADY_REGISTERED, e.code());
+        assertEquals(409, e.statusCode());
+        verify(repo, never()).saveAndFlush(any());
+        verify(mailer, never()).send(anyString(), anyString(), anyLong());
+    }
+
+    @Test
     void disabledWhenFlagOffOrMailMissing() {
         assertTrue(service.enabled());
-        assertEquals(false, new EmailVerificationService(repo, mailer, tokens, false).enabled());
+        assertEquals(false, new EmailVerificationService(repo, users, mailer, tokens, false).enabled());
         when(mailer.available()).thenReturn(false);
         assertEquals(false, service.enabled());
         ApiException e = assertThrows(ApiException.class, () -> service.send("a@b.co"));

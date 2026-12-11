@@ -39,7 +39,7 @@ class AuthServiceConsentTest {
     private final AuthService service = new AuthService(
             users, null, null, mock(AuthValidator.class), mock(PasswordEncoder.class), mock(JwtService.class),
             google, null, null, null, null, mock(UserSummaryFactory.class), null, null, consents,
-            mock(com.qstory.backend.identity.security.TokenVersionCheck.class), null, emailVerification);
+            mock(com.qstory.backend.identity.security.TokenVersionCheck.class), null, emailVerification, mock(PasswordResetMailService.class));
 
     private SignupOrganizationOwnerRequest signup(ConsentPayload consent) {
         return new SignupOrganizationOwnerRequest("loginid", "a@b.co", "password1", "이름", consent);
@@ -146,7 +146,7 @@ class AuthServiceConsentTest {
         verify(users, never()).saveOrThrowDuplicate(any(), anyString());
     }
 
-    /** 이메일 인증(150) - 고객 가입은 토큰을 쓰고 인증 시각을 남긴다. */
+    /** 이메일 인증(158) - 고객 가입은 토큰을 쓰고 인증 시각을 남긴다. */
     @Test
     void customerSignupConsumesEmailVerificationToken() {
         java.time.Instant verifiedAt = java.time.Instant.parse("2026-12-09T01:00:00Z");
@@ -154,6 +154,17 @@ class AuthServiceConsentTest {
         when(users.saveOrThrowDuplicate(any(), anyString())).thenAnswer(i -> i.getArgument(0));
         service.signupParent(new SignupOrganizationOwnerRequest("parent1", " P@b.co ", "password1", "엄마", OK, null, "tok"));
         verify(users).saveOrThrowDuplicate(org.mockito.ArgumentMatchers.argThat(u -> verifiedAt.equals(u.getEmailVerifiedAt())), anyString());
+    }
+
+    /** 이미 가입된 이메일은 새 고객 계정에 쓸 수 없다(158). 토큰도 쓰지 않는다. */
+    @Test
+    void customerSignupWithRegisteredEmailIsRejected() {
+        when(users.existsActiveEmail("p@b.co")).thenReturn(true);
+        ApiException e = assertThrows(ApiException.class, () -> service.signupParent(
+                new SignupOrganizationOwnerRequest("parent1", " P@b.co ", "password1", "엄마", OK, null, "tok")));
+        assertEquals(ErrorCode.EMAIL_ALREADY_REGISTERED, e.code());
+        verify(users, never()).saveOrThrowDuplicate(any(), anyString());
+        org.mockito.Mockito.verifyNoInteractions(emailVerification);
     }
 
     @Test

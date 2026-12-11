@@ -10,7 +10,7 @@ public record JoinClassRequest(
         com.qstory.backend.identity.dto.ConsentPayload consents,
         /** 체험 모드 QR의 보호자 연결 코드(선택, 104) - 있으면 현장에서 올린 그 학생에 잇는다. */
         String studentClaimCode,
-        /** 이메일 인증 토큰(150) - 인증이 켜져 있으면 꼭 있어야 한다. */
+        /** 이메일 인증 토큰(158) - 인증이 켜져 있으면 꼭 있어야 한다. */
         String emailVerificationToken) {
 
     public JoinClassRequest(

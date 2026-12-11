@@ -42,7 +42,7 @@ public enum RateLimitRule {
     ADMIN_TOKEN_FAILURE("admin-token-failure", 10, Duration.ofHours(1), Scope.PER_CLIENT),
     PASSWORD_RESET_REQUEST("password-reset-request", 5, Duration.ofHours(1), Scope.PER_CLIENT),
     PASSWORD_RESET_CONFIRM("password-reset-confirm", 10, Duration.ofHours(1), Scope.PER_CLIENT),
-    /** 가입 이메일 인증 코드 보내기(150) - 주소마다. 같은 이메일 상한(1시간 5번)은 EmailVerificationService가 센다. */
+    /** 가입 이메일 인증 코드 보내기(158) - 주소마다. 같은 이메일 상한(1시간 5번)은 EmailVerificationService가 센다. */
     EMAIL_VERIFICATION_SEND("email-verification-send", 10, Duration.ofHours(1), Scope.PER_CLIENT),
     /** 메일 발송량 총량 - 주소를 바꿔 가며 남의 이메일로 쏟아 보내지 못하게. */
     EMAIL_VERIFICATION_SEND_GLOBAL("email-verification-send-global", 300, Duration.ofHours(1), Scope.GLOBAL),

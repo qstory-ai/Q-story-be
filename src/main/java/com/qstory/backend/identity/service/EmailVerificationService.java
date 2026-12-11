@@ -6,6 +6,7 @@ import com.qstory.backend.common.util.DigestUtil;
 import com.qstory.backend.common.util.SecureTokenGenerator;
 import com.qstory.backend.identity.dto.EmailVerificationResponses;
 import com.qstory.backend.identity.entity.EmailVerification;
+import com.qstory.backend.identity.repository.AppUserRepository;
 import com.qstory.backend.identity.repository.EmailVerificationRepository;
 import com.qstory.backend.identity.util.AuthValidator;
 import java.security.SecureRandom;
@@ -21,10 +22,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * 가입 이메일 인증(150).
+ * 가입 이메일 인증(158).
  *
  * <ol>
- *   <li>send - 6자리 코드를 메일로 보낸다. 같은 주소는 60초에 한 번, 1시간에 5번까지.</li>
+ *   <li>send - 6자리 코드를 메일로 보낸다. 이미 가입된 이메일이면 409로 거절한다. 같은 주소는 60초에 한 번, 1시간에 5번까지.</li>
  *   <li>confirm - 코드를 맞히면 30분짜리 인증 토큰을 준다. 한 코드는 5번까지 틀릴 수 있다.</li>
  *   <li>consume - 가입(AuthService.registerAccount)이 같은 트랜잭션에서 토큰을 쓴다. 가입이 실패하면 함께 되돌아가 다시 쓸 수 있다.</li>
  * </ol>
@@ -42,17 +43,20 @@ public class EmailVerificationService {
     static final int HOURLY_SEND_LIMIT = 5;
     static final int MAX_ATTEMPTS = 5;
     private static final Duration RETENTION = Duration.ofDays(1);
+    static final String EMAIL_TAKEN_MESSAGE = "이미 가입된 이메일이에요. 로그인하거나 비밀번호 찾기를 이용해 주세요.";
 
     private final EmailVerificationRepository verifications;
+    private final AppUserRepository users;
     private final EmailVerificationMailer mailer;
     private final SecureTokenGenerator tokenGenerator;
     private final boolean required;
     private final SecureRandom random = new SecureRandom();
 
-    public EmailVerificationService(EmailVerificationRepository verifications, EmailVerificationMailer mailer,
-            SecureTokenGenerator tokenGenerator,
+    public EmailVerificationService(EmailVerificationRepository verifications, AppUserRepository users,
+            EmailVerificationMailer mailer, SecureTokenGenerator tokenGenerator,
             @Value("${qstory.email-verification.required:false}") boolean required) {
         this.verifications = verifications;
+        this.users = users;
         this.mailer = mailer;
         this.tokenGenerator = tokenGenerator;
         this.required = required;
@@ -73,6 +77,10 @@ public class EmailVerificationService {
             throw ApiException.contractError(ErrorCode.EMAIL_VERIFICATION_UNAVAILABLE, "지금은 이메일 인증을 쓸 수 없어요.", 503);
         }
         String email = normalize(rawEmail);
+        // 이미 가입된 이메일에는 코드를 보내지 않는다. 남의 주소로 메일이 계속 가는 것도 막는다.
+        if (users.existsActiveEmail(email)) {
+            throw ApiException.contractError(ErrorCode.EMAIL_ALREADY_REGISTERED, EMAIL_TAKEN_MESSAGE);
+        }
         Instant now = Instant.now();
         EmailVerification latest = verifications.findTopByEmailOrderByCreatedAtDesc(email).orElse(null);
         if (latest != null && latest.getCreatedAt().isAfter(now.minus(RESEND_COOLDOWN))) {

@@ -2,7 +2,7 @@ package com.qstory.backend.identity.dto;
 
 /**
  * 아이디·비밀번호 가입 요청. workPhone은 기관 관리자 가입의 선택 항목인 업무용 전화번호다 -
- * 다른 역할 가입에서 보내도 저장하지 않는다. emailVerificationToken은 이메일 인증(150)을 마치고 받은 토큰이다.
+ * 다른 역할 가입에서 보내도 저장하지 않는다. emailVerificationToken은 이메일 인증(158)을 마치고 받은 토큰이다.
  * 인증이 켜져 있으면 원장·선생님·보호자 가입에 꼭 있어야 한다.
  */
 public record SignupOrganizationOwnerRequest(String loginId, String email, String password, String displayName,
