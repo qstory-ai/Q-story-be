@@ -48,7 +48,16 @@ public record DialogueInput(
     }
 
     /** 아이가 확인한 설계 노트와 현재 질문. 이야기 속 장면/분기와 분리한다. */
-    public record Robot(String topic, List<String> notes) {}
+    /** theme은 ROBOT 또는 HOUSE(헨젤과 그레텔 나만의 집 짓기). 서버가 이야기 문구(ROBOT.theme)를 보고 채운다. */
+    public record Robot(String topic, List<String> notes, String theme) {
+        public Robot(String topic, List<String> notes) { this(topic, notes, "ROBOT"); }
+        public boolean house() { return "HOUSE".equals(theme); }
+    }
+    public DialogueInput withRobotTheme(String theme) {
+        if (robot == null || theme == null || theme.equals(robot.theme())) return this;
+        return new DialogueInput(history, scene, executedActions, anchorId, wrapUp, help, attempt, preReading,
+                new Robot(robot.topic(), robot.notes(), theme), workshop, learning);
+    }
     public static final Set<String> ROBOT_TOPICS = Set.of("APPEARANCE", "JOB", "REASON");
     public static final String ROBOT_SCENE_ID = "ROBOT";
 

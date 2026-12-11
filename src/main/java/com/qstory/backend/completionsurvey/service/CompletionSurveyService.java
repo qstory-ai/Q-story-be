@@ -116,18 +116,24 @@ public class CompletionSurveyService {
         String childAgeBand = requireOneOf(
                 submission.childAgeBand(), options(questions, "childAgeBand", CHILD_AGE_BANDS, AGE_BAND_LENGTH),
                 "아이 나이를 선택해 주세요.");
-        int childEngagement = requireScale(submission.childEngagement(), "아이의 몰입도를 선택해 주세요.");
-        String inputUnderstanding = requireOneOf(
+        String experiencedBy = submission.experiencedBy() == null ? null : requireOneOf(
+                submission.experiencedBy(), EXPERIENCED_BY, "오늘 누가 체험했는지 다시 선택해 주세요.");
+        // 보호자만 둘러본 경우 화면은 아이 관찰 문항(몰입·이해·도움·반응·불편)을 묻지 않는다.
+        // 그때만 빈 답을 받는다. 아이가 했거나 값이 없는 예전 앱은 지금처럼 모두 필수다.
+        boolean guardianOnly = "GUARDIAN_ONLY".equals(experiencedBy);
+        Integer childEngagement = guardianOnly && submission.childEngagement() == null ? null
+                : requireScale(submission.childEngagement(), "아이의 몰입도를 선택해 주세요.");
+        String inputUnderstanding = guardianOnly && blank(submission.inputUnderstanding()) ? null : requireOneOf(
                 submission.inputUnderstanding(),
                 options(questions, "inputUnderstanding", INPUT_UNDERSTANDING_OPTIONS, OPTION_LENGTH),
                 "아이의 반응을 선택해 주세요.");
-        String helpNeeded =
-                requireOneOf(submission.helpNeeded(), options(questions, "helpNeeded", HELP_NEEDED_OPTIONS, OPTION_LENGTH),
+        String helpNeeded = guardianOnly && blank(submission.helpNeeded()) ? null
+                : requireOneOf(submission.helpNeeded(), options(questions, "helpNeeded", HELP_NEEDED_OPTIONS, OPTION_LENGTH),
                         "도움 정도를 선택해 주세요.");
-        List<String> childReactions =
-                requireChecklist(submission.childReactions(), "아이가 보인 반응을 선택해 주세요.");
-        List<String> disruptions =
-                requireChecklist(submission.disruptions(), "불편했던 점을 선택해 주세요.");
+        List<String> childReactions = guardianOnly && empty(submission.childReactions()) ? null
+                : requireChecklist(submission.childReactions(), "아이가 보인 반응을 선택해 주세요.");
+        List<String> disruptions = guardianOnly && empty(submission.disruptions()) ? null
+                : requireChecklist(submission.disruptions(), "불편했던 점을 선택해 주세요.");
         int reportHelpfulness =
                 requireScale(submission.reportHelpfulness(), "부모 리포트 도움 정도를 선택해 주세요.");
         String bestAspect = requireText(submission.bestAspect(), 200, "가장 좋았던 점을 선택해 주세요.");
@@ -140,8 +146,6 @@ public class CompletionSurveyService {
                 submission.reviewUsageConsent(),
                 options(questions, "reviewUsageConsent", REVIEW_USAGE_CONSENT_OPTIONS, OPTION_LENGTH),
                 "후기 사용 동의 여부를 선택해 주세요.");
-        String experiencedBy = submission.experiencedBy() == null ? null : requireOneOf(
-                submission.experiencedBy(), EXPERIENCED_BY, "오늘 누가 체험했는지 다시 선택해 주세요.");
         boolean interviewForm = submission.interviewParticipation() != null;
         String participation = interviewForm ? requireOneOf(submission.interviewParticipation(),
                 Set.of("YES", "NO", "SKIPPED"), "인터뷰 참여 여부를 다시 선택해 주세요.") : null;
@@ -226,6 +230,10 @@ public class CompletionSurveyService {
     private static Map<String, Object> asMap(Object value) {
         return value instanceof Map<?, ?> map ? (Map<String, Object>) map : Map.of();
     }
+
+    private static boolean blank(String value) { return value == null || value.isBlank(); }
+
+    private static boolean empty(List<String> values) { return values == null || values.isEmpty(); }
 
     private String requireOneOf(String value, Set<String> allowed, String safeDetail) {
         String trimmed = value == null ? "" : value.trim();

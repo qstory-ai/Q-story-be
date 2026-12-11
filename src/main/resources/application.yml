@@ -310,6 +310,15 @@ qstory:
     gemini-tts-warn-at: ${QSTORY_DISCORD_GEMINI_TTS_WARN_AT:80,95}
     # OpenRouter 잔액(달러)이 이 아래면 경고. 0 이하 = 확인 안 함.
     openrouter-low-balance-usd: ${QSTORY_DISCORD_OPENROUTER_LOW_BALANCE_USD:5}
+  qa-notion:
+    # QA 제보와 노션 QA 카드 양쪽 연동(qa/QaNotionSync). 토큰이 비어 있으면 조용히 끈다. 킬스위치 - false면 토큰이 있어도 안 돈다.
+    # 노션 통합 토큰을 넣고 QA 카드 DB를 그 통합에 공유해야 한다. label은 카드 제목 앞 [개발] 같은 서버 표시.
+    enabled: ${QSTORY_QA_NOTION_ENABLED:true}
+    token: ${QSTORY_QA_NOTION_TOKEN:}
+    database-id: ${QSTORY_QA_NOTION_DATABASE_ID:42f2dd49492a81e48212eb47c3580679}
+    site-url: ${QSTORY_QA_NOTION_SITE_URL:https://qa.qstory.ai.kr}
+    label: ${QSTORY_QA_NOTION_LABEL:}
+    interval-ms: ${QSTORY_QA_NOTION_INTERVAL_MS:30000}
   bot-dispatch:
     # 팀 봇 워크플로 정시 실행 요청(botdispatch/). GitHub Actions schedule은 몇 시간씩 밀릴 수 있어 정시에 workflow_dispatch를
     # 부른다(봇 쪽 schedule은 예비). 토큰이 비어 있으면 조용히 끈다. 킬스위치 - false면 토큰이 있어도 부르지 않는다.

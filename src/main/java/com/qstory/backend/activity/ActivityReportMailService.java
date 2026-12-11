@@ -56,6 +56,8 @@ public class ActivityReportMailService {
     private final TransactionTemplate transaction;
     private final String host;
     private final String from;
+    /** SES 구성 세트 이름. 비어 있으면 헤더를 붙이지 않는다. 이벤트(반송·수신 거부)를 SNS로 받으려면 필요하다. */
+    private String configurationSet = "";
 
     public ActivityReportMailService(ActivityWorkRecordRepository works, ActivityReportMailRepository mails,
             AppUserRepository users, ChildRepository children, TutorStudentRepository students, ActivityReportPdf pdf,
@@ -68,6 +70,11 @@ public class ActivityReportMailService {
         this.transaction = new TransactionTemplate(transactionManager);
         this.host = host == null ? "" : host.trim();
         this.from = from == null ? "" : from.trim();
+    }
+
+    @Value("${SES_CONFIGURATION_SET:}")
+    void setConfigurationSet(String configurationSet) {
+        this.configurationSet = configurationSet == null ? "" : configurationSet.trim();
     }
 
     /** 받는 사람. skipReason이 있으면 보내지 않는다. email은 메모리에서만 쓴다. */
@@ -142,6 +149,9 @@ public class ActivityReportMailService {
             helper.setTo(to.email());
             helper.setSubject(subject(to.reporterName()));
             helper.setText(body(to.reporterName(), work.getTitle()), false);
+            // SES SMTP가 읽는 헤더. 구성 세트로 이벤트를 SNS에 보내고, 태그로 어느 행의 메일인지 되찾는다(SesEventService).
+            if (!configurationSet.isEmpty()) message.setHeader("X-SES-CONFIGURATION-SET", configurationSet);
+            message.setHeader("X-SES-MESSAGE-TAGS", SesEventService.MAIL_TAG + "=" + mailId);
             helper.addAttachment("qstory-article-" + FILE_DATE.format(work.getCreatedAt()) + ".pdf",
                     new ByteArrayResource(file), "application/pdf");
             sender.send(message);

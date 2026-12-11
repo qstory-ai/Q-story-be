@@ -34,10 +34,19 @@ public class QaWorkspaceService {
     public record Screens(List<SavedScreen> favorites, List<SavedScreen> recent) {}
     private static final Map<String, Set<String>> STEPS = Map.of(
             "before", Set.of("intro", "prompt", "heard", "reply", "closing1", "closing2", "done"),
+            "reading", Set.of("start", "play", "question", "last"),
             "after", Set.of("done", "pick", "reporter", "author", "robot"),
-            "author", Set.of("intro", "overview", "plan", "talk", "sceneDone", "theme", "talk2", "scenes", "view", "done", "credential"),
+            "author", Set.of("intro", "map", "overview", "plan", "talk", "sceneDone", "theme", "talk2", "ingredients", "scenes", "view", "done", "credential"),
             "reporter", Set.of("request", "who", "angle", "interview", "pass", "thought", "paper", "license", "done"),
-            "robot", Set.of("intro", "ask", "ask2", "ask3", "review", "sheet", "confirm", "certificate", "done"));
+            "robot", Set.of("intro", "ask", "ask2", "ask3", "review", "sheet", "confirm", "certificate", "done"),
+            // 로그인·회원가입 화면. 책과 상관없어서 FE는 storyId 자리에 ACCOUNT를 넣는다.
+            "account", Set.of("login", "signup", "signupParent", "signupTutor", "signupOrganization", "reset"));
+    /**
+     * 앱 화면 둘러보기(pages)는 화면이 자주 늘어서 목록 대신 단계 이름 모양만 본다.
+     * 무료 체험 흐름(trial)도 같다. 체험 화면이 바뀌면 단계가 함께 바뀌어서다. trial은 storyId 자리에 실제 책 ID가 온다.
+     */
+    private static final Set<String> SHAPE_CHECKED = Set.of("pages", "trial");
+    private static final String PAGE_STEP = "[A-Za-z][A-Za-z0-9]{0,39}";
     private static final Set<String> SCENARIOS = Set.of("normal", "mic-denied", "stt-failed", "reply-delay");
     private final JdbcTemplate jdbc;
     private final ObjectMapper json;
@@ -50,7 +59,8 @@ public class QaWorkspaceService {
     static String path(Screen screen) {
         if (screen == null || screen.storyId() == null || !screen.storyId().matches("[A-Za-z0-9_-]{1,64}")
                 || screen.activity() == null || screen.step() == null
-                || !STEPS.getOrDefault(screen.activity(), Set.of()).contains(screen.step())
+                || !(SHAPE_CHECKED.contains(screen.activity()) ? screen.step().matches(PAGE_STEP)
+                        : STEPS.getOrDefault(screen.activity(), Set.of()).contains(screen.step()))
                 || screen.scenario() == null || !SCENARIOS.contains(screen.scenario())) throw invalid("QA 화면을 확인해 주세요.");
         bounded(screen.storyTitle(), 200, true);
         bounded(screen.runtimeStage(), 80, false);
