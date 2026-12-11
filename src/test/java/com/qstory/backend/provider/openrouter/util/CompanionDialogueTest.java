@@ -324,4 +324,35 @@ class CompanionDialogueTest {
                 .isEqualTo("오빠가 돌을 주웠어. 너는 뭐가 궁금해?");
         assertThat(client.earlyResponseText("오빠, 저기 봐!", request)).isEqualTo("저기 봐!");
     }
+    /** 12-12 QA: 음성으로 받아 적은 아이 말이 받침·띄어쓰기·물음표가 틀려 보였다 - 같은 응답에서 다듬은 글을 받는다. */
+    @Test
+    void correctedChildTextIsKeptOnlyWhenItFixesSpellingNotMeaning() {
+        assertThat(OpenRouterClient.correctedChildText(json("\"헨젤이 마녀를 부르면 돼?\""), "헨젤이마녀를 부르면 되"))
+                .isEqualTo("헨젤이 마녀를 부르면 돼?");
+        assertThat(OpenRouterClient.correctedChildText(json("\"열쇠는 어디 있어?\""), "열쇠는 어디있어"))
+                .isEqualTo("열쇠는 어디 있어?");
+        assertThat(OpenRouterClient.correctedChildText(json("\"과자 먹었어.\""), "과자 먹엇어")).isEqualTo("과자 먹었어.");
+        // 고칠 게 없거나 빈 글이면 null.
+        assertThat(OpenRouterClient.correctedChildText(json("\"\""), "응")).isNull();
+        assertThat(OpenRouterClient.correctedChildText(json("\"그래\""), "그래")).isNull();
+        assertThat(OpenRouterClient.correctedChildText(json("null"), "그래")).isNull();
+        // 뜻을 바꿔 다시 쓴 글은 받지 않는다.
+        assertThat(OpenRouterClient.correctedChildText(json("\"마녀를 오븐에 밀어 버리자\""), "헨젤이 마녀를 부르면 돼")).isNull();
+        assertThat(OpenRouterClient.correctedChildText(json("\"아니\""), "응")).isNull();
+    }
+
+    @Test
+    void correctedChildTextReachesTheSchemaPromptAndReply() {
+        var request = request(DialogueInput.empty(), null);
+        assertThat(client.companionSystemPrompt(request)).contains("childTextCorrected");
+        String reply = "{\"interactionMode\":\"ANSWER\",\"responseText\":\"좋은 생각이야.\",\"speakerId\":\"HG-SPK-GRETEL\","
+                + "\"topicTag\":null,\"toneTag\":null,\"valueTag\":null,\"replyKind\":\"ANSWER\",\"childWantsToEnd\":false,"
+                + "\"childMeaning\":\"\",\"childTextCorrected\":\"%s\",\"asksForHelp\":false,\"proposedActionFamilyId\":null}";
+        assertThat(client.validateCompanionReply(json(reply.formatted("헨젤이 마녀를 부르면 돼.")), request).childTextCorrected())
+                .isEqualTo("헨젤이 마녀를 부르면 돼.");
+        assertThat(client.validateCompanionReply(json(reply.formatted("")), request).childTextCorrected()).isNull();
+        // 칸이 빠진 예전 답도 그대로 받는다.
+        assertThat(client.validateCompanionReply(json(reply.replace(",\"childTextCorrected\":\"%s\"", "")), request))
+                .isNotNull();
+    }
 }

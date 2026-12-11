@@ -309,6 +309,10 @@ public class CompanionChatPipelineService {
         dialogueResult.put("childMeaning", reply.childMeaning());
         dialogueResult.put("asksForHelp", reply.asksForHelp());
         dialogueResult.put("proposedActionFamilyId", reply.proposedActionFamilyId());
+        // 받아 적은 아이 말을 다듬은 글 - 화면 말풍선만 바꾼다. 원장과 분기에는 받아 적은 글 그대로 남긴다.
+        if (reply.childTextCorrected() != null && !reply.childTextCorrected().equals(transcript)) {
+            dialogueResult.put("childTextCorrected", reply.childTextCorrected());
+        }
         // 새 선택지 제안(NEW_BRANCH) - 아이가 수락하면 프런트가 이 말로 POST /v1/live-branch를 불러 분기를 만든다.
         if (OpenRouterClient.NEW_BRANCH.equals(reply.replyKind())) {
             Map<String, Object> newBranch = new LinkedHashMap<>();
