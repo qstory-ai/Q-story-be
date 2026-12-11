@@ -32,6 +32,7 @@ public class SttStreamWebSocketConfig implements WebSocketConfigurer, Disposable
             "https://demo.qstory.ai.kr",
             "https://dev.qstory.ai.kr",
             "https://admin.qstory.ai.kr",
+            "https://qa.qstory.ai.kr",
             "https://play.qstory.ai.kr",
             "https://qstory.ai.kr",
             "https://www.qstory.ai.kr",
