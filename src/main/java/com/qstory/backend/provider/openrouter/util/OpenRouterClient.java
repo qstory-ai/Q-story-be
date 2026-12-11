@@ -172,9 +172,9 @@ public class OpenRouterClient {
                     persona, dialogue, inviteAnchor, null, AttemptPolicy.OFF);
         }
 
-        /** 도움 요청은 질문 초대 안에서만 받는다. */
+        /** 단계 도움은 질문 초대 안에서만, 자유 도움(total 0)은 상시 대화·표지 대화에서도 받는다(QA 12-11). */
         boolean helpRequested() {
-            return inviteAnchor != null && dialogue.isHelp();
+            return dialogue.isHelp() && (inviteAnchor != null || dialogue.help().free());
         }
 
         /** 시도 장면 규칙이 이번 답에 들어가는지 - 스위치가 켜져 있고, 질문 초대 중이고, 도움 버튼 답이 아닐 때만. */
@@ -359,9 +359,12 @@ public class OpenRouterClient {
      * 그레텔 대화 시스템 프롬프트(companionSystemPrompt) 버전 - 지시 문장을 바꾸면 올린다. 대화 원장에는 라우팅
      * 프롬프트 버전과 함께 남는다(ConversationRecordService.recordCompanionTurn). V2_1: 질문 초대에서 준비되지 않은 행동을
      * 하겠다고 약속하는 답을 막는 지시를 더했다. V2_2: 되묻는 질문은 두 번에 한 번쯤, 아이가 쓰는 쉬운 말로.
+     * V6(QA 12-11): 도와줘는 helpRequest.questionToHelpWith(도울 질문)를 돕고, hint가 다른 것을 물으면 따르지 않는다.
+     *     상시 대화와 표지 대화에도 자유 도움(미리 쓴 대사 없음) 지시가 들어간다. 표지 대화는 QDORI_PRE_READING_V5,
+     *     시도 장면 쪽은 GRETEL_DIALOGUE_V13이다.
      */
-    public static final String COMPANION_PROMPT_VERSION = "CHILD_LED_DIALOGUE_V5";
-    public static final String PRE_READING_PROMPT_VERSION = "QDORI_PRE_READING_V4";
+    public static final String COMPANION_PROMPT_VERSION = "CHILD_LED_DIALOGUE_V6";
+    public static final String PRE_READING_PROMPT_VERSION = "QDORI_PRE_READING_V5";
     public static final String ROBOT_PROMPT_VERSION = "QDORI_ROBOT_V5";
 
     /**
@@ -376,7 +379,7 @@ public class OpenRouterClient {
      *     장소·물건만 쓰며(그 자리에 없는 침대·선반 위 열쇠·다른 색 열쇠를 지어내지 않음), 답의 막힌 까닭은 3번째 줄·고른 그림과 같다.
      * V9: V2_2의 말투 지시(되묻기 두 번에 한 번쯤, 쉬운 말)를 시도 장면 쪽에도 같이 쓴다.
      */
-    public static final String TRY_AND_FAIL_PROMPT_VERSION = "GRETEL_DIALOGUE_V12";
+    public static final String TRY_AND_FAIL_PROMPT_VERSION = "GRETEL_DIALOGUE_V13";
 
     /** 대화 원장에 남길 그레텔 대화 지시 버전. */
     public static String companionPromptVersion(boolean tryAndFail) {
@@ -409,7 +412,7 @@ public class OpenRouterClient {
         }
     }
 
-    public static final String ACTIVITY_QUESTION_VERSION = "QDORI_QUESTION_V2";
+    public static final String ACTIVITY_QUESTION_VERSION = "QDORI_QUESTION_V3";
     /**
      * 화면(웹·태블릿 앱)과 맞춘 질문 응답 계약 버전. 화면은 이 값이 아니면 질문을 버리고 "질문을 준비하지 못했어"를 띄운다.
      * 프롬프트를 바꿀 때는 위 ACTIVITY_QUESTION_VERSION(기록용)만 올리고 이 값은 화면과 함께 바꾼다.
@@ -431,13 +434,17 @@ public class OpenRouterClient {
                     input.topic(), input.notes(), previous, input.variation() + ":" + attempt, input.ageBand(), input.bookQuestions());
             String question = generateActivityQuestionCandidate(candidateInput, deadline);
             boolean duplicate = ActivityQuestionGuard.repeats(question, previous);
+            boolean awkward = false;
             if ("PRE_READING".equals(input.activity())) {
                 duplicate |= ActivityQuestionGuard.previewsFlagMaking(question, input.bookQuestions());
+                // 어색한 꾸밈말 겹침도 같은 재생성 한 번으로 고친다. 의미 검토 호출은 아낀다.
+                awkward = ActivityQuestionGuard.stacksModifier(question);
+                duplicate |= awkward;
                 var excluded = new ArrayList<>(input.bookQuestions()); excluded.addAll(previous);
                 if (!duplicate && !excluded.isEmpty()) duplicate = questionOverlaps(question, excluded, deadline);
             }
-            log.info("activity-question.checked activity={} attempt={} duplicate={} elapsedMs={}", input.activity(), attempt + 1,
-                    duplicate, (System.nanoTime() - started) / 1_000_000);
+            log.info("activity-question.checked activity={} attempt={} duplicate={} awkward={} elapsedMs={}", input.activity(), attempt + 1,
+                    duplicate, awkward, (System.nanoTime() - started) / 1_000_000);
             if (!duplicate) return question;
             previous.add(question);
         }
@@ -496,6 +503,7 @@ public class OpenRouterClient {
                     HOUSE 질문의 주인공은 늘 아이의 집이다. 마녀나 과자집 사건을 다시 묻지 않는다. notes가 비었고 topic이 APPEARANCE면 "네가 짓고 싶은 나만의 집은 어떻게 생겼어?"처럼 바로 연다.
                     앞에서 이미 충분히 말했으면 반복해 캐묻지 않고 아직 정하지 않은 부분만 가볍게 묻거나 더 보탤지 초대한다.
                     notes에 있는 아이의 관심을 먼저 따른다. 활동과 다른 상상도 틀렸다고 고치거나 억지로 돌리지 않는다.
+                    명사 앞 꾸밈말은 하나만 쓴다. "어떤 맛 맛있는 과자", "어떤 색 예쁜 꽃"처럼 '어떤 맛·어떤 색' 뒤에 다른 꾸밈말을 겹치지 않는다. "어떤 맛 과자" 또는 "어떤 맛이 나는 과자"처럼 쓴다. 다 쓴 뒤 소리 내어 읽어 어색한 어순이나 같은 말 반복이 없는지 확인한다.
                     한 번에 질문은 최대 하나. 선택지를 강요하지 않는다. 정해진 순서로 문구를 돌려 쓰지 말고 소재와 질문 관점을 다양하게 한다.
                     previousQuestions의 질문을 그대로 또는 말만 바꿔 반복하지 않는다. variation은 매 요청의 구분값이다.
                     아이가 말하지 않은 이름·감정·답·경험을 만들지 않는다. 개인 신상이나 비밀을 묻지 않는다.
@@ -1859,10 +1867,42 @@ public class OpenRouterClient {
             ObjectNode help = payload.putObject("helpRequest");
             help.put("step", dialogue.help().step());
             help.put("totalSteps", dialogue.help().total());
-            help.put("hint", dialogue.help().hint());
+            if (!dialogue.help().hint().isBlank()) help.put("hint", dialogue.help().hint());
+            // QA 12-11: 도움이 앞 질문과 다른 것을 물었다. 도울 질문과 아이 답을 따로 짚어 준다.
+            HelpFocus focus = HelpFocus.of(dialogue.history());
+            if (focus.question() != null) help.put("questionToHelpWith", focus.question());
+            if (focus.childAnswer() != null) help.put("childLastAnswer", focus.childAnswer());
+            help.put("childHasSpoken", focus.childHasSpoken());
         }
         if (!dialogue.isActivity()) com.qstory.backend.extension.learning.StoryPalAddon.payload(payload, dialogue.learning());
         return payload;
+    }
+
+    /**
+     * 도와줘를 누른 때 도울 질문(큐돌이의 마지막 말)과 그 뒤 아이의 마지막 답. 도와줘 같은 빈 요청은 답으로 치지 않는다.
+     */
+    record HelpFocus(String question, String childAnswer, boolean childHasSpoken) {
+        private static final java.util.regex.Pattern HELP_PRESS =
+                java.util.regex.Pattern.compile("^(도와줘|도와 줘|모르겠어|몰라)[!?.~ ]*$");
+
+        static HelpFocus of(List<com.qstory.backend.companionchat.DialogueInput.Turn> history) {
+            String question = null;
+            String answer = null;
+            boolean spoken = false;
+            for (var turn : history) {
+                String text = turn.text() == null ? "" : turn.text().strip();
+                if (text.isEmpty()) continue;
+                if ("CHILD".equals(turn.role())) {
+                    if (HELP_PRESS.matcher(text).matches()) continue;
+                    spoken = true;
+                    answer = text;
+                } else {
+                    question = text;
+                    answer = null;
+                }
+            }
+            return new HelpFocus(question, answer, spoken);
+        }
     }
 
     /**
@@ -1981,7 +2021,7 @@ public class OpenRouterClient {
 
     private String companionDialoguePrompt(CompanionRequest request) {
         String safetyFragment = routePromptService.requireCompanionSafetyFragment(request.promptVersion());
-        if (request.dialogue().preReading()) return ChildLedDialoguePolicy.TEXT + preReadingSystemPrompt(safetyFragment);
+        if (request.dialogue().preReading()) return ChildLedDialoguePolicy.TEXT + preReadingSystemPrompt(safetyFragment, request.helpRequested());
         if (request.dialogue().robot() != null)
             return ChildLedDialoguePolicy.TEXT + robotSystemPrompt(safetyFragment, request.dialogue().robot().house());
         if (request.dialogue().workshop() != null) return ChildLedDialoguePolicy.TEXT + workshopSystemPrompt(safetyFragment)
@@ -2027,9 +2067,13 @@ public class OpenRouterClient {
         // 끝내기
         lines.add("아이가 그만하고 싶다고 분명히 말하거나 인사하며 떠나거나 이야기를 계속 듣겠다고 하면 childWantsToEnd를 true, replyKind를 CLOSE로 하고 질문 없이 짧게 인사한다.");
         lines.add("wrapUp이 SUGGEST_RETURN이면 아이 말에 짧게 답한 뒤, 생각을 돌려주는 질문 대신 이제 이야기로 돌아가 볼지 부드럽게 물어본다(다른 질문은 붙이지 않는다). wrapUp이 CLOSE이면 어떤 질문도 하지 않고(돌아갈지도 묻지 않는다) 짧게 마무리 인사를 하고 replyKind를 CLOSE로 한다.");
-        if (request.helpRequested()) {
+        if (request.helpRequested() && request.dialogue().help().free()) {
+            lines.addAll(freeHelpLines("currentScene의 지금 장면과 그림"));
+        } else if (request.helpRequested()) {
             // 도움 버튼 - 미리 쓴 도움 대사(hint)는 방향일 뿐, 앞 대화에 이어지게 말한다(PM 피드백: 대화 중에 기본 멘트가 나옴).
             lines.add("아이가 도와줘 버튼을 눌렀다(helpRequest). helpRequest.hint는 이번 도움 단계에서 줄 도움의 방향이다. hint가 짚는 단서나 생각할 거리를 따르되, conversationSoFar에서 이미 나온 내용은 되풀이하지 않고 지금 대화에 이어지게 말한다.");
+            // QA 12-11: "왜 반짝이는 나뭇잎을 골랐어?" 뒤 도와줘에 미리 쓴 도움 대사대로 다른 것을 물었다.
+            lines.add("helpRequest.questionToHelpWith는 아이가 지금 답하려는 질문이다. 이번 도움은 이 질문에 답하기 쉽게 돕는 것이다. hint가 이 질문과 다른 것을 물으면 hint를 따르지 않고 이 질문을 돕는다. 이 질문의 답이 될 만한 단서 하나를 짧게 짚고, 같은 질문을 더 쉬운 말로 다시 묻는다(예: '왜 반짝이는 나뭇잎을 골랐어?' 뒤에는 '달빛에 반짝이면 밤에도 잘 보이잖아. 너는 반짝이는 게 어떤 점이 좋았어?'). 새 화제를 꺼내지 않는다.");
             // QA 12-03: 아이가 "TV를 새벽까지 보고 싶었어"라고 답한 뒤 도와줘를 누르자 "더 하고 싶었던 놀이를 떠올려 볼까?"가 나왔다.
             lines.add("도움은 conversationSoFar의 마지막 질문과 아이의 마지막 답에 맞춘다. 아이가 hint가 묻는 것에 이미 답했으면 hint를 다시 묻지 않는다. 대신 아이가 방금 한 말에서 이어지는 작고 구체적인 생각거리 하나를 짚는다(예: TV를 더 보고 싶었다고 했으면 '그때 본 게 만화였어? 어떤 장면이 제일 재밌었어?'). 같은 도움을 또 누르면 앞 도움과 다른 단서를 준다.");
             lines.add("도와줘처럼 내용이 없는 마지막 말보다 아이가 앞서 말한 구체적인 소재를 따른다. TV라고 답했다면 미리 쓴 hint에 놀이·만들기가 있어도 다른 놀이나 만들기를 다시 고르게 하지 않는다. hint는 이미 답한 주제보다 우선하지 않는다.");
@@ -2171,8 +2215,20 @@ public class OpenRouterClient {
     }
 
     /** 표지를 함께 보는 큐돌이. 이야기 등장인물의 페르소나·분기 규칙을 섞지 않는다. */
-    private String preReadingSystemPrompt(String safetyFragment) {
-        return """
+    /**
+     * 자유 도움(질문 초대 밖 도와줘) 지시. 미리 쓴 도움 대사가 없으니 앞 질문과 아이 답, 보이는 것만으로 돕는다(QA 12-11).
+     * @param visible 지금 볼 수 있는 것(그림·표지)을 가리키는 말
+     */
+    static List<String> freeHelpLines(String visible) {
+        return List.of(
+                "아이가 도와줘 버튼을 눌렀다(helpRequest). 미리 쓴 도움 대사(hint)는 없다. helpRequest.questionToHelpWith(네가 마지막에 한 말)와 childLastAnswer(그 뒤 아이 답), " + visible + "만 보고 돕는다.",
+                "helpRequest.childHasSpoken이 false이면 아이가 아직 무엇을 물을지 모르는 것이다. " + visible + "에 실제로 보이는 것을 바탕으로 아이가 궁금해할 만한 질문 예시를 1~2개 짧게 들려주고 '너는 뭐가 궁금해?'로 끝낸다(예: 저 아이는 왜 웃고 있을까? 같은 게 궁금할 수도 있어. 너는 뭐가 궁금해?). 아직 일어나지 않은 사건은 예시에도 넣지 않는다.",
+                "childHasSpoken이 true이면 questionToHelpWith를 더 쉬운 말로 바꿔 묻고, 아이가 고를 수 있는 짧은 답 예시를 1~2개 들려준 뒤 아이 생각을 묻는 열린 질문 하나로 끝낸다. childLastAnswer에서 이어지게 말하고 새 화제를 꺼내지 않는다. questionToHelpWith가 질문이 아니면 그 말에서 이어지는 쉬운 질문 하나를 예시와 함께 건넨다.",
+                "정답을 정해 주거나 예시 중 하나를 고르라고 몰아가지 않는다. 모두 1~3문장이다. replyKind는 ANSWER, asksForHelp는 false, proposedActionFamilyId는 null이다.");
+    }
+
+    private String preReadingSystemPrompt(String safetyFragment, boolean helpRequested) {
+        return (helpRequested ? String.join("\n", freeHelpLines("표지 이미지")) + "\n" : "") + """
                 너는 책을 읽기 전 4~9세 아이와 표지를 살펴보는 친구 '큐돌이'다. 책 속 등장인물이 아니다.
                 bookTitle, 첨부된 실제 표지 이미지, childMessage, conversationSoFar를 근거로 한국어 반말 1~3문장(160자 이내)으로 답한다.
                 childMessage는 아이가 실제로 말하거나 쓴 내용이다. 그 말의 구체적인 대상과 뜻에 먼저 답한다.

@@ -18,6 +18,20 @@ class ActivityQuestionGuardTest {
         assertThat(ActivityQuestionGuard.previewsFlagMaking("해적 깃발이 달려 있네! 아이는 왜 웃고 있을까?", book)).isFalse();
         assertThat(ActivityQuestionGuard.previewsFlagMaking("표지에 나온 종이상자 배에 멋진 해적 깃발이 달려 있네! 이 배에 어떤 이름을 지어 주고 싶어?", book)).isFalse();
     }
+    @Test void flagsStackedModifierAfterAskedQuality() {
+        // QA 12-07 헨젤과 그레텔 표지에서 실제로 나온 질문
+        assertThat(ActivityQuestionGuard.stacksModifier("만약 네가 저 집에 들어간다면 어떤 맛 맛있는 과자를 제일 먼저 먹어보고 싶어?")).isTrue();
+        assertThat(ActivityQuestionGuard.stacksModifier("어떤 색 예쁜 꽃을 심고 싶어?")).isTrue();
+        assertThat(ActivityQuestionGuard.stacksModifier("무슨 맛 달콤한 사탕일까?")).isTrue();
+        assertThat(ActivityQuestionGuard.stacksModifier("어떤 모양 커다란 창문이 좋아?")).isTrue();
+        assertThat(ActivityQuestionGuard.stacksModifier("어떤 맛 과자를 먼저 먹어 보고 싶어?")).isFalse();
+        assertThat(ActivityQuestionGuard.stacksModifier("어떤 맛있는 과자를 먼저 먹어 보고 싶어?")).isFalse();
+        assertThat(ActivityQuestionGuard.stacksModifier("어떤 맛이 나는 과자일까?")).isFalse();
+        assertThat(ActivityQuestionGuard.stacksModifier("어떤 맛 나는 과자일까?")).isFalse();
+        assertThat(ActivityQuestionGuard.stacksModifier("어떤 색으로 보이니?")).isFalse();
+        assertThat(ActivityQuestionGuard.stacksModifier("어떤 소리 들려?")).isFalse();
+        assertThat(ActivityQuestionGuard.stacksModifier(null)).isFalse();
+    }
     @Test void punctuationAndWhitespaceCannotBypassExactDuplicateCheck() {
         assertThat(ActivityQuestionGuard.repeats("어떤 기분이 들어？", List.of("어떤  기분이 들어?"))).isTrue();
         assertThat(ActivityQuestionGuard.repeats("어디로 갈까?", List.of("어떤 기분이 들어?"))).isFalse();

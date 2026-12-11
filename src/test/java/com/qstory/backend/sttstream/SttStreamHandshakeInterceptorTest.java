@@ -93,6 +93,7 @@ class SttStreamHandshakeInterceptorTest {
 
         assertTrue(origins.contains("https://demo.qstory.ai.kr"));
         assertTrue(origins.contains("https://admin.qstory.ai.kr"));
+        assertTrue(origins.contains("https://qa.qstory.ai.kr"));
         assertTrue(origins.contains("https://app.qstory.ai.kr"));
         assertTrue(origins.contains("capacitor://app.qstory.ai.kr"));
         assertEquals(origins.stream().distinct().count(), origins.size());
