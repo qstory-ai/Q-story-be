@@ -41,21 +41,22 @@ public class CompletionSurvey {
     @Column(name = "child_age_band", nullable = false, length = 20)
     private String childAgeBand;
 
-    @Column(name = "child_engagement", nullable = false)
-    private int childEngagement;
+    /** 아래 다섯 칸(몰입·이해·도움·반응·불편)은 보호자만 둘러본(GUARDIAN_ONLY) 후기에서 null일 수 있다(db/schema/153). */
+    @Column(name = "child_engagement")
+    private Integer childEngagement;
 
-    @Column(name = "input_understanding", nullable = false, length = 100)
+    @Column(name = "input_understanding", length = 100)
     private String inputUnderstanding;
 
-    @Column(name = "help_needed", nullable = false, length = 100)
+    @Column(name = "help_needed", length = 100)
     private String helpNeeded;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "child_reactions", nullable = false, columnDefinition = "jsonb")
+    @Column(name = "child_reactions", columnDefinition = "jsonb")
     private List<String> childReactions;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(nullable = false, columnDefinition = "jsonb")
+    @Column(columnDefinition = "jsonb")
     private List<String> disruptions;
 
     @Column(name = "report_helpfulness", nullable = false)
