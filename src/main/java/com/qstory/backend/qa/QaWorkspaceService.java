@@ -40,7 +40,7 @@ public class QaWorkspaceService {
             "reporter", Set.of("request", "who", "angle", "interview", "pass", "thought", "paper", "license", "done"),
             "robot", Set.of("intro", "ask", "ask2", "ask3", "review", "sheet", "confirm", "certificate", "done"),
             // 로그인·회원가입 화면. 책과 상관없어서 FE는 storyId 자리에 ACCOUNT를 넣는다.
-            "account", Set.of("login", "signup", "signupParent", "signupTutor", "signupOrganization", "reset"));
+            "account", Set.of("login", "signup", "signupParent", "signupParentLogin", "signupParentTerms", "onboardingParent", "signupTutor", "signupOrganization", "reset"));
     /**
      * 앱 화면 둘러보기(pages)는 화면이 자주 늘어서 목록 대신 단계 이름 모양만 본다.
      * 무료 체험 흐름(trial)도 같다. 체험 화면이 바뀌면 단계가 함께 바뀌어서다. trial은 storyId 자리에 실제 책 ID가 온다.

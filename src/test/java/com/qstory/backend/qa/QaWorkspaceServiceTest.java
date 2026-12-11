@@ -52,6 +52,8 @@ class QaWorkspaceServiceTest {
     @Test void acceptsReadingAndAccountScreens() {
         assertEquals("/admin/qa/HG/reading?step=question", path(new Screen("HG", "book", "reading", "question", "normal", "")));
         assertEquals("/admin/qa/ACCOUNT/account?step=signupParent", path(new Screen("ACCOUNT", "계정 화면", "account", "signupParent", "normal", "")));
+        assertEquals("/admin/qa/ACCOUNT/account?step=signupParentTerms", path(new Screen("ACCOUNT", "계정 화면", "account", "signupParentTerms", "normal", "")));
+        assertEquals("/admin/qa/ACCOUNT/account?step=onboardingParent", path(new Screen("ACCOUNT", "계정 화면", "account", "onboardingParent", "normal", "")));
         assertThrows(ApiException.class, () -> path(new Screen("ACCOUNT", "계정 화면", "account", "talk", "normal", "")));
         assertThrows(ApiException.class, () -> path(new Screen("ACCOUNT", "계정 화면", "account", "login", "stt-failed", "")));
         assertEquals("/admin/qa/HG/author?step=ingredients", path(new Screen("HG", "book", "author", "ingredients", "normal", "")));
