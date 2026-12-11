@@ -70,7 +70,8 @@ public class SecurityConfig {
         // 웹 배포는 같은 출처의 Vercel 프록시(/api/qstory)를 거치므로 CORS가 적용되지 않는다. 이 설정은
         // 프록시 없이 백엔드를 직접 부르는 네이티브 셸(.env.native)과 로컬 개발(.env.local)에만 걸린다.
         // 프론트엔드는 PATCH(자녀·알림 설정·수업 등)와 DELETE(북마크·알림·학생 등)도 쓰므로 함께 허용한다.
-        configuration.setAllowedMethods(List.of("GET", "POST", "PATCH", "DELETE", "OPTIONS"));
+        // PUT은 부모 비밀번호(/v1/me/parent-pin)와 사진 올리기 등이 쓴다.
+        configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of(
                 "content-type", "authorization", "x-qstory-trial-token",
                 "x-qstory-story-id", "x-qstory-scene-id", "x-qstory-anchor-id", "x-qstory-question-round",
