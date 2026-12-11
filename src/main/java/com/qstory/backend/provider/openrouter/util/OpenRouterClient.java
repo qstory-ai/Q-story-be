@@ -410,6 +410,11 @@ public class OpenRouterClient {
     }
 
     public static final String ACTIVITY_QUESTION_VERSION = "QDORI_QUESTION_V2";
+    /**
+     * 화면(웹·태블릿 앱)과 맞춘 질문 응답 계약 버전. 화면은 이 값이 아니면 질문을 버리고 "질문을 준비하지 못했어"를 띄운다.
+     * 프롬프트를 바꿀 때는 위 ACTIVITY_QUESTION_VERSION(기록용)만 올리고 이 값은 화면과 함께 바꾼다.
+     */
+    public static final String ACTIVITY_QUESTION_CONTRACT = "QDORI_QUESTION_V1";
 
     /** OpenRouter는 절대 http(s) 주소만 받는다. 상대 경로를 그대로 보내면 요청 전체가 400으로 실패하니 그림 없이 보낸다. */
     static boolean isFetchableImageUrl(String url) {
