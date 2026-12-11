@@ -22,13 +22,25 @@ public class QaWorkspaceService {
     public enum Status { UNREVIEWED, ISSUE, RETEST, PASSED }
     public record Screen(String storyId, String storyTitle, String activity, String step, String scenario, String runtimeStage) {}
     public record Message(String role, String text, String at, boolean sample) {}
-    public record Report(UUID id, Screen screen, String description, List<Message> transcript, String release) {}
+    /**
+     * 제보 한 건. situation(어떤 상황이었는지), environment(기기·브라우저·서버), screenshot(data URL 캡처 한 장)은 12-12에 더했다.
+     * 예전 앱은 세 값을 보내지 않는다.
+     */
+    public record Report(UUID id, Screen screen, String description, List<Message> transcript, String release,
+                         String situation, Map<String, String> environment, String screenshot) {
+        public Report(UUID id, Screen screen, String description, List<Message> transcript, String release) {
+            this(id, screen, description, transcript, release, null, null, null);
+        }
+    }
+    /** 노션 카드에 올릴 캡처 한 장. */
+    public record Screenshot(byte[] bytes, String contentType) {}
     public record Review(Status status, int expectedVersion, String release) {}
     public record CheckRequest(Screen screen, Status status, int expectedVersion, String release) {}
     public record Favorite(Screen screen, boolean favorite) {}
     public record Check(String path, Screen screen, Status status, int version, String updatedBy, Instant updatedAt, String release) {}
     public record Issue(UUID id, String path, Screen screen, String description, List<Message> transcript, String release,
-                        Status status, int version, String reporter, String updatedBy, Instant createdAt, Instant updatedAt) {}
+                        Status status, int version, String reporter, String updatedBy, Instant createdAt, Instant updatedAt,
+                        String situation, Map<String, String> environment, boolean screenshot) {}
     public record Issues(List<Issue> items, boolean hasNext) {}
     public record SavedScreen(String path, Screen screen, boolean favorite, Instant visitedAt) {}
     public record Screens(List<SavedScreen> favorites, List<SavedScreen> recent) {}
@@ -123,11 +135,17 @@ public class QaWorkspaceService {
         }
         String transcript = encode(messages);
         if (transcript.length() > 64000) throw invalid("첨부 대화가 너무 길어요. 필요한 줄만 골라 주세요.");
+        String situation = bounded(request.situation(), 2000, false);
+        String environment = environment(request.environment());
+        Screenshot screenshot = screenshot(request.screenshot());
         ensureCheck(path, request.screen(), user);
         lockCheck(path);
         // Caller-generated ID makes a retry after a lost response safe and does not expose another reporter's issue.
-        int created = jdbc.update("insert into qa_issue(id,path,screen,description,transcript,release,status,reporter_id,updated_by) values (?,?,?::jsonb,?,?::jsonb,?,'ISSUE',?,?) on conflict (id) do nothing",
-                request.id(), path, encode(request.screen()), description, transcript, release, user, user);
+        int created = jdbc.update("insert into qa_issue(id,path,screen,description,transcript,release,status,reporter_id,updated_by,situation,environment,screenshot,screenshot_type)"
+                        + " values (?,?,?::jsonb,?,?::jsonb,?,'ISSUE',?,?,?,?::jsonb,?,?) on conflict (id) do nothing",
+                request.id(), path, encode(request.screen()), description, transcript, release, user, user,
+                situation.isBlank() ? null : situation.trim(), environment,
+                screenshot == null ? null : screenshot.bytes(), screenshot == null ? null : screenshot.contentType());
         if (created == 0) {
             var owner = jdbc.queryForObject("select reporter_id from qa_issue where id=?", UUID.class, request.id());
             if (!user.equals(owner)) throw conflict();
@@ -191,14 +209,59 @@ public class QaWorkspaceService {
     }
     private String issueSelect(boolean detail) {
         return "select i.id,i.path,i.screen,i.description," + (detail ? "i.transcript" : "'[]'::jsonb as transcript")
-                + ",i.release,i.status,i.version,i.created_at,i.updated_at,r.display_name as reporter,u.display_name as actor from qa_issue i join app_user r on r.id=i.reporter_id join app_user u on u.id=i.updated_by";
+                + ",i.release,i.status,i.version,i.created_at,i.updated_at,i.situation,i.environment::text as environment,(i.screenshot is not null) as has_screenshot"
+                + ",r.display_name as reporter,u.display_name as actor from qa_issue i join app_user r on r.id=i.reporter_id join app_user u on u.id=i.updated_by";
     }
     private Check mapCheck(ResultSet rs, int row) throws SQLException {
         return new Check(rs.getString("path"), decode(rs.getString("screen"), Screen.class), Status.valueOf(rs.getString("status")), rs.getInt("version"), rs.getString("actor"), rs.getTimestamp("updated_at").toInstant(), rs.getString("release"));
     }
     private Issue mapIssue(ResultSet rs, int row) throws SQLException {
         return new Issue(rs.getObject("id", UUID.class), rs.getString("path"), decode(rs.getString("screen"), Screen.class), rs.getString("description"), messages(rs.getString("transcript")), rs.getString("release"),
-                Status.valueOf(rs.getString("status")), rs.getInt("version"), rs.getString("reporter"), rs.getString("actor"), rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("updated_at").toInstant());
+                Status.valueOf(rs.getString("status")), rs.getInt("version"), rs.getString("reporter"), rs.getString("actor"), rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("updated_at").toInstant(),
+                rs.getString("situation"), environmentOf(rs.getString("environment")), rs.getBoolean("has_screenshot"));
+    }
+    /** 제보 화면 캡처. 없으면 404. */
+    public Screenshot screenshot(UUID id) {
+        access.requireQa();
+        return jdbc.query("select screenshot, screenshot_type from qa_issue where id=? and screenshot is not null",
+                        (rs, row) -> new Screenshot(rs.getBytes("screenshot"), rs.getString("screenshot_type")), id).stream().findFirst()
+                .orElseThrow(() -> ApiException.contractError(ErrorCode.VALIDATION_FAILED, "캡처가 없어요.", 404));
+    }
+    static final int MAX_SCREENSHOT_BYTES = 2 * 1024 * 1024;
+    private static final Map<String, String> IMAGE_TYPES = Map.of("image/jpeg", "jpeg", "image/png", "png", "image/webp", "webp");
+    /** data:image/jpeg;base64,... 한 장. 형식이 틀리거나 2MB를 넘으면 400. 파일 머리 바이트로 실제 그림인지도 본다. */
+    static Screenshot screenshot(String dataUrl) {
+        if (dataUrl == null || dataUrl.isBlank()) return null;
+        var match = java.util.regex.Pattern.compile("^data:(image/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$").matcher(dataUrl.strip());
+        if (!match.matches()) throw invalid("캡처는 JPEG, PNG, WebP 그림만 올릴 수 있어요.");
+        if (match.group(2).length() > MAX_SCREENSHOT_BYTES / 3 * 4 + 4) throw invalid("캡처가 너무 커요. 2MB 이하로 올려 주세요.");
+        byte[] bytes;
+        try { bytes = java.util.Base64.getDecoder().decode(match.group(2)); } catch (IllegalArgumentException e) { throw invalid("캡처를 읽지 못했어요."); }
+        if (bytes.length > MAX_SCREENSHOT_BYTES) throw invalid("캡처가 너무 커요. 2MB 이하로 올려 주세요.");
+        String type = match.group(1);
+        boolean ok = switch (IMAGE_TYPES.get(type)) {
+            case "jpeg" -> bytes.length > 3 && (bytes[0] & 0xff) == 0xff && (bytes[1] & 0xff) == 0xd8;
+            case "png" -> bytes.length > 8 && (bytes[0] & 0xff) == 0x89 && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G';
+            default -> bytes.length > 12 && bytes[0] == 'R' && bytes[1] == 'I' && bytes[8] == 'W' && bytes[9] == 'E';
+        };
+        if (!ok) throw invalid("캡처 파일 형식이 맞지 않아요.");
+        return new Screenshot(bytes, type);
+    }
+    private static final java.util.regex.Pattern ENV_KEY = java.util.regex.Pattern.compile("^[a-zA-Z][a-zA-Z0-9]{0,29}$");
+    /** 접속 환경. 키 20개, 값 500자까지. 비어 있으면 null. */
+    private String environment(Map<String, String> environment) {
+        if (environment == null || environment.isEmpty()) return null;
+        if (environment.size() > 20) throw invalid("접속 환경 정보가 너무 많아요.");
+        Map<String, String> clean = new java.util.TreeMap<>();
+        environment.forEach((key, value) -> {
+            if (key == null || !ENV_KEY.matcher(key).matches()) throw invalid("접속 환경 형식을 확인해 주세요.");
+            if (value != null && !value.isBlank()) clean.put(key, bounded(value, 500, false).trim());
+        });
+        return clean.isEmpty() ? null : encode(clean);
+    }
+    private Map<String, String> environmentOf(String value) {
+        if (value == null) return Map.of();
+        try { return json.readValue(value, new TypeReference<Map<String, String>>() {}); } catch (JsonProcessingException e) { return Map.of(); }
     }
     private SavedScreen savedScreen(ResultSet rs, int row) throws SQLException {
         return new SavedScreen(rs.getString("path"), decode(rs.getString("screen"), Screen.class), rs.getBoolean("favorite"), rs.getTimestamp("visited_at") == null ? null : rs.getTimestamp("visited_at").toInstant());
