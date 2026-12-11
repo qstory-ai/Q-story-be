@@ -98,6 +98,22 @@ class ActivityReportMailServiceTest {
         assertThat(hasPdf).isTrue();
         assertThat(only().getStatus()).isEqualTo(ActivityReportMail.Status.SENT);
         assertThat(only().getRecipientUserId()).isEqualTo(parentId);
+        // 구성 세트를 정하지 않았으니 그 헤더는 없고, SES 이벤트에서 행을 되찾을 태그는 붙는다.
+        assertThat(message.getHeader("X-SES-CONFIGURATION-SET")).isNull();
+        assertThat(message.getHeader("X-SES-MESSAGE-TAGS")[0]).isEqualTo("report_mail_id=" + only().getId());
+    }
+
+    @Test
+    void addsSesConfigurationSetHeaderWhenConfigured() throws Exception {
+        when(users.findByIdAndDeletedAtIsNull(parentId)).thenReturn(Optional.of(user(parentId, "parent@example.com")));
+        var service = service("smtp.example.com");
+        service.setConfigurationSet("qstory-report-mail");
+
+        service.queue(sessionId, parentId);
+
+        ArgumentCaptor<MimeMessage> sent = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(sender).send(sent.capture());
+        assertThat(sent.getValue().getHeader("X-SES-CONFIGURATION-SET")[0]).isEqualTo("qstory-report-mail");
     }
 
     @Test
