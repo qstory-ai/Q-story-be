@@ -409,7 +409,7 @@ public class OpenRouterClient {
         }
     }
 
-    public static final String ACTIVITY_QUESTION_VERSION = "QDORI_QUESTION_V2";
+    public static final String ACTIVITY_QUESTION_VERSION = "QDORI_QUESTION_V3";
     /**
      * 화면(웹·태블릿 앱)과 맞춘 질문 응답 계약 버전. 화면은 이 값이 아니면 질문을 버리고 "질문을 준비하지 못했어"를 띄운다.
      * 프롬프트를 바꿀 때는 위 ACTIVITY_QUESTION_VERSION(기록용)만 올리고 이 값은 화면과 함께 바꾼다.
@@ -431,13 +431,17 @@ public class OpenRouterClient {
                     input.topic(), input.notes(), previous, input.variation() + ":" + attempt, input.ageBand(), input.bookQuestions());
             String question = generateActivityQuestionCandidate(candidateInput, deadline);
             boolean duplicate = ActivityQuestionGuard.repeats(question, previous);
+            boolean awkward = false;
             if ("PRE_READING".equals(input.activity())) {
                 duplicate |= ActivityQuestionGuard.previewsFlagMaking(question, input.bookQuestions());
+                // 어색한 꾸밈말 겹침도 같은 재생성 한 번으로 고친다. 의미 검토 호출은 아낀다.
+                awkward = ActivityQuestionGuard.stacksModifier(question);
+                duplicate |= awkward;
                 var excluded = new ArrayList<>(input.bookQuestions()); excluded.addAll(previous);
                 if (!duplicate && !excluded.isEmpty()) duplicate = questionOverlaps(question, excluded, deadline);
             }
-            log.info("activity-question.checked activity={} attempt={} duplicate={} elapsedMs={}", input.activity(), attempt + 1,
-                    duplicate, (System.nanoTime() - started) / 1_000_000);
+            log.info("activity-question.checked activity={} attempt={} duplicate={} awkward={} elapsedMs={}", input.activity(), attempt + 1,
+                    duplicate, awkward, (System.nanoTime() - started) / 1_000_000);
             if (!duplicate) return question;
             previous.add(question);
         }
@@ -496,6 +500,7 @@ public class OpenRouterClient {
                     HOUSE 질문의 주인공은 늘 아이의 집이다. 마녀나 과자집 사건을 다시 묻지 않는다. notes가 비었고 topic이 APPEARANCE면 "네가 짓고 싶은 나만의 집은 어떻게 생겼어?"처럼 바로 연다.
                     앞에서 이미 충분히 말했으면 반복해 캐묻지 않고 아직 정하지 않은 부분만 가볍게 묻거나 더 보탤지 초대한다.
                     notes에 있는 아이의 관심을 먼저 따른다. 활동과 다른 상상도 틀렸다고 고치거나 억지로 돌리지 않는다.
+                    명사 앞 꾸밈말은 하나만 쓴다. "어떤 맛 맛있는 과자", "어떤 색 예쁜 꽃"처럼 '어떤 맛·어떤 색' 뒤에 다른 꾸밈말을 겹치지 않는다. "어떤 맛 과자" 또는 "어떤 맛이 나는 과자"처럼 쓴다. 다 쓴 뒤 소리 내어 읽어 어색한 어순이나 같은 말 반복이 없는지 확인한다.
                     한 번에 질문은 최대 하나. 선택지를 강요하지 않는다. 정해진 순서로 문구를 돌려 쓰지 말고 소재와 질문 관점을 다양하게 한다.
                     previousQuestions의 질문을 그대로 또는 말만 바꿔 반복하지 않는다. variation은 매 요청의 구분값이다.
                     아이가 말하지 않은 이름·감정·답·경험을 만들지 않는다. 개인 신상이나 비밀을 묻지 않는다.
