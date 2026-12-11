@@ -77,6 +77,27 @@ class CompanionChatPipelineDeferAudioTest {
                 any(), org.mockito.ArgumentMatchers.isNull());
     }
 
+    /** 12-12 QA: 다듬은 아이 말은 화면용 dialogue.childTextCorrected로만 나간다. */
+    @Test
+    @SuppressWarnings("unchecked")
+    void correctedChildTextGoesOutOnlyWhenItDiffers() {
+        when(config.providers().openRouter().llmConfigured()).thenReturn(true);
+        when(config.providers().gemini().ttsConfigured()).thenReturn(true);
+        when(openRouter.generateCompanionReply(any(), any())).thenReturn(new OpenRouterClient.CompanionReply(
+                "ANSWER", "작업대 끝에 있어.", "HG-SPK-GRETEL", null, null, null,
+                "ANSWER", false, "열쇠 위치", false, null, List.of(), null, null, null, "열쇠는 어디 있어?"));
+
+        Map<String, Object> result = pipeline.respond(
+                context(), UUID.randomUUID(), "열쇠는 어디있어", DialogueInput.empty(), null, true,
+                RequestDeadline.startingNow(30_000), mock(ConversationAttribution.class));
+        assertThat((Map<String, Object>) result.get("dialogue")).containsEntry("childTextCorrected", "열쇠는 어디 있어?");
+
+        Map<String, Object> same = pipeline.respond(
+                context(), UUID.randomUUID(), "열쇠는 어디 있어?", DialogueInput.empty(), null, true,
+                RequestDeadline.startingNow(30_000), mock(ConversationAttribution.class));
+        assertThat((Map<String, Object>) same.get("dialogue")).doesNotContainKey("childTextCorrected");
+    }
+
     @Test
     void preReadingMarksItsRealReplyAndRecordsTheDedicatedPromptVersion() {
         when(config.providers().openRouter().llmConfigured()).thenReturn(true);
