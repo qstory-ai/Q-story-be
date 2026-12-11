@@ -271,12 +271,28 @@ public class OpenRouterClient {
              * model_id로 남겨 어느 모델이 아이에게 답했는지 보이게 한다. 검증만 거친 답(테스트 등)은 null.
              */
             String modelId,
-            com.qstory.backend.extension.learning.LearningFeedback learningFeedback) {
+            com.qstory.backend.extension.learning.LearningFeedback learningFeedback,
+            /**
+             * 받아 적은 아이 말을 맞춤법·받침·띄어쓰기·끝 문장부호만 다듬은 글. 화면 말풍선에만 쓰고 원장에는 원래 받아 적은 글을 남긴다.
+             * 고칠 게 없거나 뜻이 바뀐 것 같으면 null.
+             */
+            String childTextCorrected) {
 
         public CompanionReply {
             attemptScene = attemptScene == null ? List.of() : List.copyOf(attemptScene);
             learningFeedback = learningFeedback == null
                     ? com.qstory.backend.extension.learning.LearningFeedback.none() : learningFeedback;
+        }
+
+        public CompanionReply(
+                String interactionMode, String responseText, String speakerId,
+                String topicTag, String toneTag, String valueTag,
+                String replyKind, boolean childWantsToEnd, String childMeaning, boolean asksForHelp,
+                String proposedActionFamilyId, List<SceneLine> attemptScene, String attemptBackdropId, String modelId,
+                com.qstory.backend.extension.learning.LearningFeedback learningFeedback) {
+            this(interactionMode, responseText, speakerId, topicTag, toneTag, valueTag, replyKind, childWantsToEnd,
+                    childMeaning, asksForHelp, proposedActionFamilyId, attemptScene, attemptBackdropId, modelId,
+                    learningFeedback, null);
         }
 
         public CompanionReply(
@@ -301,7 +317,7 @@ public class OpenRouterClient {
         public CompanionReply withModelId(String modelId) {
             return new CompanionReply(interactionMode, responseText, speakerId, topicTag, toneTag, valueTag, replyKind,
                     childWantsToEnd, childMeaning, asksForHelp, proposedActionFamilyId, attemptScene, attemptBackdropId,
-                    modelId, learningFeedback);
+                    modelId, learningFeedback, childTextCorrected);
         }
 
         public CompanionReply(
@@ -362,10 +378,12 @@ public class OpenRouterClient {
      * V6(QA 12-11): 도와줘는 helpRequest.questionToHelpWith(도울 질문)를 돕고, hint가 다른 것을 물으면 따르지 않는다.
      *     상시 대화와 표지 대화에도 자유 도움(미리 쓴 대사 없음) 지시가 들어간다. 표지 대화는 QDORI_PRE_READING_V5,
      *     시도 장면 쪽은 GRETEL_DIALOGUE_V13이다.
+     * V7(QA 12-12): 받아 적은 아이 말을 맞춤법·받침·띄어쓰기·끝 문장부호만 다듬어 childTextCorrected로 돌려준다.
+     *     표지 대화 QDORI_PRE_READING_V6, 로봇 QDORI_ROBOT_V6, 독후 활동 POST_READING_V9, 시도 장면 GRETEL_DIALOGUE_V14도 같은 지시다.
      */
-    public static final String COMPANION_PROMPT_VERSION = "CHILD_LED_DIALOGUE_V6";
-    public static final String PRE_READING_PROMPT_VERSION = "QDORI_PRE_READING_V5";
-    public static final String ROBOT_PROMPT_VERSION = "QDORI_ROBOT_V5";
+    public static final String COMPANION_PROMPT_VERSION = "CHILD_LED_DIALOGUE_V7";
+    public static final String PRE_READING_PROMPT_VERSION = "QDORI_PRE_READING_V6";
+    public static final String ROBOT_PROMPT_VERSION = "QDORI_ROBOT_V6";
 
     /**
      * V2 + 질문 초대의 시도 장면(TRY_FAIL·ATTEMPT_END) 지시. 스위치(QSTORY_TRY_AND_FAIL_ENABLED)를 끄면 V2_1이다.
@@ -379,7 +397,7 @@ public class OpenRouterClient {
      *     장소·물건만 쓰며(그 자리에 없는 침대·선반 위 열쇠·다른 색 열쇠를 지어내지 않음), 답의 막힌 까닭은 3번째 줄·고른 그림과 같다.
      * V9: V2_2의 말투 지시(되묻기 두 번에 한 번쯤, 쉬운 말)를 시도 장면 쪽에도 같이 쓴다.
      */
-    public static final String TRY_AND_FAIL_PROMPT_VERSION = "GRETEL_DIALOGUE_V13";
+    public static final String TRY_AND_FAIL_PROMPT_VERSION = "GRETEL_DIALOGUE_V14";
 
     /** 대화 원장에 남길 그레텔 대화 지시 버전. */
     public static String companionPromptVersion(boolean tryAndFail) {
@@ -1620,7 +1638,44 @@ public class OpenRouterClient {
                 clarified ? "ANSWER" : replyKind, !clarified && !triedAndFailed && value.path("childWantsToEnd").asBoolean(false),
                 terms.apply(clarified ? request.transcript().substring(0, Math.min(80, request.transcript().length())) : childMeaning),
                 !clarified && asksForHelp, clarified ? null : proposed, clarified ? List.of() : scene, clarified ? null : backdropId, null,
-                request.dialogue().isActivity() ? null : com.qstory.backend.extension.learning.StoryPalAddon.readFeedback(value));
+                request.dialogue().isActivity() ? null : com.qstory.backend.extension.learning.StoryPalAddon.readFeedback(value),
+                safetyRedirect ? null : correctedChildText(value.get("childTextCorrected"), request.transcript()));
+    }
+
+    /**
+     * 모델이 다듬은 아이 말을 받아도 되는지 본다. 띄어쓰기·문장부호를 뺀 글자가 원래 글과 거의 같을 때만 받는다
+     * (편집 거리가 글자 수의 25% 이하, 짧은 말은 1글자까지). 그보다 많이 바뀌었으면 받아 적은 글을 고친 게 아니라 다시 쓴 것이라 버린다.
+     * 고칠 게 없거나(같은 글·빈 글) 받을 수 없으면 null.
+     */
+    static String correctedChildText(JsonNode node, String raw) {
+        if (node == null || !node.isTextual() || raw == null) return null;
+        String corrected = node.asText().strip().replaceAll("\\s+", " ");
+        String original = raw.strip();
+        if (corrected.isEmpty() || corrected.length() > 240 || corrected.equals(original)) return null;
+        String a = lettersOnly(original);
+        String b = lettersOnly(corrected);
+        if (a.isEmpty() || b.isEmpty()) return null;
+        if (a.equals(b)) return corrected;
+        return editDistance(a, b) <= Math.max(1, a.length() / 4) ? corrected : null;
+    }
+
+    private static String lettersOnly(String text) {
+        return text.replaceAll("[\\s\\p{P}\\p{S}]", "");
+    }
+
+    private static int editDistance(String a, String b) {
+        int[] prev = new int[b.length() + 1];
+        int[] cur = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) prev[j] = j;
+        for (int i = 1; i <= a.length(); i++) {
+            cur[0] = i;
+            for (int j = 1; j <= b.length(); j++) {
+                int cost = a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1;
+                cur[j] = Math.min(Math.min(cur[j - 1] + 1, prev[j] + 1), prev[j - 1] + cost);
+            }
+            int[] t = prev; prev = cur; cur = t;
+        }
+        return prev[b.length()];
     }
 
     /** 시도 장면 배경 그림 - 요청의 후보 중 하나일 때만 받는다. NONE·후보 밖·형식이 어긋나면 null(지금 그림 그대로). */
@@ -1770,8 +1825,8 @@ public class OpenRouterClient {
         reasoning.put("effort", "minimal");
         reasoning.put("exclude", true);
         root.put("temperature", 0.45);
-        // 답(160자)과 태그만 담은 JSON이라 400이면 넉넉하다 - 상한이 낮을수록 잘못 길어지는 답이 빨리 끊긴다.
-        root.put("max_tokens", 400);
+        // 답(160자), 태그, 다듬은 아이 말(240자 이내)을 담은 JSON이라 600이면 넉넉하다 - 상한이 낮을수록 잘못 길어지는 답이 빨리 끊긴다.
+        root.put("max_tokens", 600);
         return root.toString();
     }
 
@@ -1974,6 +2029,8 @@ public class OpenRouterClient {
         replyKinds.forEach(replyKindEnum::add);
         properties.putObject("childWantsToEnd").put("type", "boolean");
         addStringProperty(properties, "childMeaning", 0, 80);
+        // 답(responseText) 뒤에 둔다 - 스트리밍에서 답이 먼저 나와야 첫 말이 늦어지지 않는다.
+        addStringProperty(properties, "childTextCorrected", 0, 240);
         properties.putObject("asksForHelp").put("type", "boolean");
         // 질문 초대가 아니면 null만 허용한다 - 상시 대화는 이야기 진행을 바꾸지 않는다.
         addNullableLabelEnum(properties, "proposedActionFamilyId", inviteFamilyIds);
@@ -1988,7 +2045,7 @@ public class OpenRouterClient {
         }
         required.add("responseText").add("speakerId")
                 .add("topicTag").add("toneTag").add("valueTag")
-                .add("replyKind").add("childWantsToEnd").add("childMeaning").add("asksForHelp")
+                .add("replyKind").add("childWantsToEnd").add("childMeaning").add("childTextCorrected").add("asksForHelp")
                 .add("proposedActionFamilyId");
         schema.put("additionalProperties", false);
         return schema;
@@ -2016,8 +2073,21 @@ public class OpenRouterClient {
     String companionSystemPrompt(CompanionRequest request) {
         return companionDialoguePrompt(request)
                 + ChildDialogueProfile.prompt(request.dialogue().learning().ageBand())
-                + "\n" + ViolenceDialoguePolicy.TEXT;
+                + "\n" + ViolenceDialoguePolicy.TEXT
+                + "\n" + CHILD_TEXT_CORRECTION_RULE;
     }
+
+    /**
+     * 받아 적은 아이 말 다듬기. 음성 인식이 받침·띄어쓰기·물음표를 자주 놓쳐 말풍선이 어색해 보인다(QA 12-12).
+     * 같은 응답의 한 칸으로 받아 호출을 늘리지 않는다. 받을지 말지는 correctedChildText()가 한 번 더 본다.
+     */
+    static final String CHILD_TEXT_CORRECTION_RULE = """
+            [childTextCorrected]
+            childMessage는 아이 말을 음성 인식으로 받아 적은 글이다. childTextCorrected에 그 글을 맞춤법, 받침, 띄어쓰기, 끝 문장부호(물음표나 마침표)만 고쳐서 적는다.
+            - 낱말을 바꾸거나 더하거나 빼지 않는다. 어순과 뜻도 그대로 둔다. 아이 말투(반말, 사투리, 틀린 문법)는 고치지 않는다.
+            - 묻는 말이면 끝에 물음표를 붙인다.
+            - 고칠 게 없으면 빈 문자열("")로 둔다.
+            """;
 
     private String companionDialoguePrompt(CompanionRequest request) {
         String safetyFragment = routePromptService.requireCompanionSafetyFragment(request.promptVersion());
@@ -2150,7 +2220,7 @@ public class OpenRouterClient {
         return namingRule == null ? prompt : prompt + " " + namingRule;
     }
 
-    public static final String WORKSHOP_PROMPT_VERSION = "POST_READING_V8";
+    public static final String WORKSHOP_PROMPT_VERSION = "POST_READING_V9";
 
     private String workshopSystemPrompt(String safetyFragment) {
         return """
