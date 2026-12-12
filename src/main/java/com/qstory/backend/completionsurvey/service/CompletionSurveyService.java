@@ -59,6 +59,30 @@ public class CompletionSurveyService {
             "한 줄 후기를 작성하지 않았어요");
     /** 후기 첫 문항 "오늘 누가 체험했나요?"의 값. 화면 글과 따로 두어 문구가 바뀌어도 통계 값은 그대로다. */
     private static final Set<String> EXPERIENCED_BY = Set.of("CHILD", "GUARDIAN_ONLY");
+    /** 웹사이트 개편 시안(FB-02)의 객관식 5문항 양식. 화면 글이 곧 저장 값이라 문구를 바꾸면 여기도 같이 바꾼다. */
+    public static final String SHORT_V1 = "SHORT_V1";
+    private static final Set<String> SHORT_AGE_BANDS =
+            Set.of("3세 이하", "4세", "5세", "6세", "7세", "8세", "9세", "10세 이상");
+    private static final Set<String> SHORT_ENJOYMENT_OPTIONS = Set.of(
+            "매우 즐거워했어요",
+            "즐거워했어요",
+            "보통이에요",
+            "별로 즐거워하지 않았어요",
+            "전혀 즐거워하지 않았어요",
+            "관찰하지 못했어요");
+    private static final Set<String> SHORT_HELP_NEEDED_OPTIONS = Set.of(
+            "혼자서 이용했어요",
+            "시작할 때만 도와줬어요",
+            "중간에 한두 번 도와줬어요",
+            "여러 번 도와줘야 했어요",
+            "대부분 함께 진행했어요",
+            "관찰하지 못했어요");
+    private static final Set<String> SHORT_RETRY_OPTIONS = Set.of(
+            "아이가 또 하고 싶다고 했어요",
+            "제가 다시 이용하게 해주고 싶어요",
+            "더 이용해 봐야 알겠어요",
+            "다시 이용할 생각은 없어요",
+            "판단하기 어려워요");
     private static final Set<String> WANTS_NEXT_STORIES_OPTIONS =
             Set.of("네, 안내받을 연락처를 남길게요", "이번에는 괜찮아요");
     private static final Set<String> CONTACT_CONSENT_OPTIONS =
@@ -110,6 +134,11 @@ public class CompletionSurveyService {
 
     @Transactional
     public void submit(CompletionSurveySubmission submission) {
+        if (submission.surveySchema() != null) {
+            requireOneOf(submission.surveySchema(), Set.of(SHORT_V1), "후기 양식을 알 수 없어요. 새로고침해 주세요.");
+            submitShort(submission);
+            return;
+        }
         String storyId = requireText(submission.storyId(), 64, "storyId가 없어요.");
         Optional<CompletionSurveyForm> form = findForm(submission.formVersion());
         Map<String, Object> questions = form.map(found -> asMap(found.getContent().get("questions"))).orElse(Map.of());
@@ -189,6 +218,54 @@ public class CompletionSurveyService {
                 .formVersion(form.map(CompletionSurveyForm::getVersion).orElse(null))
                 .trafficType(trafficType(submission.trafficType()))
                 .experiencedBy(experiencedBy)
+                .createdAt(Instant.now())
+                .build());
+    }
+
+    /**
+     * SHORT_V1: 누가 체험했는지, 나이(모를 때만 묻는 선택 문항), 객관식 5문항, 자유 의견, 전화 인터뷰.
+     * 5문항에는 "관찰하지 못했어요" 같은 답이 있어 보호자만 둘러본 경우에도 모두 받는다.
+     * 예전 양식의 리포트 점수·아이 반응·이해·후기 공개 동의는 묻지 않으므로 null로 둔다.
+     * 자유 의견은 one_line_review 칸에 넣는다. 공개 동의를 받지 않으므로 내부 개선에만 쓴다.
+     */
+    private void submitShort(CompletionSurveySubmission submission) {
+        String storyId = requireText(submission.storyId(), 64, "storyId가 없어요.");
+        String experiencedBy = requireOneOf(submission.experiencedBy(), EXPERIENCED_BY, "오늘 누가 체험했는지 선택해 주세요.");
+        String childAgeBand = blank(submission.childAgeBand()) ? null
+                : requireOneOf(submission.childAgeBand(), SHORT_AGE_BANDS, "아이 연령을 다시 선택해 주세요.");
+        String childEnjoyment = requireOneOf(submission.childEnjoyment(), SHORT_ENJOYMENT_OPTIONS,
+                "아이가 얼마나 즐겁게 이용했는지 선택해 주세요.");
+        String helpNeeded = requireOneOf(submission.helpNeeded(), SHORT_HELP_NEEDED_OPTIONS,
+                "부모님의 도움이 얼마나 필요했는지 선택해 주세요.");
+        String bestAspect = requireText(submission.bestAspect(), 200, "가장 가치 있게 느낀 경험을 선택해 주세요.");
+        List<String> disruptions = requireChecklist(submission.disruptions(), "불편했던 점을 선택해 주세요.");
+        String retryInterest = requireOneOf(submission.retryInterest(), SHORT_RETRY_OPTIONS,
+                "다음 이용에 대한 생각을 선택해 주세요.");
+        String freeComment = optionalText(submission.oneLineReview(), 500);
+        String participation = requireOneOf(submission.interviewParticipation() == null ? "SKIPPED"
+                : submission.interviewParticipation(), Set.of("YES", "NO", "SKIPPED"), "인터뷰 참여 여부를 다시 선택해 주세요.");
+        boolean optedIn = "YES".equals(participation);
+        String phone = optedIn ? requirePhone(submission.interviewPhone()) : null;
+        if (optedIn && !Boolean.TRUE.equals(submission.interviewContactConsent())) {
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED,
+                    "전화 인터뷰를 신청하려면 휴대전화 번호 수집·이용 및 연락에 동의해 주세요.");
+        }
+        repository.save(CompletionSurvey.builder()
+                .storyId(storyId)
+                .surveySchema(SHORT_V1)
+                .experiencedBy(experiencedBy)
+                .childAgeBand(childAgeBand)
+                .childEnjoyment(childEnjoyment)
+                .helpNeeded(helpNeeded)
+                .bestAspect(bestAspect)
+                .disruptions(disruptions)
+                .retryInterest(retryInterest)
+                .oneLineReview(freeComment)
+                .interviewParticipation(participation)
+                .interviewPhone(phone)
+                .interviewContactConsent(optedIn)
+                .interviewConsentVersion(optedIn ? "PHONE_INTERVIEW_V1" : null)
+                .trafficType(trafficType(submission.trafficType()))
                 .createdAt(Instant.now())
                 .build());
     }
