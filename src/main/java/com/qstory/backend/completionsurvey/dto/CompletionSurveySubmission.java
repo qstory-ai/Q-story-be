@@ -29,4 +29,8 @@ public record CompletionSurveySubmission(
         /** 앱이 판정한 접속 구분(beta/qa/dev). QA 주소나 QA·STAFF 계정의 후기는 통계에서 뺀다. 없으면 BETA. */
         String trafficType,
         /** 오늘 누가 체험했는지: CHILD(아이가 직접 이용) / GUARDIAN_ONLY(보호자만 둘러봄). 예전 앱은 보내지 않는다. */
-        String experiencedBy) {}
+        String experiencedBy,
+        /** 문항 묶음. "SHORT_V1"은 웹사이트 개편 시안(객관식 5문항) 양식이다. 없으면 예전 양식이다. */
+        String surveySchema,
+        /** SHORT_V1 1번 "아이는 얼마나 즐겁게 이용했나요?" 답. */
+        String childEnjoyment) {}
