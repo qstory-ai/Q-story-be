@@ -32,7 +32,7 @@ class CompletionSurveyServiceTest {
         return new CompletionSurveySubmission("SLEEP", ageBand, 4, "잘 모르겠어요", "거의 혼자 듣고 답했어요",
                 List.of("다음 장면을 예상했어요"), List.of("특별히 불편한 점은 없었어요"), 5, "아무거나", null,
                 "아직 잘 모르겠어요", null, "한 줄 후기를 작성하지 않았어요", "이번에는 괜찮아요", null,
-                "연락처를 남기지 않았습니다", formVersion, null, null, null, null, null);
+                "연락처를 남기지 않았습니다", formVersion, null, null, null, null, null, null, null);
     }
 
     private static CompletionSurveyForm form(int version, Map<String, Object> questions) {
@@ -48,7 +48,7 @@ class CompletionSurveyServiceTest {
         return new CompletionSurveySubmission(base.storyId(), base.childAgeBand(), base.childEngagement(),
                 base.inputUnderstanding(), base.helpNeeded(), base.childReactions(), base.disruptions(),
                 base.reportHelpfulness(), base.bestAspect(), base.topPriority(), base.retryInterest(),
-                base.oneLineReview(), base.reviewUsageConsent(), null, null, null, null, participation, phone, consent, null, null);
+                base.oneLineReview(), base.reviewUsageConsent(), null, null, null, null, participation, phone, consent, null, null, null, null);
     }
 
     @Test
@@ -180,7 +180,7 @@ class CompletionSurveyServiceTest {
                 b.helpNeeded(), b.childReactions(), b.disruptions(), b.reportHelpfulness(), b.bestAspect(), b.topPriority(),
                 b.retryInterest(), b.oneLineReview(), b.reviewUsageConsent(), b.wantsNextStories(), b.contact(),
                 b.contactConsent(), b.formVersion(), b.interviewParticipation(), b.interviewPhone(),
-                b.interviewContactConsent(), b.trafficType(), experiencedBy);
+                b.interviewContactConsent(), b.trafficType(), experiencedBy, null, null);
     }
 
     private static CompletionSurveySubmission withoutChildObservation(String experiencedBy, List<String> emptyList) {
@@ -188,7 +188,7 @@ class CompletionSurveyServiceTest {
         return new CompletionSurveySubmission(b.storyId(), b.childAgeBand(), null, null, " ", emptyList, emptyList,
                 b.reportHelpfulness(), b.bestAspect(), b.topPriority(), b.retryInterest(), b.oneLineReview(),
                 b.reviewUsageConsent(), b.wantsNextStories(), b.contact(), b.contactConsent(), b.formVersion(),
-                b.interviewParticipation(), b.interviewPhone(), b.interviewContactConsent(), b.trafficType(), experiencedBy);
+                b.interviewParticipation(), b.interviewPhone(), b.interviewContactConsent(), b.trafficType(), experiencedBy, null, null);
     }
 
     @Test
@@ -227,7 +227,7 @@ class CompletionSurveyServiceTest {
                 b.helpNeeded(), b.childReactions(), b.disruptions(), b.reportHelpfulness(), b.bestAspect(), b.topPriority(),
                 b.retryInterest(), b.oneLineReview(), b.reviewUsageConsent(), b.wantsNextStories(), b.contact(),
                 b.contactConsent(), b.formVersion(), b.interviewParticipation(), b.interviewPhone(),
-                b.interviewContactConsent(), b.trafficType(), "GUARDIAN_ONLY");
+                b.interviewContactConsent(), b.trafficType(), "GUARDIAN_ONLY", null, null);
         assertThrows(ApiException.class, () -> service.submit(badScale));
     }
 
@@ -239,5 +239,64 @@ class CompletionSurveyServiceTest {
         assertEquals("DEV", CompletionSurveyService.trafficType("dev"));
         assertEquals("BETA", CompletionSurveyService.trafficType("staging"));
         assertEquals("BETA", CompletionSurveyService.trafficType(null));
+    }
+
+    private static CompletionSurveySubmission shortForm(String experiencedBy, String ageBand, String enjoyment,
+            String interview, String phone, Boolean consent) {
+        return new CompletionSurveySubmission("SLEEP", ageBand, null, null, "시작할 때만 도와줬어요", null,
+                List.of("특별한 불편은 없었어요"), null, "부모 리포트", null, "아이가 또 하고 싶다고 했어요",
+                " 큐돌이를 좋아했어요 ", null, null, null, null, null, interview, phone, consent, null, experiencedBy,
+                "SHORT_V1", enjoyment);
+    }
+
+    @Test
+    void shortFormStoresItsAnswersAndLeavesOldQuestionsEmpty() {
+        service.submit(shortForm("CHILD", "4세", "매우 즐거워했어요", "NO", null, null));
+        var answer = saved();
+        assertEquals("SHORT_V1", answer.getSurveySchema());
+        assertEquals("CHILD", answer.getExperiencedBy());
+        assertEquals("4세", answer.getChildAgeBand());
+        assertEquals("매우 즐거워했어요", answer.getChildEnjoyment());
+        assertEquals("시작할 때만 도와줬어요", answer.getHelpNeeded());
+        assertEquals("큐돌이를 좋아했어요", answer.getOneLineReview());
+        assertNull(answer.getReportHelpfulness());
+        assertNull(answer.getReviewUsageConsent());
+        assertNull(answer.getChildEngagement());
+        assertNull(answer.getFormVersion());
+        assertEquals("NO", answer.getInterviewParticipation());
+    }
+
+    @Test
+    void shortFormAgeIsOptionalButChecked() {
+        service.submit(shortForm("GUARDIAN_ONLY", null, "관찰하지 못했어요", null, null, null));
+        assertNull(saved().getChildAgeBand());
+        assertEquals("SKIPPED", saved().getInterviewParticipation());
+        assertThrows(ApiException.class,
+                () -> service.submit(shortForm("CHILD", "11세", "보통이에요", "NO", null, null)));
+    }
+
+    @Test
+    void shortFormRequiresWhoAndClosedAnswers() {
+        assertThrows(ApiException.class, () -> service.submit(shortForm(null, "4세", "보통이에요", "NO", null, null)));
+        assertThrows(ApiException.class, () -> service.submit(shortForm("CHILD", "4세", null, "NO", null, null)));
+        assertThrows(ApiException.class, () -> service.submit(shortForm("CHILD", "4세", "최고", "NO", null, null)));
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void shortFormInterviewStillNeedsPhoneAndConsent() {
+        assertThrows(ApiException.class,
+                () -> service.submit(shortForm("CHILD", "4세", "보통이에요", "YES", "010-0000-0000", false)));
+        service.submit(shortForm("CHILD", "4세", "보통이에요", "YES", "010-0000-0000", true));
+        assertEquals("01000000000", saved().getInterviewPhone());
+    }
+
+    @Test
+    void unknownSchemaIsRejected() {
+        var b = shortForm("CHILD", "4세", "보통이에요", "NO", null, null);
+        var unknown = new CompletionSurveySubmission(b.storyId(), b.childAgeBand(), null, null, b.helpNeeded(), null,
+                b.disruptions(), null, b.bestAspect(), null, b.retryInterest(), null, null, null, null, null, null,
+                b.interviewParticipation(), null, null, null, b.experiencedBy(), "LONG_V9", b.childEnjoyment());
+        assertThrows(ApiException.class, () -> service.submit(unknown));
     }
 }
