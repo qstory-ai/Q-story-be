@@ -241,59 +241,100 @@ class CompletionSurveyServiceTest {
         assertEquals("BETA", CompletionSurveyService.trafficType(null));
     }
 
+    private static final String INTERNAL_ONLY = "Q-Story 내부 개선에만 사용해 주세요";
+
     private static CompletionSurveySubmission shortForm(String experiencedBy, String ageBand, String enjoyment,
             String interview, String phone, Boolean consent) {
-        return new CompletionSurveySubmission("SLEEP", ageBand, null, null, "시작할 때만 도와줬어요", null,
-                List.of("특별한 불편은 없었어요"), null, "부모 리포트", null, "아이가 또 하고 싶다고 했어요",
-                " 큐돌이를 좋아했어요 ", null, null, null, null, null, interview, phone, consent, null, experiencedBy,
+        return shortForm(experiencedBy, ageBand, enjoyment, "시작할 때만 도와줬어요", " 큐돌이를 좋아했어요 ", INTERNAL_ONLY,
+                interview, phone, consent);
+    }
+
+    private static CompletionSurveySubmission shortForm(String experiencedBy, String ageBand, String enjoyment, String help,
+            String review, String reviewUsage, String interview, String phone, Boolean consent) {
+        return new CompletionSurveySubmission("SLEEP", ageBand, null, null, help, null,
+                List.of("음성 인식"), null, "보호자 리포트", " 말을 더 잘 알아들었으면 ", "아이가 또 하고 싶다고 했어요",
+                review, reviewUsage, null, null, null, null, interview, phone, consent, null, experiencedBy,
                 "SHORT_V1", enjoyment);
     }
 
     @Test
     void shortFormStoresItsAnswersAndLeavesOldQuestionsEmpty() {
-        service.submit(shortForm("CHILD", "4세", "매우 즐거워했어요", "NO", null, null));
+        service.submit(shortForm("CHILD", "4세 이하", "매우 즐거워했어요", "NO", null, null));
         var answer = saved();
         assertEquals("SHORT_V1", answer.getSurveySchema());
         assertEquals("CHILD", answer.getExperiencedBy());
-        assertEquals("4세", answer.getChildAgeBand());
+        assertEquals("4세 이하", answer.getChildAgeBand());
         assertEquals("매우 즐거워했어요", answer.getChildEnjoyment());
         assertEquals("시작할 때만 도와줬어요", answer.getHelpNeeded());
+        assertEquals(List.of("음성 인식"), answer.getDisruptions());
+        assertEquals("말을 더 잘 알아들었으면", answer.getTopPriority());
         assertEquals("큐돌이를 좋아했어요", answer.getOneLineReview());
+        assertEquals(INTERNAL_ONLY, answer.getReviewUsageConsent());
         assertNull(answer.getReportHelpfulness());
-        assertNull(answer.getReviewUsageConsent());
         assertNull(answer.getChildEngagement());
         assertNull(answer.getFormVersion());
         assertEquals("NO", answer.getInterviewParticipation());
     }
 
     @Test
+    void shortFormGuardianOnlySkipsChildQuestions() {
+        // 보호자만 둘러본 경우 아이 문항(나이·즐거움·도움)은 보내도 저장하지 않고, 안 보내도 통과한다.
+        service.submit(shortForm("GUARDIAN_ONLY", "7세", "보통이에요", null, null, null, "NO", null, null));
+        var answer = saved();
+        assertEquals("GUARDIAN_ONLY", answer.getExperiencedBy());
+        assertNull(answer.getChildAgeBand());
+        assertNull(answer.getChildEnjoyment());
+        assertNull(answer.getHelpNeeded());
+        assertEquals("보호자 리포트", answer.getBestAspect());
+        assertNull(answer.getOneLineReview());
+        assertNull(answer.getReviewUsageConsent());
+    }
+
+    @Test
     void shortFormAgeIsOptionalButChecked() {
-        service.submit(shortForm("GUARDIAN_ONLY", null, "관찰하지 못했어요", null, null, null));
+        service.submit(shortForm("CHILD", null, "보통이에요", "NO", null, null));
         assertNull(saved().getChildAgeBand());
-        assertEquals("SKIPPED", saved().getInterviewParticipation());
         assertThrows(ApiException.class,
                 () -> service.submit(shortForm("CHILD", "11세", "보통이에요", "NO", null, null)));
     }
 
     @Test
     void shortFormRequiresWhoAndClosedAnswers() {
-        assertThrows(ApiException.class, () -> service.submit(shortForm(null, "4세", "보통이에요", "NO", null, null)));
-        assertThrows(ApiException.class, () -> service.submit(shortForm("CHILD", "4세", null, "NO", null, null)));
-        assertThrows(ApiException.class, () -> service.submit(shortForm("CHILD", "4세", "최고", "NO", null, null)));
+        assertThrows(ApiException.class, () -> service.submit(shortForm(null, "4세 이하", "보통이에요", "NO", null, null)));
+        assertThrows(ApiException.class, () -> service.submit(shortForm("CHILD", "5세", null, "NO", null, null)));
+        assertThrows(ApiException.class, () -> service.submit(shortForm("CHILD", "5세", "최고", "NO", null, null)));
+        assertThrows(ApiException.class, () -> service.submit(
+                shortForm("CHILD", "5세", "보통이에요", null, null, null, "NO", null, null)));
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void shortFormReviewNeedsUsageAnswer() {
+        assertThrows(ApiException.class, () -> service.submit(
+                shortForm("CHILD", "5세", "보통이에요", "혼자서 이용했어요", "좋아요", null, "NO", null, null)));
+        assertThrows(ApiException.class, () -> service.submit(
+                shortForm("CHILD", "5세", "보통이에요", "혼자서 이용했어요", "좋아요", "한 줄 후기를 작성하지 않았어요", "NO", null, null)));
+        verifyNoInteractions(repository);
+    }
+
+    @Test
+    void shortFormInterviewIsRequired() {
+        assertThrows(ApiException.class, () -> service.submit(shortForm("CHILD", "5세", "보통이에요", null, null, null)));
+        assertThrows(ApiException.class, () -> service.submit(shortForm("CHILD", "5세", "보통이에요", "SKIPPED", null, null)));
         verifyNoInteractions(repository);
     }
 
     @Test
     void shortFormInterviewStillNeedsPhoneAndConsent() {
         assertThrows(ApiException.class,
-                () -> service.submit(shortForm("CHILD", "4세", "보통이에요", "YES", "010-0000-0000", false)));
-        service.submit(shortForm("CHILD", "4세", "보통이에요", "YES", "010-0000-0000", true));
+                () -> service.submit(shortForm("CHILD", "5세", "보통이에요", "YES", "010-0000-0000", false)));
+        service.submit(shortForm("CHILD", "5세", "보통이에요", "YES", "010-0000-0000", true));
         assertEquals("01000000000", saved().getInterviewPhone());
     }
 
     @Test
     void unknownSchemaIsRejected() {
-        var b = shortForm("CHILD", "4세", "보통이에요", "NO", null, null);
+        var b = shortForm("CHILD", "5세", "보통이에요", "NO", null, null);
         var unknown = new CompletionSurveySubmission(b.storyId(), b.childAgeBand(), null, null, b.helpNeeded(), null,
                 b.disruptions(), null, b.bestAspect(), null, b.retryInterest(), null, null, null, null, null, null,
                 b.interviewParticipation(), null, null, null, b.experiencedBy(), "LONG_V9", b.childEnjoyment());
