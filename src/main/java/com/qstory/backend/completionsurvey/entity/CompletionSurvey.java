@@ -38,7 +38,8 @@ public class CompletionSurvey {
     @Column(name = "story_id", nullable = false, length = 64)
     private String storyId;
 
-    @Column(name = "child_age_band", nullable = false, length = 20)
+    /** SHORT_V1 양식은 나이를 이미 아는 아이면 묻지 않아 null일 수 있다(db/schema/160). */
+    @Column(name = "child_age_band", length = 20)
     private String childAgeBand;
 
     /** 아래 다섯 칸(몰입·이해·도움·반응·불편)은 보호자만 둘러본(GUARDIAN_ONLY) 후기에서 null일 수 있다(db/schema/153). */
@@ -59,8 +60,9 @@ public class CompletionSurvey {
     @Column(columnDefinition = "jsonb")
     private List<String> disruptions;
 
-    @Column(name = "report_helpfulness", nullable = false)
-    private int reportHelpfulness;
+    /** SHORT_V1 양식에는 이 문항이 없어 null이다(db/schema/160). */
+    @Column(name = "report_helpfulness")
+    private Integer reportHelpfulness;
 
     @Column(name = "best_aspect", nullable = false, length = 200)
     private String bestAspect;
@@ -74,7 +76,8 @@ public class CompletionSurvey {
     @Column(name = "one_line_review", length = 500)
     private String oneLineReview;
 
-    @Column(name = "review_usage_consent", nullable = false, length = 100)
+    /** SHORT_V1 양식에는 이 문항이 없어 null이다. 그 양식의 자유 의견(one_line_review)은 내부 개선에만 쓴다. */
+    @Column(name = "review_usage_consent", length = 100)
     private String reviewUsageConsent;
 
     @Column(name = "wants_next_stories", length = 100)
@@ -106,6 +109,14 @@ public class CompletionSurvey {
     /** 오늘 누가 체험했는지(CHILD / GUARDIAN_ONLY). 예전 앱이 보낸 답은 null이다. */
     @Column(name = "experienced_by", length = 20)
     private String experiencedBy;
+
+    /** 문항 묶음. SHORT_V1(객관식 5문항 시안) 또는 예전 양식이면 null. */
+    @Column(name = "survey_schema", length = 32)
+    private String surveySchema;
+
+    /** SHORT_V1 1번 "아이는 얼마나 즐겁게 이용했나요?" 답. 예전 양식은 null. */
+    @Column(name = "child_enjoyment", length = 100)
+    private String childEnjoyment;
 
     /** TrafficType 값. QA·DEV 후기는 디스코드 통계와 그라파나에서 테스트로 뺀다. */
     @Column(name = "traffic_type", nullable = false, length = 16)
