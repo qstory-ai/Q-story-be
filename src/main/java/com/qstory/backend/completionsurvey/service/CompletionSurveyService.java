@@ -61,8 +61,9 @@ public class CompletionSurveyService {
     private static final Set<String> EXPERIENCED_BY = Set.of("CHILD", "GUARDIAN_ONLY");
     /** 웹사이트 개편 시안(FB-02)의 객관식 5문항 양식. 화면 글이 곧 저장 값이라 문구를 바꾸면 여기도 같이 바꾼다. */
     public static final String SHORT_V1 = "SHORT_V1";
+    /** 12-12 QA 카드 명세: 4세 이하 / 5~9세 / 10세 이상. 앞서 쓰던 "3세 이하", "4세"는 그전 develop 화면이 보낸 값이라 같이 받는다. */
     private static final Set<String> SHORT_AGE_BANDS =
-            Set.of("3세 이하", "4세", "5세", "6세", "7세", "8세", "9세", "10세 이상");
+            Set.of("4세 이하", "3세 이하", "4세", "5세", "6세", "7세", "8세", "9세", "10세 이상");
     private static final Set<String> SHORT_ENJOYMENT_OPTIONS = Set.of(
             "매우 즐거워했어요",
             "즐거워했어요",
@@ -77,12 +78,10 @@ public class CompletionSurveyService {
             "여러 번 도와줘야 했어요",
             "대부분 함께 진행했어요",
             "관찰하지 못했어요");
-    private static final Set<String> SHORT_RETRY_OPTIONS = Set.of(
-            "아이가 또 하고 싶다고 했어요",
-            "제가 다시 이용하게 해주고 싶어요",
-            "더 이용해 봐야 알겠어요",
-            "다시 이용할 생각은 없어요",
-            "판단하기 어려워요");
+    /** 한 줄 후기(6번)를 남겼을 때 7번 "한 줄 후기를 어떻게 써도 될까요?"의 답. */
+    private static final Set<String> SHORT_REVIEW_USAGE_OPTIONS = Set.of(
+            "아이 나이대와 함께 익명으로 공개해도 괜찮아요",
+            "Q-Story 내부 개선에만 사용해 주세요");
     private static final Set<String> WANTS_NEXT_STORIES_OPTIONS =
             Set.of("네, 안내받을 연락처를 남길게요", "이번에는 괜찮아요");
     private static final Set<String> CONTACT_CONSENT_OPTIONS =
@@ -223,27 +222,34 @@ public class CompletionSurveyService {
     }
 
     /**
-     * SHORT_V1: 누가 체험했는지, 나이(모를 때만 묻는 선택 문항), 객관식 5문항, 자유 의견, 전화 인터뷰.
-     * 5문항에는 "관찰하지 못했어요" 같은 답이 있어 보호자만 둘러본 경우에도 모두 받는다.
-     * 예전 양식의 리포트 점수·아이 반응·이해·후기 공개 동의는 묻지 않으므로 null로 둔다.
-     * 자유 의견은 one_line_review 칸에 넣는다. 공개 동의를 받지 않으므로 내부 개선에만 쓴다.
+     * SHORT_V1. 첫 문항 "오늘 누가 체험했나요?"에 따라 문항이 갈린다(노션 QA 카드 "보호자만 둘러봤을 때 설문", 12-12).
+     * - CHILD: 나이(선택), 1 즐거움, 2 도움, 3 가장 가치 있던 경험(best_aspect), 4 불편(복수), 5 다음 이용(retry_interest)
+     * - GUARDIAN_ONLY: 1 가장 관심 간 기능(best_aspect), 2 불편(복수), 3 아이와 이용해 볼 의향(retry_interest). 나이·즐거움·도움은 비운다
+     * - 공통: 불편을 골랐을 때 개선 의견(top_priority, 선택), 6 한 문장 소개(one_line_review, 선택),
+     *   7 한 줄 후기 사용 동의(소개를 적었을 때만 필수), 8 전화 인터뷰(YES/NO 필수)
+     * 3·5번은 "기타"에 적은 글이 그대로 오므로 목록 검사 없이 글자 수만 본다.
      */
     private void submitShort(CompletionSurveySubmission submission) {
         String storyId = requireText(submission.storyId(), 64, "storyId가 없어요.");
         String experiencedBy = requireOneOf(submission.experiencedBy(), EXPERIENCED_BY, "오늘 누가 체험했는지 선택해 주세요.");
-        String childAgeBand = blank(submission.childAgeBand()) ? null
+        boolean child = "CHILD".equals(experiencedBy);
+        String childAgeBand = !child || blank(submission.childAgeBand()) ? null
                 : requireOneOf(submission.childAgeBand(), SHORT_AGE_BANDS, "아이 연령을 다시 선택해 주세요.");
-        String childEnjoyment = requireOneOf(submission.childEnjoyment(), SHORT_ENJOYMENT_OPTIONS,
-                "아이가 얼마나 즐겁게 이용했는지 선택해 주세요.");
-        String helpNeeded = requireOneOf(submission.helpNeeded(), SHORT_HELP_NEEDED_OPTIONS,
-                "부모님의 도움이 얼마나 필요했는지 선택해 주세요.");
-        String bestAspect = requireText(submission.bestAspect(), 200, "가장 가치 있게 느낀 경험을 선택해 주세요.");
+        String childEnjoyment = child ? requireOneOf(submission.childEnjoyment(), SHORT_ENJOYMENT_OPTIONS,
+                "아이가 얼마나 즐겁게 이용했는지 선택해 주세요.") : null;
+        String helpNeeded = child ? requireOneOf(submission.helpNeeded(), SHORT_HELP_NEEDED_OPTIONS,
+                "부모님의 도움이 얼마나 필요했는지 선택해 주세요.") : null;
+        String bestAspect = requireText(submission.bestAspect(), 200,
+                child ? "가장 가치 있게 느낀 경험을 선택해 주세요." : "가장 관심이 간 기능을 선택해 주세요.");
         List<String> disruptions = requireChecklist(submission.disruptions(), "불편했던 점을 선택해 주세요.");
-        String retryInterest = requireOneOf(submission.retryInterest(), SHORT_RETRY_OPTIONS,
-                "다음 이용에 대한 생각을 선택해 주세요.");
-        String freeComment = optionalText(submission.oneLineReview(), 500);
-        String participation = requireOneOf(submission.interviewParticipation() == null ? "SKIPPED"
-                : submission.interviewParticipation(), Set.of("YES", "NO", "SKIPPED"), "인터뷰 참여 여부를 다시 선택해 주세요.");
+        String retryInterest = requireText(submission.retryInterest(), 100,
+                child ? "다음 이용에 대한 생각을 선택해 주세요." : "아이와 이용해 볼 의향을 선택해 주세요.");
+        String improvement = optionalText(submission.topPriority(), 500);
+        String review = optionalText(submission.oneLineReview(), 500);
+        String reviewUsage = review == null ? null : requireOneOf(submission.reviewUsageConsent(), SHORT_REVIEW_USAGE_OPTIONS,
+                "한 줄 후기를 어떻게 써도 될지 선택해 주세요.");
+        String participation = requireOneOf(submission.interviewParticipation(), Set.of("YES", "NO"),
+                "인터뷰 참여 여부를 선택해 주세요.");
         boolean optedIn = "YES".equals(participation);
         String phone = optedIn ? requirePhone(submission.interviewPhone()) : null;
         if (optedIn && !Boolean.TRUE.equals(submission.interviewContactConsent())) {
@@ -259,8 +265,10 @@ public class CompletionSurveyService {
                 .helpNeeded(helpNeeded)
                 .bestAspect(bestAspect)
                 .disruptions(disruptions)
+                .topPriority(improvement)
                 .retryInterest(retryInterest)
-                .oneLineReview(freeComment)
+                .oneLineReview(review)
+                .reviewUsageConsent(reviewUsage)
                 .interviewParticipation(participation)
                 .interviewPhone(phone)
                 .interviewContactConsent(optedIn)
