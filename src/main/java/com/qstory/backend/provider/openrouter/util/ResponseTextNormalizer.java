@@ -1,6 +1,7 @@
 package com.qstory.backend.provider.openrouter.util;
 
 import java.util.List;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.stereotype.Component;
 
@@ -14,10 +15,17 @@ public class ResponseTextNormalizer {
             new String[] {"날개를 날개짓하", "날갯짓하"});
 
     /**
-     * 한국어 문장에 섞여 나온 외국어 단어(QA 12-03: "정말 davvero 멋져"). 라틴 글자 네 자 이상인 단어만 본다.
-     * TV · OK · AI 같은 짧은 말과 Q-Story는 남긴다.
+     * 한국어 문장에 섞여 나온 외국어 단어(QA 12-03: "정말 davvero 멋져", QA 12-12: "thật 정말 멋지다").
+     * 라틴 문자 전체(베트남어 ậ 같은 확장 글자와 따로 붙은 성조 부호까지)로 이어진 단어를 본다.
+     * 네 자 이상이거나 악센트 붙은 글자가 섞이면 지운다. TV · OK · AI 같은 짧은 영어와 Q-Story는 남긴다.
+     * 예전에는 À-ÿ까지만 봐서 "thật"이 th · t로 끊겨 보였고 그대로 아이 화면에 나갔다.
      */
-    private static final Pattern FOREIGN_WORD = Pattern.compile("(?<![A-Za-z\\-])(?!Story\\b)[A-Za-zÀ-ÿ]{4,}(?![A-Za-z])");
+    private static final Pattern LATIN_WORD = Pattern.compile("(?<![\\p{IsLatin}\\p{M}\\-])(?!Story\\b)[\\p{IsLatin}\\p{M}]+(?![\\p{IsLatin}\\p{M}])");
+    private static final Pattern PLAIN_ASCII = Pattern.compile("[A-Za-z]+");
+
+    static boolean isForeignWord(String word) {
+        return word.length() >= 4 || !PLAIN_ASCII.matcher(word).matches();
+    }
 
     public String normalizeKoreanResponseText(String value) {
         String text = value;
@@ -29,8 +37,9 @@ public class ResponseTextNormalizer {
 
     /** 한글이 있는 문장에서만 외국어 단어를 지운다. 지운 자리의 겹친 공백과 문장부호 앞 공백을 정리한다. */
     static String withoutForeignWords(String text) {
-        if (text == null || !text.matches("(?s).*[가-힣].*") || !FOREIGN_WORD.matcher(text).find()) return text;
-        return FOREIGN_WORD.matcher(text).replaceAll("")
+        if (text == null || !text.matches("(?s).*[가-힣].*")) return text;
+        if (LATIN_WORD.matcher(text).results().noneMatch(word -> isForeignWord(word.group()))) return text;
+        return LATIN_WORD.matcher(text).replaceAll(word -> isForeignWord(word.group()) ? "" : Matcher.quoteReplacement(word.group()))
                 .replaceAll("[ \\t]{2,}", " ")
                 .replaceAll(" +([,.!?…])", "$1")
                 .replaceAll("(?m)^ +| +$", "");
