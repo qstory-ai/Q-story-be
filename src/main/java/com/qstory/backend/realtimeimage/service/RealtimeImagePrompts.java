@@ -24,7 +24,7 @@ public final class RealtimeImagePrompts {
     public static final String ATTEMPT_PROMPT_VERSION = "REALTIME_IMAGE_ATTEMPT_V1";
 
     /** 동화작가 답마다 그리는 그림 프롬프트 판. authorTurnPrompt 글을 바꾸면 올린다. */
-    public static final String AUTHOR_TURN_PROMPT_VERSION = "REALTIME_IMAGE_AUTHOR_TURN_V3";
+    public static final String AUTHOR_TURN_PROMPT_VERSION = "REALTIME_IMAGE_AUTHOR_TURN_V4";
     public static final String ROBOT_PROMPT_VERSION = "ACTIVITY_ROBOT_IMAGE_V3";
     /** 헨젤과 그레텔 「나만의 집 짓기」 그림 프롬프트 판. housePrompt 글을 바꾸면 올린다. */
     public static final String HOUSE_PROMPT_VERSION = "ACTIVITY_HOUSE_IMAGE_V1";
@@ -219,15 +219,19 @@ public final class RealtimeImagePrompts {
         lines.add("Create one illustration for a children's picture book (ages 5-9) that a child is inventing out loud with a friendly helper.");
         lines.add("ART STYLE: match the attached reference illustration exactly - same linework, coloring, shading and character designs. "
                 + "Hand-drawn 2D storybook look; no photorealism, no 3D render, no glossy digital finish.");
-        lines.add("CAST CONTINUITY: depict each named character once in this single scene; reference pictures show the same character, "
-                + "not additional people. Keep their face, outfit and proportions consistent. Only show a duplicate or twins if the child explicitly imagines them.");
+        lines.add("WHO IS IN THE PICTURE: only the characters the child names or clearly means"
+                + (hasPreviousTurn ? ", plus characters already on the previous page the child imagined" : "")
+                + ". Do not add other book characters just because they appear in the reference pictures or the list below; "
+                + "never add a villain or scary character (such as a witch or a stepmother) the child did not mention. "
+                + "Depict each character in the picture once; reference pictures show the same character, not additional people. "
+                + "Keep their face, outfit and proportions consistent. Only show a duplicate or twins if the child explicitly imagines them.");
         if (cast != null && !cast.isEmpty()) {
-            lines.add("BOOK CHARACTERS (Korean name: look). When the child says one of these names, it means this character from the "
-                    + "reference pictures, drawn exactly once: " + String.join(" | ", cast.stream().limit(6).map(entry -> clip(entry, 180)).toList())
+            lines.add("BOOK CHARACTERS (Korean name: look), for recognizing names only. When the child says one of these names, it means this "
+                    + "character from the reference pictures, drawn exactly once. Characters the child did not name stay out of the picture: " + String.join(" | ", cast.stream().limit(6).map(entry -> clip(entry, 180)).toList())
                     + ". A robot stays the same robot; never turn a character into an animal or a different child.");
         }
         lines.add("REFERENCES: the attached pictures set the art style and how characters look. Do not copy their layout or paste their "
-                + "figures; compose a new picture in which every character appears once.");
+                + "figures; compose a new picture in which each character who belongs in it appears once.");
         if (hasPreviousTurn) {
             lines.add("CONTINUITY: the last attached picture is the previous page the child imagined. Keep its characters, places and "
                     + "new inventions looking the same, and show what happens next.");
