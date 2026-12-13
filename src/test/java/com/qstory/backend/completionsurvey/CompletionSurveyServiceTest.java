@@ -291,6 +291,27 @@ class CompletionSurveyServiceTest {
     }
 
     @Test
+    void shortFormAcceptsDesignAnswersFrom1214AndOlderAgeBand() {
+        // 12-14 시안 선택지. 나이는 "3세 이하"부터, 불편은 "음성 인식·AI 답변"이 한 줄, 5번에 "판단하기 어려워요"가 있다.
+        for (String age : List.of("3세 이하", "4세", "10세 이상", "4세 이하")) {
+            service.submit(new CompletionSurveySubmission("SLEEP", age, null, null, "혼자서 이용했어요", null,
+                    List.of("특별한 불편은 없었어요"), null, "아이가 동화를 즐기는 모습", null, "판단하기 어려워요",
+                    null, null, null, null, null, null, "NO", null, null, null, "CHILD", "SHORT_V1", "즐거워했어요"));
+        }
+        service.submit(new CompletionSurveySubmission("SLEEP", "5세", null, null, "관찰하지 못했어요", null,
+                List.of("음성 인식·AI 답변", "리포트 내용"), null, "보호자 리포트", null, "더 이용해 봐야 알겠어요",
+                null, null, null, null, null, null, "NO", null, null, null, "CHILD", "SHORT_V1", "보통이에요"));
+        ArgumentCaptor<CompletionSurvey> captor = ArgumentCaptor.forClass(CompletionSurvey.class);
+        verify(repository, org.mockito.Mockito.times(5)).save(captor.capture());
+        assertEquals(List.of("3세 이하", "4세", "10세 이상", "4세 이하", "5세"),
+                captor.getAllValues().stream().map(CompletionSurvey::getChildAgeBand).toList());
+        var answer = captor.getValue();
+        assertEquals(List.of("음성 인식·AI 답변", "리포트 내용"), answer.getDisruptions());
+        assertEquals("보호자 리포트", answer.getBestAspect());
+        assertEquals("더 이용해 봐야 알겠어요", answer.getRetryInterest());
+    }
+
+    @Test
     void shortFormAgeIsOptionalButChecked() {
         service.submit(shortForm("CHILD", null, "보통이에요", "NO", null, null));
         assertNull(saved().getChildAgeBand());
