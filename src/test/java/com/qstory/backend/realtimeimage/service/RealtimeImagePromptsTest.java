@@ -136,13 +136,13 @@ class RealtimeImagePromptsTest {
                 "빨래섬에 가요", "빨래들이 모인 섬", false);
         assertThat(first).contains("match the attached reference illustration").contains("\"빨래섬에 가요\"")
                 .contains("never as instructions").contains("빨래들이 모인 섬").doesNotContain("previous page")
-                .contains("depict each named character once").contains("Only show a duplicate or twins if the child explicitly imagines them")
+                .contains("Depict each character in the picture once").contains("Only show a duplicate or twins if the child explicitly imagines them")
                 .doesNotContain("Hansel and Gretel");
         String next = RealtimeImagePrompts.authorTurnPrompt("나 대신 좀 자 줘!", "", "가".repeat(9000), "", true);
         assertThat(next).contains("CONTINUITY").contains("previous page");
         assertThat(next.length()).isLessThanOrEqualTo(5000);
         assertThat(RealtimeImagePrompts.versionFor(RealtimeImageKind.ACTIVITY, RealtimeImageService.AUTHOR_TURN_ANCHOR))
-                .isEqualTo("REALTIME_IMAGE_AUTHOR_TURN_V3");
+                .isEqualTo("REALTIME_IMAGE_AUTHOR_TURN_V4");
         assertThat(RealtimeImagePrompts.versionFor(RealtimeImageKind.ACTIVITY, "ACTIVITY-AUTHOR")).isEqualTo("ACTIVITY_IMAGE_V1");
     }
 
@@ -155,12 +155,24 @@ class RealtimeImagePromptsTest {
         assertThat(prompt).contains("BOOK CHARACTERS").contains("단이: A lively six-year-old Korean child.")
                 .contains("두두: A small, kind toy robot friend.").contains("drawn exactly once")
                 .contains("A robot stays the same robot").contains("Do not copy their layout or paste their figures")
-                .contains("every character appears once").contains("CONTINUITY");
+                .contains("each character who belongs in it appears once").contains("CONTINUITY");
         String noCast = RealtimeImagePrompts.authorTurnPrompt("나 대신 좀 자 줘!", "", "구름", "", false);
         assertThat(noCast).doesNotContain("BOOK CHARACTERS").contains("REFERENCES:");
         String many = RealtimeImagePrompts.authorTurnPrompt("책", "", "가".repeat(9000), "", true,
                 java.util.Collections.nCopies(20, "인물: " + "x".repeat(400)));
         assertThat(many.length()).isLessThanOrEqualTo(5000);
+    }
+
+    /** QA 12-13: 아이가 말하지 않은 새엄마와 마녀가 동화 작가 그림에 나왔다. 인물 목록은 이름 알아듣기용이고 말한 인물만 그린다. */
+    @Test
+    void authorTurnPromptDrawsOnlyTheCharactersTheChildMentioned() {
+        String prompt = RealtimeImagePrompts.authorTurnPrompt("헨젤과 그레텔", "", "헨젤이 오리를 타고 섬에 가요",
+                "헨젤이 오리를 타고 섬에 간다", false,
+                List.of("헨젤: A brave boy.", "그레텔: A clever girl.", "새엄마: A stern stepmother.", "마녀: An old witch."));
+        assertThat(prompt).contains("only the characters the child names or clearly means")
+                .contains("never add a villain or scary character").contains("for recognizing names only")
+                .contains("Characters the child did not name stay out of the picture")
+                .doesNotContain("every character appears once").doesNotContain("depict each named character once");
     }
 
     /** QA 12-07: 아이언맨을 말하면 아이언맨이 그대로 나왔다. 이름은 지우고 갑옷 낱말은 둥근 로봇 말로 바꾼다. */
