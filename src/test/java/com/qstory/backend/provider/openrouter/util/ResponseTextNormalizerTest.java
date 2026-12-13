@@ -24,4 +24,16 @@ class ResponseTextNormalizerTest {
                 .isEqualTo("TV 보면서 OK 했구나. Q-Story 친구야.");
         assertThat(normalizer.normalizeKoreanResponseText("Hello there")).isEqualTo("Hello there");
     }
+
+    @Test
+    void dropsVietnameseAndOtherAccentedWordsEvenWhenShort() {
+        // QA 12-12 로봇 활동: "thật"의 ậ가 예전 범위(À-ÿ) 밖이라 걸러지지 않았다.
+        assertThat(normalizer.normalizeKoreanResponseText("풍선이 달린 집이라니 thật 정말 멋지다!"))
+                .isEqualTo("풍선이 달린 집이라니 정말 멋지다!");
+        assertThat(normalizer.normalizeKoreanResponseText("정말 rất 좋아, très 멋져."))
+                .isEqualTo("정말 좋아, 멋져.");
+        // 성조 부호가 따로 붙은 꼴(NFD)도 한 단어로 본다.
+        assertThat(normalizer.normalizeKoreanResponseText("와 thật 멋지다")).isEqualTo("와 멋지다");
+        assertThat(normalizer.normalizeKoreanResponseText("TV랑 AI 로봇이야. Q-Story 친구.")).isEqualTo("TV랑 AI 로봇이야. Q-Story 친구.");
+    }
 }
