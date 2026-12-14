@@ -12,7 +12,9 @@ public class ResponseTextNormalizer {
     private static final List<String[]> RESPONSE_TEXT_CORRECTIONS = List.of(
             new String[] {"다가지지", "다가가지"},
             new String[] {"살쳐보", "살펴보"},
-            new String[] {"날개를 날개짓하", "날갯짓하"});
+            new String[] {"날개를 날개짓하", "날갯짓하"},
+            // QA 12-15: "맡고 오게"가 "믯고 오게"로 나왔다. 믯은 한국어에서 쓰지 않는 글자라 모델이 맡을 잘못 낸 것이다.
+            new String[] {"믯", "맡"});
 
     /**
      * 한국어 문장에 섞여 나온 외국어 단어(QA 12-03: "정말 davvero 멋져", QA 12-12: "thật 정말 멋지다").

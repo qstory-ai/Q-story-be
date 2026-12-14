@@ -278,16 +278,32 @@ public class ActivityWorkController {
         if (content == null) return List.of();
         Object reporter = content.resolve(storyId).get("REPORTER");
         if (!(reporter instanceof Map<?, ?> map) || !(map.get("topics") instanceof List<?> list)) return List.of();
-        var names = new LinkedHashMap<String, String>();
-        guests.forEach(guest -> names.put(guest.id(), guest.name()));
+        var byId = new LinkedHashMap<String, OpenRouterClient.ReporterGuest>();
+        guests.forEach(guest -> byId.put(guest.id(), guest));
         var cards = new ArrayList<Map<String, Object>>();
         for (Object item : list) {
             if (!(item instanceof Map<?, ?> raw) || cards.size() >= 3) continue;
             var topic = (Map<String, Object>) raw;
-            String guestId = text(topic.get("guestId")), title = text(topic.get("title"));
-            if (!names.containsKey(guestId) || title.isBlank()) continue;
+            String title = text(topic.get("title"));
+            // 인물이 둘인 카드(HG 헨젤과 그레텔, 161)는 guestIds를 쓴다. 인터뷰할 수 없는 인물은 뺀다.
+            var ids = new ArrayList<String>();
+            if (topic.get("guestIds") instanceof List<?> many) many.forEach(id -> { if (byId.containsKey(text(id)) && !ids.contains(text(id))) ids.add(text(id)); });
+            else if (byId.containsKey(text(topic.get("guestId")))) ids.add(text(topic.get("guestId")));
+            if (ids.isEmpty() || title.isBlank()) continue;
+            String label = text(topic.get("guestName"));
             var card = new LinkedHashMap<String, Object>();
-            card.put("guestId", guestId); card.put("guestName", names.get(guestId));
+            card.put("guestId", ids.get(0));
+            card.put("guestName", ids.size() > 1 && !label.isBlank() ? label : byId.get(ids.get(0)).name());
+            if (ids.size() > 1) {
+                card.put("guests", ids.stream().map(id -> {
+                    var guest = byId.get(id);
+                    var row = new LinkedHashMap<String, Object>();
+                    row.put("id", guest.id()); row.put("name", guest.name());
+                    if (guest.intro() != null && !guest.intro().isBlank()) row.put("intro", guest.intro());
+                    return (Map<String, Object>) row;
+                }).toList());
+            }
+            if (!text(topic.get("key")).isBlank()) card.put("key", text(topic.get("key")));
             card.put("title", title); card.put("description", text(topic.get("description")));
             if (!text(topic.get("icon")).isBlank()) card.put("icon", text(topic.get("icon")));
             if (!text(topic.get("opening")).isBlank()) card.put("opening", text(topic.get("opening")));

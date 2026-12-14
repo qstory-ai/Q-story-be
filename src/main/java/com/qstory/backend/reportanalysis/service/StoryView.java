@@ -24,9 +24,10 @@ final class StoryView {
     private final JsonNode anchors;
     private final Map<String, String> inviteLines;
     private final Map<String, String> familyMeanings;
+    private final Map<String, String> speakerNames;
 
     private StoryView(String title, List<String> sceneOrder, Map<String, String> sceneTitles, JsonNode synopses,
-            JsonNode anchors, Map<String, String> inviteLines, Map<String, String> familyMeanings) {
+            JsonNode anchors, Map<String, String> inviteLines, Map<String, String> familyMeanings, Map<String, String> speakerNames) {
         this.title = title;
         this.sceneOrder = sceneOrder;
         this.sceneTitles = sceneTitles;
@@ -34,6 +35,7 @@ final class StoryView {
         this.anchors = anchors;
         this.inviteLines = inviteLines;
         this.familyMeanings = familyMeanings;
+        this.speakerNames = speakerNames;
     }
 
     String title() {
@@ -64,7 +66,13 @@ final class StoryView {
                 meanings.put(family.path("id").asText(), family.path("meaning").asText());
             }
         });
-        return new StoryView(story.path("title").asText(), order, titles, story.path("sceneSynopses"), anchors, invites, meanings);
+        Map<String, String> names = new LinkedHashMap<>();
+        packageData.path("cast").path("speakers").forEach(speaker -> {
+            String id = speaker.path("speakerId").asText("");
+            String name = speaker.path("displayName").asText("");
+            if (!id.isBlank() && !name.isBlank()) names.put(id, name);
+        });
+        return new StoryView(story.path("title").asText(), order, titles, story.path("sceneSynopses"), anchors, invites, meanings, names);
     }
 
     /**
@@ -88,6 +96,11 @@ final class StoryView {
         anchors.fields().forEachRemaining(anchor -> scenes.add(anchor.getValue().path("sceneId").asText()));
         scenes.sort((a, b) -> Integer.compare(sceneOrder.indexOf(a), sceneOrder.indexOf(b)));
         return scenes;
+    }
+
+    /** 대화 기록의 characterSpeakerId를 책 속 이름으로. 모르는 id면 null이다(이름을 지어내지 않는다). */
+    String speakerName(Object speakerId) {
+        return speakerId == null ? null : speakerNames.get(String.valueOf(speakerId));
     }
 
     String familyMeaning(String familyId) {
