@@ -216,7 +216,7 @@ public class ReportAnalysisService {
             List<JsonNode> verified = verify(usedModels, candidates, turnsById, rejected);
             if (!verified.isEmpty()) {
                 observations = verified.stream().map(o -> observationOut(o)).toList();
-                cards = cards(usedModels, storyContext, verified, turnsById);
+                cards = cards(usedModels, storyContext, verified, turnsById, story);
             }
         }
 
@@ -345,7 +345,8 @@ public class ReportAnalysisService {
         return kept;
     }
 
-    private List<Map<String, Object>> cards(Set<String> usedModels, ObjectNode storyContext, List<JsonNode> observations, Map<String, Map<String, Object>> turnsById) {
+    private List<Map<String, Object>> cards(Set<String> usedModels, ObjectNode storyContext, List<JsonNode> observations,
+            Map<String, Map<String, Object>> turnsById, StoryView story) {
         ArrayNode items = objectMapper.createArrayNode();
         for (JsonNode o : observations) {
             ObjectNode item = items.addObject();
@@ -368,7 +369,10 @@ public class ReportAnalysisService {
                 item.putNull("precedingCharacterSpeaker");
             } else {
                 item.put("precedingCharacterLine", String.valueOf(precedingTurn.get("text")));
-                item.put("precedingCharacterSpeaker", "그레텔");
+                // 말한 인물은 기록의 characterSpeakerId로 찾는다. 예전에는 늘 "그레텔"이라 큐돌이가 물은 것도 그레텔이 물었다고 나왔다(QA 12-15).
+                String speaker = story.speakerName(precedingTurn.get("characterSpeakerId"));
+                if (speaker == null) item.putNull("precedingCharacterSpeaker");
+                else item.put("precedingCharacterSpeaker", speaker);
             }
             item.put("initiative", o.path("initiative").asText());
             item.set("expressionTypes", o.path("expressionTypes"));

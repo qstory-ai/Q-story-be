@@ -216,4 +216,21 @@ class StoryCompletionReportTest {
                 .groupSession(true).storyId("HG").completedAt(Instant.now()).outcomes(List.of())
                 .teacherNoteInternal("B에서 시간이 걸림").teacherNoteForParents("오늘은 낯선 곳에 대해 이야기했어요.").build();
     }
+
+    @Test
+    void recentRecordsCarryTheirAnalysisSoTheListCountsQuestionsLikeTheReport() {
+        // QA 12-15: 목록 카드는 질문 0개, 리포트는 2개였다. 목록이 분석 없이 저장값으로만 셌다.
+        StoryCompletion done = StoryCompletion.builder().id(UUID.randomUUID()).user(parent).sessionId(UUID.randomUUID())
+                .storyId("HG").completedAt(Instant.EPOCH).outcomes(List.of()).build();
+        when(repository.findByUser_IdOrderByCompletedAtDesc(eq(parent.getId()), any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(List.of(done));
+        Map<String, Object> analysis = Map.of("status", "READY", "questions", List.of(Map.of("kind", "QUESTION")));
+        when(reportAnalysisStore.find(done.getId())).thenReturn(analysis);
+
+        List<StoryCompletionDetail> recent = service.recent(parentCaller, 5, null);
+
+        assertEquals(1, recent.size());
+        assertEquals(analysis, recent.get(0).analysis());
+        assertNull(recent.get(0).turns());
+    }
 }
