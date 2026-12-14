@@ -13,6 +13,9 @@ class ResponseTextNormalizerTest {
         assertThat(normalizer.normalizeKoreanResponseText("새가 날개를 날개짓하며 살쳐보다 다가지지 않았어."))
                 .isEqualTo("새가 날갯짓하며 살펴보다 다가가지 않았어.");
         assertThat(normalizer.normalizeKoreanResponseText("그대로야.")).isEqualTo("그대로야.");
+        // QA 12-15: 모델이 "맡"을 "믯"으로 냈다.
+        assertThat(normalizer.normalizeKoreanResponseText("열쇠를 믯고 오게 하려는 거야?"))
+                .isEqualTo("열쇠를 맡고 오게 하려는 거야?");
     }
 
     @Test

@@ -433,4 +433,31 @@ class ActivityWorkTest {
             .isInstanceOf(ApiException.class);
         verifyNoMoreInteractions(ai);
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void curatedTopicKeepsBothGuestsOfASiblingCardAndDropsGuestsWhoCannotBeInterviewed() {
+        var content = mock(ActivityContentService.class);
+        var topics = List.of(
+                Map.of("key", "hg-witch", "guestId", "HG-SPK-WITCH", "title", "마녀와 과자집의 비밀", "description", "왜 과자집에?"),
+                Map.of("key", "hg-siblings", "guestIds", List.of("HG-SPK-HANSEL", "HG-SPK-GRETEL", "HG-SPK-STEPMOTHER"),
+                        "guestName", "헨젤과 그레텔", "title", "헨젤과 그레텔의 진짜 마음", "description", "두 친구 생각"),
+                Map.of("guestId", "HG-SPK-STEPMOTHER", "title", "인터뷰할 수 없는 인물"));
+        when(content.resolve("HG")).thenReturn(Map.of("REPORTER", Map.of("topics", topics)));
+        var controller = new ActivityWorkController(mock(StoryRegistryService.class), mock(ActivityContextService.class), mock(CurrentUserResolver.class),
+                mock(OpenRouterClient.class), mock(RealtimeImageService.class), mock(AppProperties.class), mock(ConversationRecordService.class),
+                mock(ActivityRecordReader.class), mock(ActivityWorkRecordRepository.class), content, null);
+        var guests = List.of(new OpenRouterClient.ReporterGuest("HG-SPK-WITCH", "마녀", null),
+                new OpenRouterClient.ReporterGuest("HG-SPK-HANSEL", "헨젤", "돌과 빵으로 길을 표시한 오빠"),
+                new OpenRouterClient.ReporterGuest("HG-SPK-GRETEL", "그레텔", "두 열쇠로 오빠를 구한 동생"));
+
+        var cards = controller.curatedTopics("HG", guests);
+
+        assertThat(cards).hasSize(2);
+        assertThat(cards.get(0)).containsEntry("guestId", "HG-SPK-WITCH").containsEntry("guestName", "마녀").containsEntry("key", "hg-witch").doesNotContainKey("guests");
+        assertThat(cards.get(1)).containsEntry("guestId", "HG-SPK-HANSEL").containsEntry("guestName", "헨젤과 그레텔");
+        assertThat((List<Object>) cards.get(1).get("guests")).containsExactly(
+                Map.of("id", "HG-SPK-HANSEL", "name", "헨젤", "intro", "돌과 빵으로 길을 표시한 오빠"),
+                Map.of("id", "HG-SPK-GRETEL", "name", "그레텔", "intro", "두 열쇠로 오빠를 구한 동생"));
+    }
 }
