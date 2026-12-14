@@ -61,7 +61,10 @@ public class CompletionSurveyService {
     private static final Set<String> EXPERIENCED_BY = Set.of("CHILD", "GUARDIAN_ONLY");
     /** 웹사이트 개편 시안(FB-02)의 객관식 5문항 양식. 화면 글이 곧 저장 값이라 문구를 바꾸면 여기도 같이 바꾼다. */
     public static final String SHORT_V1 = "SHORT_V1";
-    /** 12-12 QA 카드 명세: 4세 이하 / 5~9세 / 10세 이상. 앞서 쓰던 "3세 이하", "4세"는 그전 develop 화면이 보낸 값이라 같이 받는다. */
+    /**
+     * 시안 후기02(12-14): 3세 이하 / 4세~9세 / 10세 이상. 화면은 이 여덟 값을 보낸다.
+     * "4세 이하"는 12-12부터 12-14 전까지 화면이 보낸 값이다. 이미 저장된 답과 예전 앱 때문에 계속 받는다.
+     */
     private static final Set<String> SHORT_AGE_BANDS =
             Set.of("4세 이하", "3세 이하", "4세", "5세", "6세", "7세", "8세", "9세", "10세 이상");
     private static final Set<String> SHORT_ENJOYMENT_OPTIONS = Set.of(
@@ -227,7 +230,8 @@ public class CompletionSurveyService {
      * - GUARDIAN_ONLY: 1 가장 관심 간 기능(best_aspect), 2 불편(복수), 3 아이와 이용해 볼 의향(retry_interest). 나이·즐거움·도움은 비운다
      * - 공통: 불편을 골랐을 때 개선 의견(top_priority, 선택), 6 한 문장 소개(one_line_review, 선택),
      *   7 한 줄 후기 사용 동의(소개를 적었을 때만 필수), 8 전화 인터뷰(YES/NO 필수)
-     * 3·5번은 "기타"에 적은 글이 그대로 오므로 목록 검사 없이 글자 수만 본다.
+     * 3·4·5번은 "기타"에 적은 글이 그대로 오므로 목록 검사 없이 글자 수만 본다.
+     * 그래서 12-14 시안에서 이 문항 선택지 글이 바뀌어도 서버 검사는 그대로다. 예전 글로 저장된 답도 그대로 남는다.
      */
     private void submitShort(CompletionSurveySubmission submission) {
         String storyId = requireText(submission.storyId(), 64, "storyId가 없어요.");
