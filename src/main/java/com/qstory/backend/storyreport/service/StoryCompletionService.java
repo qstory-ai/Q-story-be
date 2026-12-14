@@ -329,7 +329,10 @@ public class StoryCompletionService {
         var completions = childId == null
                 ? repository.findByUser_IdOrderByCompletedAtDesc(caller.userId(), page)
                 : repository.findByUser_IdAndChild_IdOrderByCompletedAtDesc(caller.userId(), childId, page);
-        return completions.stream().map(StoryCompletionDetail::of).toList();
+        // 목록 카드의 질문 수와 오늘의 한 줄은 분석에서 나온다. 분석이 없던 때는 목록이 0개, 리포트는 2개처럼 서로 달랐다(QA 12-15).
+        // 대화 원문은 싣지 않는다. 기록을 남긴 본인의 목록이라 분석을 그대로 준다.
+        return completions.stream().map(completion -> StoryCompletionDetail.of(
+                completion, null, false, null, reportAnalysisStore.find(completion.getId()), List.of(), true)).toList();
     }
 
     /**
