@@ -65,15 +65,8 @@ public final class RealtimeImagePrompts {
      * 눈 슬릿 가면'처럼 특징이 모이면 그 캐릭터를 그대로 그린다(QA 12-07 아이언맨). 이름은 지우고 갑옷 낱말은 둥근 로봇 말로 바꾼다.
      */
     private static final List<Map.Entry<java.util.regex.Pattern, String>> ROBOT_FRANCHISE_WORDS = List.of(
-            Map.entry(java.util.regex.Pattern.compile(
-                    "(?i)\\b(iron\\s*-?\\s*man|tony\\s+stark|war\\s*machine|ultron|optimus(\\s+prime)?|megatron|transformers?|"
-                            + "gundam|mazinger(\\s*z)?|evangelion|power\\s*rangers?|robocop|terminator|astro\\s*boy|wall-?e|baymax|"
-                            + "mega\\s*man|ultraman|spider\\s*-?\\s*man|batman|superman|captain\\s+america)\\b('s)?"),
-                    "hero"),
-            Map.entry(java.util.regex.Pattern.compile(
-                    "아이언\\s*맨|토니\\s*스타크|워\\s*머신|옵티머스(\\s*프라임)?|범블비|메가트론|트랜스포머|건담|마징가(\\s*Z)?|에반게리온|"
-                            + "파워\\s*레인저|로보캅|터미네이터|아톰|월-?E|베이맥스|록맨|울트라맨|스파이더\\s*맨|배트맨|슈퍼맨|캡틴\\s*아메리카|또봇|헬로\\s*카봇|카봇"),
-                    "영웅"),
+            Map.entry(com.qstory.backend.common.util.FranchiseNames.ENGLISH, "hero"),
+            Map.entry(com.qstory.backend.common.util.FranchiseNames.KOREAN, "영웅"),
             Map.entry(java.util.regex.Pattern.compile(
                     "(?i)\\b(arc\\s+reactor|repulsors?|repulsor\\s+beams?)\\b"), "small star-shaped light"),
             Map.entry(java.util.regex.Pattern.compile("(?i)\\barmou?red\\b"), "rounded"),
