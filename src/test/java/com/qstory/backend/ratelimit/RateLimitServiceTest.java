@@ -55,7 +55,7 @@ class RateLimitServiceTest {
         assertThatThrownBy(() -> service.enforce(from("1.1.1.1"), RateLimitRule.TTS))
                 .isInstanceOfSatisfying(RateLimitedException.class, e -> {
                     assertThat(e.retryAfterSeconds()).isEqualTo(300);
-                    assertThat(e.safeDetail()).contains("다시 말해 줘");
+                    assertThat(e.safeDetail()).contains("잠깐 쉬고 있어");
                 });
         // 다른 주소, 같은 주소의 로그인한 계정은 따로 센다.
         service.enforce(from("2.2.2.2"), RateLimitRule.TTS);
