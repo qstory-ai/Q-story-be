@@ -73,7 +73,7 @@ class ReporterContextTest {
         assertThat(payload.path("latestAnswerIsClosing").asBoolean()).isTrue();
         assertThat(body.at("/messages/0/content").asText()).contains("followFrom").contains("latestAnswerIsClosing")
                 .contains("대화와 상관없는 새 질문");
-        assertThat(OpenRouterClient.REPORTER_HINT_VERSION).isEqualTo("REPORTER_HINT_V4");
+        assertThat(OpenRouterClient.REPORTER_HINT_VERSION).isEqualTo("REPORTER_HINT_V5");
     }
 
     @Test void ordinaryLastAnswerIsTheOneToFollow() throws Exception {
@@ -96,6 +96,20 @@ class ReporterContextTest {
         assertThat(OpenRouterClient.reporterNearSame("단이는뭐라고했어", "아빠는뭐라고했어")).isFalse();
         assertThat(OpenRouterClient.reporterClosing("단이 장갑이랑 빨래집게로 만들었어!")).isFalse();
         assertThat(OpenRouterClient.reporterClosing("오늘 인터뷰 정말 고마워!")).isTrue();
+    }
+
+    /** QA 12-15: 세 번 물은 뒤 둘째 힌트가 앞서 한 질문과 같은 장면·같은 마음을 다시 물었고, "만드려고" 오타가 나왔다. */
+    @Test void hintsAskingTheSameFeelingAgainAreDroppedAndTyposFixed() throws Exception {
+        respond("{\"hints\":[\"단이가 잠든 모습을 보고 어떤 생각이 들었어?\", \"깃발을 왜 만드려고 했어?\"]}");
+        assertThat(client().generateReporterHints("책", "대본", "두두", List.of(
+                        new OpenRouterClient.ReporterInterview("왜 밤새 안 잤어?", "단이를 지켜 주고 싶었어."),
+                        new OpenRouterClient.ReporterInterview("잠든 단이를 보고 어떤 마음이 들었어?", "포근하고 좋았어."),
+                        new OpenRouterClient.ReporterInterview("그다음엔 뭐 했어?", "깃발을 찾으러 갔어.")), "깃발",
+                RequestDeadline.startingNow(5000))).containsExactly("깃발을 왜 만들려고 했어?");
+        assertThat(OpenRouterClient.reporterAlreadyAsked("단이가 잠든 걸 봤을 때 어떤 생각이 들었어?", "단이가 잠든 모습을 봤을 때 기분이 어땠어?")).isTrue();
+        // 다른 장면의 마음, 마음이 아닌 질문은 그대로 둔다.
+        assertThat(OpenRouterClient.reporterAlreadyAsked("잠든 단이를 보고 어떤 마음이 들었어?", "깃발을 만들 때 어떤 마음이었어?")).isFalse();
+        assertThat(OpenRouterClient.reporterAlreadyAsked("깃발은 뭘로 만들었어?", "장갑 깃발은 어떻게 만들었어?")).isFalse();
     }
 
     @Test void legacyRequestsHaveAnEmptyAngleAndStillUseTheConversation() throws Exception {
