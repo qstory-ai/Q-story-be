@@ -3,6 +3,7 @@ package com.qstory.backend.activity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.qstory.backend.common.error.ApiException;
 import com.qstory.backend.common.error.ErrorCode;
+import com.qstory.backend.common.util.FranchiseNames;
 import com.qstory.backend.common.util.RequestDeadline;
 import com.qstory.backend.config.AppProperties;
 import com.qstory.backend.conversationrecord.ConversationAttribution;
@@ -454,6 +455,8 @@ public class ActivityWorkController {
             JsonNode work = ai.generateActivityWork(promptActivity, story.title(), context.facts(story), input.notes(),
                     RequestDeadline.startingNow(config.requestTimeoutMs()));
             title = work.path("title").asText(); body = work.path("body").asText();
+            // QA 12-15: 그림 설명에서만 지우던 유명 캐릭터 이름이 로봇 이름("…출동하는 아이언맨 로봇")과 자격증에 남았다.
+            title = FranchiseNames.scrubKorean(title); body = FranchiseNames.scrubKorean(body);
         }
         var result = new LinkedHashMap<String, Object>();
         result.put("title", title); result.put("body", body);

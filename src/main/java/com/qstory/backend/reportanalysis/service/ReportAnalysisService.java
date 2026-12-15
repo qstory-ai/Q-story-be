@@ -444,7 +444,8 @@ public class ReportAnalysisService {
             Map<String, Object> summary, Map<String, Map<String, Object>> turnsById, List<String> personalTurnIds) {
         if (personalTurnIds.isEmpty()) return null;
         ObjectNode payload = objectMapper.createObjectNode();
-        String childName = input.childName() == null || input.childName().isBlank() ? null : input.childName().trim();
+        // QA 12-15: 성까지 붙여 "김민서는"으로 부르지 않게 화면과 같은 규칙으로 이름만 넘긴다(ChildGivenName).
+        String childName = com.qstory.backend.common.util.ChildGivenName.of(input.childName());
         if (childName == null) payload.putNull("childName");
         else payload.put("childName", childName);
         payload.put("storyTitle", story.title());
