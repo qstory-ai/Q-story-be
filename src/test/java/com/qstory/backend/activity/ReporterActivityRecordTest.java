@@ -97,7 +97,8 @@ class ReporterActivityRecordTest {
                 row(ConversationRecordKind.ACTIVITY_THOUGHT, "두두도 잠이 필요해", null, null)));
         when(works.countOtherSessionsOfChild(parent.userId(), "REPORTER", child, session)).thenReturn(1L);
         when(ai.generateReporterPaper(any(), any())).thenReturn(new OpenRouterClient.ReporterPaper(
-                "두두가 잠을 안 잔 까닭", "본문", "두두의 방", "왜 안 잤을까?", List.of(1), "꿈을 물어본 게 멋졌어!", "model-a"));
+                "두두가 잠을 안 잔 까닭", "본문", "두두의 방", "왜 안 잤을까?", List.of(1), "꿈을 물어본 게 멋졌어!",
+                "기자님은 두두도 잠이 필요하다고 했어요.", "model-a"));
 
         var result = controller.generate("SLEEP", new ActivityWorkController.WorkRequest(
                 "REPORTER", List.of("화면이 보낸 가짜 메모"), session, "SLEEP-SPK-DUDU", "두두도 잠이 필요해", child, null, null));
@@ -113,7 +114,8 @@ class ReporterActivityRecordTest {
         @SuppressWarnings("unchecked") var paper = (Map<String, Object>) result.get("paper");
         assertThat(paper.get("interviews")).isEqualTo(List.of(Map.of("question", "꿈은 꿔?", "answer", "응, 하늘을 나는 꿈!")));
         assertThat(paper).containsEntry("articleNumber", 2).containsEntry("articleLabel", "두 번째 기사")
-                .containsEntry("caption", "두두의 방").containsEntry("editorComment", "꿈을 물어본 게 멋졌어!");
+                .containsEntry("caption", "두두의 방").containsEntry("editorComment", "꿈을 물어본 게 멋졌어!")
+                .containsEntry("thought", "기자님은 두두도 잠이 필요하다고 했어요.");
 
         var saved = ArgumentCaptor.forClass(ActivityWorkRecord.class);
         verify(works).save(saved.capture());

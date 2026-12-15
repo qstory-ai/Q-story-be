@@ -527,7 +527,8 @@ public class ActivityWorkController {
         layout.put("sectionLabel", paper.sectionLabel());
         layout.put("interviews", paper.picks().stream()
                 .map(no -> Map.of("question", chosen.get(no).question(), "answer", chosen.get(no).answer())).toList());
-        layout.put("thought", thought);
+        // 원장(ACTIVITY_THOUGHT)에는 아이가 한 말 그대로, 신문에는 받아쓰기 흔적을 다듬은 글을 싣는다.
+        layout.put("thought", paper.thought());
         if (readingRef != null) layout.put("readingSessionRef", readingRef);
         layout.put("editorComment", paper.editorComment());
         layout.put("articleNumber", articleNumber);

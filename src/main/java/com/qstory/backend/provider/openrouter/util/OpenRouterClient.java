@@ -670,9 +670,9 @@ public class OpenRouterClient {
     /** 신문에 실을 인터뷰 한 칸. 아이의 질문과 인물의 답은 대화 원장의 원문 그대로다. */
     public record ReporterInterview(String question, String answer) {}
     public record ReporterPaperInput(String bookTitle, String facts, String guestName, List<ReporterInterview> interviews, String thought) {}
-    /** picks는 interviews의 0부터 센 번호다. */
+    /** picks는 interviews의 0부터 센 번호다. thought는 신문에 실을 기자의 생각(다듬은 글, 못 다듬었으면 원문)이다. */
     public record ReporterPaper(String title, String body, String caption, String sectionLabel, List<Integer> picks,
-            String editorComment, String modelId) {}
+            String editorComment, String thought, String modelId) {}
 
     /**
      * 꼬마 기자단 신문 지면. 대화 원장에서 읽은 실제 인터뷰와 아이의 생각만으로 제목, 본문, 사진 설명, 소제목,
@@ -694,6 +694,11 @@ public class OpenRouterClient {
                     sectionLabel: 기사 위 작은 소제목. 아이에게 묻는 말투로 15자 이내(예: 왜 잠을 안 잤을까?).
                     picks: 신문에 실을 인터뷰 번호(0부터) 1~3개. 서로 다른 내용을 고르고 시간 순서로 둔다.
                     editorComment: 큐돌이 편집장이 아이 기자에게 건네는 칭찬 한마디. 아이가 실제로 한 질문 하나를 짚어 40자 이내 반말로.
+                    thought: 신문의 "기자의 생각 한마디" 칸에 실을 글. reporterThought는 아이가 말한 것을 음성 받아쓰기로 적은 글이라
+                    쉰 자리마다 찍힌 마침표, 같은 말 되풀이, "음·어·그러니까" 같은 군말, 잘못 들은 낱말이 섞여 있을 수 있다.
+                    받아쓰기 흔적을 걷어 내고, 신문이 기자의 말을 전하듯 "기자님은 ~라고 했어요."처럼 "기자님은"으로 시작해 "했어요."로 끝나는 한두 문장으로 쓴다.
+                    예: "그레텔은 참. 용감하고 음 멋있는 아이인 거 같애" → 기자님은 그레텔이 참 용감하고 멋있는 아이 같다고 했어요.
+                    아이의 뜻과 낱말은 그대로 둔다. 새 내용, 꾸밈말, 평가를 더하지 않는다. 아이 이름은 쓰지 않는다. reporterThought가 없으면 빈 글.
                     결과는 JSON만 반환한다.
                     """);
             ObjectNode payload = objectMapper.createObjectNode().put("bookTitle", input.bookTitle())
@@ -708,7 +713,7 @@ public class OpenRouterClient {
             ObjectNode schema = jsonSchema(root, "reporter_paper");
             ArrayNode required = schema.putArray("required");
             ObjectNode properties = schema.putObject("properties");
-            for (String field : List.of("title", "body", "caption", "sectionLabel", "editorComment")) {
+            for (String field : List.of("title", "body", "caption", "sectionLabel", "editorComment", "thought")) {
                 required.add(field); properties.putObject(field).put("type", "string");
             }
             required.add("picks");
@@ -725,12 +730,26 @@ public class OpenRouterClient {
             return new ReporterPaper(paper.path("title").asText().trim(), paper.path("body").asText().trim(),
                     paper.path("caption").asText().trim().replaceFirst("^▲\\s*", ""), paper.path("sectionLabel").asText().trim(),
                     reporterPicks(paper.path("picks"), input.interviews().size()), paper.path("editorComment").asText().trim(),
-                    response.path("model").asText(null));
+                    polishedThought(input.thought(), paper.path("thought").asText("")), response.path("model").asText(null));
         } catch (Exception error) {
             throw ProviderHttp.asProviderFailure(error, ProviderErrorCode.OPENROUTER_RESPONSE_INVALID,
                     "신문을 만들지 못했어요. 인터뷰는 그대로 있으니 다시 시도해 주세요.");
         }
     }
+
+    /**
+     * 신문에 실을 기자의 생각("기자님은 ~라고 했어요."). 다듬은 글이 그 꼴이 아니거나, 원문보다 눈에 띄게 길면(없는 말을 더했을 수 있다)
+     * 아이가 한 말을 그대로 따옴표로 옮긴다. 생각 칸만 잘못된 것으로 신문 전체를 버리지는 않는다.
+     */
+    static String polishedThought(String original, String polished) {
+        String raw = original == null ? "" : original.replaceAll("\\s+", " ").trim();
+        if (raw.isEmpty()) return "";
+        String text = clean(polished == null ? "" : polished).replaceAll("\\s+", " ");
+        if (text.startsWith(THOUGHT_LEAD) && text.matches(".*요[.!]?$") && text.length() <= raw.length() + 30)
+            return text.endsWith("요") ? text + "." : text;
+        return THOUGHT_LEAD + " \"" + raw.replaceAll("[.。]+$", "") + "\"라고 했어요.";
+    }
+    static final String THOUGHT_LEAD = "기자님은";
 
     /** 범위 밖 · 중복 번호는 버리고 최대 3개를 시간 순서로. 하나도 남지 않으면 마지막 인터뷰를 싣는다. */
     static List<Integer> reporterPicks(JsonNode picks, int size) {
