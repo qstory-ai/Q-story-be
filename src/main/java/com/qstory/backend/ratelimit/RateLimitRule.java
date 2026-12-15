@@ -17,8 +17,13 @@ import java.time.Duration;
 public enum RateLimitRule {
 
     // ---- 돈·한도를 쓰는 익명 엔드포인트(보안 점검 M1)
-    /** Gemini TTS(/v1/narrations, /stream). 미리 만들기(prefetch)까지 함께 센다. */
-    TTS("tts", 40, Duration.ofMinutes(10), Scope.PER_CLIENT),
+    /**
+     * Gemini TTS(/v1/narrations, /stream). 미리 만들기(prefetch)까지 함께 센다. 예전 40번/10분은 신문 「읽어줘」(조각을 연달아 받는다)와
+     * 큐돌이 답 음성이 한 계정 몫을 같이 쓰면서 바로 바닥났다(QA 12-15). 90번이면 긴 기사(약 13조각, 다시 받기까지 26번)를 세 번
+     * 읽어도 남고, 다시 차는 빠르기(6.7초에 한 번)가 조각 하나를 읽는 시간(10초 안팎)보다 빨라 계속 읽어도 막히지 않는다.
+     * 한 계정이 쉬지 않고 보내도 1시간에 540번까지다. 익명 호출의 서버 전체 상한(TTS_ANONYMOUS_HOURLY, 하루 상한)은 그대로다.
+     */
+    TTS("tts", 90, Duration.ofMinutes(10), Scope.PER_CLIENT),
     /** 기본 Gemini 키(하루 100회, 데모 실시간 음성과 공유)를 쓰는 익명 TTS - 서버 전체 1시간 상한. 하루 상한은 따로(tts-anonymous-daily). */
     TTS_ANONYMOUS_HOURLY("tts-anonymous-hourly", 60, Duration.ofHours(1), Scope.GLOBAL_ANONYMOUS),
     ACTIVITY_QUESTION("activity-question", 40, Duration.ofMinutes(10), Scope.PER_CLIENT),

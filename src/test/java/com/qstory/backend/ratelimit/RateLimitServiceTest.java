@@ -55,7 +55,7 @@ class RateLimitServiceTest {
         assertThatThrownBy(() -> service.enforce(from("1.1.1.1"), RateLimitRule.TTS))
                 .isInstanceOfSatisfying(RateLimitedException.class, e -> {
                     assertThat(e.retryAfterSeconds()).isEqualTo(300);
-                    assertThat(e.safeDetail()).contains("다시 말해 줘");
+                    assertThat(e.safeDetail()).contains("잠깐 쉬고 있어");
                 });
         // 다른 주소, 같은 주소의 로그인한 계정은 따로 센다.
         service.enforce(from("2.2.2.2"), RateLimitRule.TTS);
@@ -100,6 +100,22 @@ class RateLimitServiceTest {
         assertThatThrownBy(() -> service.requireNotBlocked(from("6.6.6.6"), RateLimitRule.ADMIN_TOKEN_FAILURE))
                 .isInstanceOf(RateLimitedException.class);
         service.requireNotBlocked(from("7.7.7.7"), RateLimitRule.ADMIN_TOKEN_FAILURE);
+    }
+
+    /**
+     * QA 12-15: 신문 「읽어줘」가 조각을 연달아 받다가 두 번째부터 429가 났다. 기본값(설정 없음)으로 한 계정이 긴 기사 세 번
+     * (13조각 x 다시 받기 2번 x 3)을 몰아 받아도 막히지 않고, 그 뒤 조각 하나를 읽는 10초 사이에 다시 한 번 쓸 수 있다.
+     */
+    @Test
+    void defaultTtsLimitLetsAnAccountReadALongArticleInABurst() {
+        RateLimitService service = service(Map.of(), 80, Instant.now());
+        logIn(UUID.randomUUID());
+        for (int i = 0; i < 78; i++) service.enforce(from("1.1.1.1"), RateLimitRule.TTS);
+        for (int i = 78; i < 90; i++) service.enforce(from("1.1.1.1"), RateLimitRule.TTS);
+        assertThatThrownBy(() -> service.enforce(from("1.1.1.1"), RateLimitRule.TTS)).isInstanceOf(RateLimitedException.class);
+        nanos.addAndGet(Duration.ofSeconds(10).toNanos());
+        service.enforce(from("1.1.1.1"), RateLimitRule.TTS);
+        assertThat(RateLimitService.safeDetail(RateLimitRule.TTS, 7)).doesNotContain("그레텔");
     }
 
     @Test

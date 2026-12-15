@@ -150,7 +150,9 @@ qstory:
     # 로그인하지 않은 실시간 TTS(기본 Gemini 키, 하루 100회)의 하루 상한 - 나머지는 로그인한 UT 사용자 몫.
     tts-anonymous-daily: ${QSTORY_TTS_ANONYMOUS_DAILY_LIMIT:80}
     limits:
-      tts: { requests: 40, window: 10m }
+      # 계정(로그인 전엔 주소)마다. 신문 「읽어줘」는 120자 조각을 연달아 받고(긴 기사 약 13조각, 실패 시 한 번씩 다시 = 26번),
+      # 같은 시간에 큐돌이 답·대사 음성도 같이 센다. 90번까지 몰아 쓸 수 있고 6.7초에 한 번씩 다시 찬다(QA 12-15).
+      tts: { requests: 90, window: 10m }
       tts-anonymous-hourly: { requests: 60, window: 1h }
       companion-chat: { requests: 30, window: 5m }
       companion-chat-global: { requests: 1200, window: 1h }
