@@ -544,11 +544,10 @@ public class ActivityWorkController {
         result.put("id", id);
         result.put("title", paper.title()); result.put("body", paper.body()); result.put("imageJobId", image == null ? null : image.toString());
         result.put("paper", layout);
-        // 기자증은 인터뷰 직후 화면이 템플릿으로 먼저 보여 주고, 기록은 신문이 나올 때 자격증과 함께 남긴다.
+        // 꼬마 기자단은 신문이 나올 때 자격증 하나만 준다(QA 12-14). 기자증(PASS)은 더 발급하지 않는다.
         var vars = credentialVars(story, input, articleNumber);
         vars.put("guest", cast.displayName()); vars.put("workTitle", paper.title());
         vars.put("editorComment", paper.editorComment() == null ? "" : paper.editorComment());
-        issue("REPORTER", CredentialService.PASS, story, attribution, id, vars);
         putIfIssued(result, issue("REPORTER", CredentialService.LICENSE, story, attribution, id, vars));
         return result;
     }
