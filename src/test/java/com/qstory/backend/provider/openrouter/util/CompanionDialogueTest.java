@@ -253,6 +253,36 @@ class CompanionDialogueTest {
     }
 
     @Test
+    void coverHelpAnchorsOnTheQuestionQdoriJustAsked() {
+        // QA 12-15: 표지 첫 질문 "…어떤 맛이 날 것 같아?" 뒤 도와줘가 새 소재와 "너는 뭐가 궁금해?"를 꺼냈다.
+        var cover = new DialogueInput(
+                List.of(new DialogueInput.Turn("CHARACTER", "과자로 만든 집이 보여! 저 지붕은 어떤 맛이 날 것 같아?"),
+                        new DialogueInput.Turn("CHILD", "도와줘")),
+                null, List.of(), null, "NONE", new DialogueInput.Help(1, 0, ""), null, true);
+        var request = request(cover, null);
+        JsonNode help = client.companionUserPayload(request).path("helpRequest");
+        assertThat(help.path("questionToHelpWith").asText()).endsWith("어떤 맛이 날 것 같아?");
+        assertThat(help.path("childHasSpoken").asBoolean()).isFalse();
+        assertThat(help.path("focus").asText()).isEqualTo("LAST_QUESTION");
+        assertThat(client.companionSystemPrompt(request))
+                .contains("focus가 LAST_QUESTION이면")
+                .contains("childHasSpoken과 상관없이 이 질문을 돕는다")
+                .contains("'너는 뭐가 궁금해?'로 바꿔 묻지 않는다");
+
+        // 아이가 답한 뒤에는 그 답에서 잇고, 붙잡을 질문이 없을 때만 궁금한 것 예시를 든다.
+        var answered = new DialogueInput(
+                List.of(new DialogueInput.Turn("CHARACTER", "저 지붕은 어떤 맛이 날 것 같아?"),
+                        new DialogueInput.Turn("CHILD", "초코 맛")),
+                null, List.of(), null, "NONE", new DialogueInput.Help(1, 0, ""), null, true);
+        assertThat(client.companionUserPayload(request(answered, null)).path("helpRequest").path("focus").asText())
+                .isEqualTo("CHILD_ANSWER");
+        var nothing = new DialogueInput(List.of(new DialogueInput.Turn("CHARACTER", "같이 표지를 보자.")),
+                null, List.of(), null, "NONE", new DialogueInput.Help(1, 0, ""), null, true);
+        assertThat(client.companionUserPayload(request(nothing, null)).path("helpRequest").path("focus").asText())
+                .isEqualTo("OPEN");
+    }
+
+    @Test
     void oldWomanIsNeverSentToOrReturnedFromTheModel() {
         DialogueInput dialogue = DialogueInput.fromBody(json(
                 "{\"scene\":{\"title\":\"과자집 문 앞의 초대\",\"storySoFar\":[],"

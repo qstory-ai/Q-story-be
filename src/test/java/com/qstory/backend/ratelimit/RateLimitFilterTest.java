@@ -106,7 +106,7 @@ class RateLimitFilterTest {
         MockHttpServletResponse blocked = new MockHttpServletResponse();
         filter.doFilter(request("/v1/companion-chat/messages", "1.0.0.3"), blocked, mock(FilterChain.class));
         assertThat(blocked.getStatus()).isEqualTo(429);
-        assertThat(blocked.getContentAsString()).contains("그레텔이 잠깐 쉬고 있어");
+        assertThat(blocked.getContentAsString()).contains("지금 잠깐 쉬고 있어").doesNotContain("그레텔");
     }
 
     @Test

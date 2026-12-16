@@ -181,8 +181,9 @@ public class RateLimitService {
     static String safeDetail(RateLimitRule rule, long retryAfterSeconds) {
         String wait = waitPhrase(retryAfterSeconds);
         return switch (rule) {
-            case TTS, TTS_ANONYMOUS_HOURLY, COMPANION_CHAT, COMPANION_CHAT_GLOBAL, STT, STT_GLOBAL ->
-                    "그레텔이 잠깐 쉬고 있어. 잠시 후에 다시 말해 줘.";
+            // QA 12-15: 「나 대신 좀 자 줘」에서도 "그레텔이"로 나왔다. 책마다 인물이 달라 이름을 넣지 않는다.
+            case TTS, TTS_ANONYMOUS_HOURLY -> "목소리가 잠깐 쉬고 있어. 잠시 후에 다시 눌러 줘.";
+            case COMPANION_CHAT, COMPANION_CHAT_GLOBAL, STT, STT_GLOBAL -> "지금 잠깐 쉬고 있어. 잠시 후에 다시 말해 줘.";
             case LOGIN_CLIENT, LOGIN_ACCOUNT, LOGIN_ID ->
                     "로그인 시도가 너무 많아요. " + wait + " 다시 시도해 주세요.";
             case SIGNUP, SIGNUP_STAFF -> "가입 요청이 너무 많아요. " + wait + " 다시 시도해 주세요.";

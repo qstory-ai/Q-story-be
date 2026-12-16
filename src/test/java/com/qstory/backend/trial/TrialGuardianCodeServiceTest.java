@@ -39,6 +39,18 @@ class TrialGuardianCodeServiceTest {
         assertThatThrownBy(() -> service.status(id, "b".repeat(64), null)).isInstanceOf(ApiException.class);
     }
 
+    @Test void statusReadsWithoutRowLockBecauseItRunsReadOnly() {
+        stored(TrialGuardianCodeService.codeHash(id, "246810"), 0, null);
+        assertThat(service.status(id, token, null)).isEqualTo(Map.of("required", true));
+        verify(jdbc).query(argThat((String sql) -> !sql.contains("for update")), any(RowMapper.class), eq(id));
+    }
+
+    @Test void verifyLocksTheRowWhileCountingFailures() {
+        stored(TrialGuardianCodeService.codeHash(id, "246810"), 0, null);
+        service.verify(id, token, "111111", null);
+        verify(jdbc).query(argThat((String sql) -> sql.endsWith("for update")), any(RowMapper.class), eq(id));
+    }
+
     @Test void trialWithoutCodeVerifiesSoTheOldFlowKeepsWorking() {
         stored(null, 0, null);
         assertThat(service.verify(id, token, "000000", null)).isEqualTo(Map.of("verified", true));

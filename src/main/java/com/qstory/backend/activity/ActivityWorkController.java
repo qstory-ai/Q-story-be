@@ -3,6 +3,7 @@ package com.qstory.backend.activity;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.qstory.backend.common.error.ApiException;
 import com.qstory.backend.common.error.ErrorCode;
+import com.qstory.backend.common.util.FranchiseNames;
 import com.qstory.backend.common.util.RequestDeadline;
 import com.qstory.backend.config.AppProperties;
 import com.qstory.backend.conversationrecord.ConversationAttribution;
@@ -454,6 +455,8 @@ public class ActivityWorkController {
             JsonNode work = ai.generateActivityWork(promptActivity, story.title(), context.facts(story), input.notes(),
                     RequestDeadline.startingNow(config.requestTimeoutMs()));
             title = work.path("title").asText(); body = work.path("body").asText();
+            // QA 12-15: 그림 설명에서만 지우던 유명 캐릭터 이름이 로봇 이름("…출동하는 아이언맨 로봇")과 자격증에 남았다.
+            title = FranchiseNames.scrubKorean(title); body = FranchiseNames.scrubKorean(body);
         }
         var result = new LinkedHashMap<String, Object>();
         result.put("title", title); result.put("body", body);
@@ -527,7 +530,8 @@ public class ActivityWorkController {
         layout.put("sectionLabel", paper.sectionLabel());
         layout.put("interviews", paper.picks().stream()
                 .map(no -> Map.of("question", chosen.get(no).question(), "answer", chosen.get(no).answer())).toList());
-        layout.put("thought", thought);
+        // 원장(ACTIVITY_THOUGHT)에는 아이가 한 말 그대로, 신문에는 받아쓰기 흔적을 다듬은 글을 싣는다.
+        layout.put("thought", paper.thought());
         if (readingRef != null) layout.put("readingSessionRef", readingRef);
         layout.put("editorComment", paper.editorComment());
         layout.put("articleNumber", articleNumber);
@@ -540,11 +544,10 @@ public class ActivityWorkController {
         result.put("id", id);
         result.put("title", paper.title()); result.put("body", paper.body()); result.put("imageJobId", image == null ? null : image.toString());
         result.put("paper", layout);
-        // 기자증은 인터뷰 직후 화면이 템플릿으로 먼저 보여 주고, 기록은 신문이 나올 때 자격증과 함께 남긴다.
+        // 꼬마 기자단은 신문이 나올 때 자격증 하나만 준다(QA 12-14). 기자증(PASS)은 더 발급하지 않는다.
         var vars = credentialVars(story, input, articleNumber);
         vars.put("guest", cast.displayName()); vars.put("workTitle", paper.title());
         vars.put("editorComment", paper.editorComment() == null ? "" : paper.editorComment());
-        issue("REPORTER", CredentialService.PASS, story, attribution, id, vars);
         putIfIssued(result, issue("REPORTER", CredentialService.LICENSE, story, attribution, id, vars));
         return result;
     }

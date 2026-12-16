@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class TrialGuardianCodeService {
     static final int MAX_FAILURES = 5;
     static final Duration LOCK = Duration.ofMinutes(5);
+    static final String SELECT_ROW = "select id,beta_session_id,story_id,user_id,token_hash,reading::text,reading_revision,guardian_code_hash,guardian_code_failures,guardian_code_locked_until from trial_session where id=?";
     private final JdbcTemplate jdbc;
 
     public TrialGuardianCodeService(JdbcTemplate jdbc) { this.jdbc = jdbc; }
@@ -38,10 +39,13 @@ public class TrialGuardianCodeService {
         return Map.of("required", true);
     }
 
-    /** 이 체험에 코드가 정해져 있는지. 코드 값은 돌려주지 않는다. */
+    /**
+     * 이 체험에 코드가 정해져 있는지. 코드 값은 돌려주지 않는다.
+     * 읽기 전용 트랜잭션이라 행을 잠그지 않고 읽는다. PostgreSQL은 읽기 전용 트랜잭션의 FOR UPDATE를 거절한다(12-11 500).
+     */
     @Transactional(readOnly = true)
     public Map<String, Object> status(UUID id, String token, CurrentUser caller) {
-        return Map.of("required", require(id, token, caller).codeHash() != null);
+        return Map.of("required", require(id, token, caller, false).codeHash() != null);
     }
 
     /** 코드를 확인한다. 틀리면 남은 횟수를 알려 주고, 다섯 번 틀리면 5분 동안 막는다. */
@@ -65,8 +69,11 @@ public class TrialGuardianCodeService {
         return Map.of("verified", false, "remaining", MAX_FAILURES - failures);
     }
 
-    private CodeRow require(UUID id, String token, CurrentUser caller) {
-        CodeRow row = jdbc.query("select id,beta_session_id,story_id,user_id,token_hash,reading::text,reading_revision,guardian_code_hash,guardian_code_failures,guardian_code_locked_until from trial_session where id=? for update",
+    private CodeRow require(UUID id, String token, CurrentUser caller) { return require(id, token, caller, true); }
+
+    /** lock: 코드를 바꾸거나 실패 횟수를 세는 쪽만 행을 잠근다. */
+    private CodeRow require(UUID id, String token, CurrentUser caller, boolean lock) {
+        CodeRow row = jdbc.query(SELECT_ROW + (lock ? " for update" : ""),
                 (rs, n) -> new CodeRow(
                         new TrialSessionService.Trial(rs.getObject(1, UUID.class), rs.getObject(2, UUID.class), rs.getString(3), rs.getObject(4, UUID.class), rs.getString(5), rs.getString(6), rs.getLong(7)),
                         rs.getString(8), rs.getInt(9), rs.getTimestamp(10) == null ? null : rs.getTimestamp(10).toInstant()), id)

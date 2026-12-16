@@ -18,6 +18,18 @@ class ActivityQuestionGuardTest {
         assertThat(ActivityQuestionGuard.previewsFlagMaking("해적 깃발이 달려 있네! 아이는 왜 웃고 있을까?", book)).isFalse();
         assertThat(ActivityQuestionGuard.previewsFlagMaking("표지에 나온 종이상자 배에 멋진 해적 깃발이 달려 있네! 이 배에 어떤 이름을 지어 주고 싶어?", book)).isFalse();
     }
+    @Test void rejectsFlagDecoratingQuestionsSeenInQa1215() {
+        // QA 12-15: 「다른 질문 보기」 15번 중에 나온 두 질문
+        assertThat(ActivityQuestionGuard.previewsFlagMaking("노란 양말 같은 깃발이 걸려 있어! 네가 배를 만든다면 깃발 자리에 어떤 물건을 걸고 싶어?", book)).isTrue();
+        assertThat(ActivityQuestionGuard.previewsFlagMaking("저 깃발에는 어떤 그림을 그려 넣고 싶어?", book)).isTrue();
+        assertThat(ActivityQuestionGuard.previewsFlagMaking("깃발 대신 무엇을 매달면 좋을까?", book)).isTrue();
+        assertThat(ActivityQuestionGuard.previewsFlagMaking("너라면 깃발을 무슨 색으로 바꿀래?", book)).isTrue();
+        // 깃발을 보기만 하거나 느낌·예측을 묻는 건 괜찮다.
+        assertThat(ActivityQuestionGuard.previewsFlagMaking("노란 깃발이 걸려 있네! 이 배는 어디로 떠나는 걸까?", book)).isFalse();
+        assertThat(ActivityQuestionGuard.previewsFlagMaking("깃발이 펄럭이는 걸 보니 어떤 기분이 들어?", book)).isFalse();
+        assertThat(ActivityQuestionGuard.previewsFlagMaking("깃발에 뭐가 그려져 있어?", book)).isFalse();
+        assertThat(ActivityQuestionGuard.previewsFlagMaking("저 깃발에는 어떤 그림을 그려 넣고 싶어?", List.of("이 집에 들어가 볼까?"))).isFalse();
+    }
     @Test void flagsStackedModifierAfterAskedQuality() {
         // QA 12-07 헨젤과 그레텔 표지에서 실제로 나온 질문
         assertThat(ActivityQuestionGuard.stacksModifier("만약 네가 저 집에 들어간다면 어떤 맛 맛있는 과자를 제일 먼저 먹어보고 싶어?")).isTrue();
