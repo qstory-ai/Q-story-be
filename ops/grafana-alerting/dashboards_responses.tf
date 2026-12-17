@@ -1,9 +1,90 @@
 # ── 사용자 응답 (출시 알림·가입·1분 후기·협업 문의·마이페이지 요청·탈퇴) ─────────────────────────────────
 # 운영·영업 PM용. 운영 DB의 grafana 뷰(db/schema/091~093)를 읽는다. 상단 `데이터` 변수 기본은 "실제만" - 팀 QA·자동화
 # 테스트 입력(grafana.looks_like_test, 093)을 뺀다. 지금까지 쌓인 응답의 절반 넘게가 테스트라 꼭 빼고 본다.
-# 연락처(이름·이메일·전화)는 영업용 목록 두 곳(연락 동의한 신청자, 협업 문의)과 맨 아래 전체 목록에만 나온다.
+# 연락처(이름·이메일·전화)는 맨 위 "연락할 사람"(가입자, 1분 후기·인터뷰), 영업용 목록 두 곳(연락 동의한 신청자, 협업 문의),
+# 맨 아래 전체 목록에만 나온다. "연락할 사람"은 db/schema/164 뷰를 읽고, 상단 `연락` 변수로 연락해도 되는 사람만 거른다.
 
 locals {
+  # 맨 위 "연락할 사람" 칸 높이. 아래 기존 칸들은 이만큼 내려 그린다.
+  contact_offset = 28
+  # `연락` 변수 - 가능(ok)이면 가입자는 마케팅 수신 동의, 1분 후기는 인터뷰 신청(예전 양식은 연락처 수집 동의)만 남긴다.
+  contact_ok_signup = "(marketing = '동의' or '$contact' = 'all')"
+  contact_ok_survey = "(can_contact or '$contact' = 'all')"
+  # 표에서 동의·신청 칸 글자색.
+  marketing_colors = [{ type = "value", options = {
+    "동의"    = { color = "green", index = 0 }
+    "미동의"   = { color = "red", index = 1 }
+    "확인 필요" = { color = "orange", index = 2 }
+    "기록 없음" = { color = "text", index = 3 }
+  } }]
+  interview_colors = [{ type = "value", options = {
+    "신청"  = { color = "green", index = 0 }
+    "안 함" = { color = "text", index = 1 }
+  } }]
+
+  contact_queries = {
+    k1_marketing = {
+      title       = "마케팅 수신 동의 가입자"
+      description = "기간 안에 가입해 지금 마케팅 수신에 동의한 계정 수 / 기간 안 전체 가입(탈퇴 제외). 홍보성 메일·문자는 동의한 사람에게만 보낸다."
+      type        = "stat"
+      sql         = "select count(*) filter (where marketing = '동의') as \"동의\", count(*) as \"가입자\" from grafana.signup_contacts where $__timeFilter(created_at) and ${local.real_only}"
+      options     = local.this_vs_prev
+      pos         = { x = 0, y = 1, w = 8, h = 4 }
+    }
+    k2_interview = {
+      title       = "전화 인터뷰 신청"
+      description = "1분 후기에서 전화 인터뷰를 신청하고 번호를 남긴 수 / 기간 안 1분 후기 수."
+      type        = "stat"
+      sql         = "select count(*) filter (where interview = '신청') as \"신청\", count(*) as \"1분 후기\" from grafana.survey_contacts where $__timeFilter(created_at) and ${local.real_only}"
+      options     = local.this_vs_prev
+      pos         = { x = 8, y = 1, w = 8, h = 4 }
+    }
+    k3_reachable = {
+      title       = "지금 연락할 수 있는 사람"
+      description = "마케팅 동의 가입자 + 인터뷰 신청(예전 양식은 연락처 수집 동의) 후기. 1분 후기는 익명이라 같은 사람이 두 번 셀 수 있다."
+      type        = "stat"
+      sql         = <<-SQL
+        select (select count(*) from grafana.signup_contacts where marketing = '동의' and $__timeFilter(created_at) and ${local.real_only})
+             + (select count(*) from grafana.survey_contacts where can_contact and $__timeFilter(created_at) and ${local.real_only}) as "연락 가능"
+      SQL
+      options     = local.this_vs_prev
+      pos         = { x = 16, y = 1, w = 8, h = 4 }
+    }
+    k4_signups = {
+      title       = "가입자 연락처"
+      description = "최근 가입 순, 탈퇴 제외. 마케팅 수신: 동의(설정 켜짐 + 동의 기록), 미동의, 확인 필요(동의 기록 없이 예전 기본값으로 켜짐), 기록 없음(9월 초 이전 가입). 홍보 연락은 '동의'만. 화면을 캡처해 밖에 보낼 때는 연락처를 가린다."
+      type        = "table"
+      sql         = <<-SQL
+        select to_char(created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD') as "가입일", role as "역할", name as "이름", email as "이메일",
+               case when email_verified then '인증' else '-' end as "이메일 인증", marketing as "마케팅 수신", work_phone as "업무 전화"
+        from grafana.signup_contacts where $__timeFilter(created_at) and ${local.real_only} and ${local.contact_ok_signup}
+        order by created_at desc
+      SQL
+      overrides = [
+        { matcher = { id = "byName", options = "마케팅 수신" }, properties = [{ id = "mappings", value = local.marketing_colors }, { id = "custom.cellOptions", value = { type = "color-text" } }] },
+        { matcher = { id = "byName", options = "이메일" }, properties = [{ id = "custom.width", value = 260 }] },
+      ]
+      pos = { x = 0, y = 5, w = 24, h = 10 }
+    }
+    k5_surveys = {
+      title       = "1분 후기 답 · 인터뷰 신청"
+      description = "최근 후기 순. 즐거움은 지금 양식의 답, 예전 양식은 몰입 점수(5점). 전화는 인터뷰를 신청할 때 남긴 번호(예전 양식은 체험단 안내 연락처). 인터뷰 연락은 '신청'한 번호로만 한다."
+      type        = "table"
+      sql         = <<-SQL
+        select to_char(created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI') as "시각", interview as "인터뷰", phone as "전화", email as "이메일",
+               experienced_by as "누가", child_age_band as "아이 나이", enjoyment as "즐거움", help_needed as "도움", best_aspect as "가장 좋았던 점",
+               disruptions as "불편", top_priority as "개선 의견", retry_interest as "다음 이용", one_line_review as "한 문장 소개", review_usage_consent as "소개 공개"
+        from grafana.survey_contacts where $__timeFilter(created_at) and ${local.real_only} and ${local.contact_ok_survey}
+        order by created_at desc
+      SQL
+      overrides = [
+        { matcher = { id = "byName", options = "인터뷰" }, properties = [{ id = "mappings", value = local.interview_colors }, { id = "custom.cellOptions", value = { type = "color-text" } }] },
+        { matcher = { id = "byName", options = "전화" }, properties = [{ id = "custom.width", value = 130 }] },
+      ]
+      pos = { x = 0, y = 15, w = 24, h = 12 }
+    }
+  }
+
   # `데이터` 변수 - 실제만(real)이면 테스트 표시된 행을 뺀다.
   real_only = "(not is_test or '$data' = 'all')"
   # 대시보드 기간과 같은 길이의 직전 기간 시작 시각.
@@ -342,7 +423,7 @@ resource "grafana_dashboard" "user_responses" {
   config_json = jsonencode({
     uid           = "qstory-user-responses"
     title         = "Q-Story 사용자 응답"
-    description   = "출시 알림·가입·1분 후기·협업 문의를 문항별로 보고, 영업용 연락 목록을 본다. 기본은 테스트 입력 제외."
+    description   = "맨 위에서 연락할 사람(가입자·1분 후기 인터뷰 신청)을 보고, 아래에서 출시 알림·가입·1분 후기·협업 문의를 문항별로 본다. 기본은 테스트 입력 제외."
     tags          = ["qstory", "growth", "responses"]
     timezone      = "Asia/Seoul"
     schemaVersion = 39
@@ -358,16 +439,55 @@ resource "grafana_dashboard" "user_responses" {
           { text = "실제만", value = "real", selected = true },
           { text = "전체(테스트 포함)", value = "all", selected = false },
         ]
+        }, {
+        name    = "contact"
+        label   = "연락"
+        type    = "custom"
+        query   = "전체 : all,연락 가능만 : ok"
+        current = { text = "전체", value = "all" }
+        options = [
+          { text = "전체", value = "all", selected = true },
+          { text = "연락 가능만", value = "ok", selected = false },
+        ]
       }]
     }
     panels = concat(
+      [{
+        id        = 300
+        type      = "row"
+        title     = "연락할 사람 - 가입자 · 1분 후기 인터뷰"
+        collapsed = false
+        panels    = []
+        gridPos   = { x = 0, y = 0, w = 24, h = 1 }
+      }],
+      [for index, key in keys(local.contact_queries) : {
+        id          = 200 + index
+        type        = local.contact_queries[key].type
+        title       = local.contact_queries[key].title
+        description = local.contact_queries[key].description
+        datasource  = local.pg
+        gridPos     = local.contact_queries[key].pos
+        options     = try(local.contact_queries[key].options, {})
+        fieldConfig = {
+          defaults  = { noValue = "0", custom = {} }
+          overrides = try(local.contact_queries[key].overrides, [])
+        }
+        targets = [{
+          refId      = "A"
+          datasource = local.pg
+          rawQuery   = true
+          editorMode = "code"
+          format     = "table"
+          rawSql     = local.contact_queries[key].sql
+        }]
+      }],
       [for index, key in keys(local.response_rows) : {
         id        = 100 + index
         type      = "row"
         title     = local.response_rows[key].title
         collapsed = false
         panels    = []
-        gridPos   = { x = 0, y = local.response_rows[key].y, w = 24, h = 1 }
+        gridPos   = { x = 0, y = local.response_rows[key].y + local.contact_offset, w = 24, h = 1 }
       }],
       [for index, key in keys(local.response_queries) : {
         id          = index + 1
@@ -375,7 +495,7 @@ resource "grafana_dashboard" "user_responses" {
         title       = local.response_queries[key].title
         description = local.response_queries[key].description
         datasource  = local.pg
-        gridPos     = local.response_queries[key].pos
+        gridPos     = merge(local.response_queries[key].pos, { y = local.response_queries[key].pos.y + local.contact_offset })
         options     = try(local.response_queries[key].options, {})
         fieldConfig = {
           defaults  = merge({ noValue = "0", custom = try(local.response_queries[key].custom, {}) }, try(local.response_queries[key].defaults, {}))
