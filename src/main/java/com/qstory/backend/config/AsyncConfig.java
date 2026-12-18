@@ -113,4 +113,21 @@ public class AsyncConfig {
         executor.initialize();
         return executor;
     }
+
+    /**
+     * 관리자 화면 회원 메일 한 번에 보내기 전용 풀(AdminMailService). 한 통씩 0.1초 간격으로 오래 돌기 때문에 기사 PDF·계정 메일 풀과 나눈다.
+     * 한 번에 하나만 돈다(서비스가 보내는 중이면 새로 시작하지 않는다).
+     */
+    @Bean
+    public Executor adminMailExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(1);
+        executor.setQueueCapacity(5);
+        executor.setThreadNamePrefix("admin-mail-");
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(30);
+        executor.initialize();
+        return executor;
+    }
 }

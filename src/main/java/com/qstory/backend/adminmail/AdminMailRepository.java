@@ -1,0 +1,122 @@
+package com.qstory.backend.adminmail;
+
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+/**
+ * 회원 메일 받는 사람 목록과 틀·보낸 기록(166-admin-mail.sql).
+ *
+ * <p>받는 사람은 탈퇴하지 않은 고객 계정(보호자·선생님·원장)이다. 이메일은 email 칸, 없으면 이메일 모양 아이디(9월 초 이전 계정)를 쓴다.
+ * 같은 주소는 한 번만 보낸다. 마케팅 수신은 지금 설정이 켜져 있고 동의 기록도 있어야 한다(그라파나 164 뷰의 '동의'와 같은 기준).
+ */
+@Repository
+public class AdminMailRepository {
+
+    public record Recipient(String name, String email) {}
+    public record Template(String subject, String body, boolean enabled, String imageType, byte[] image, Instant updatedAt) {}
+    public record Campaign(UUID id, String audience, String subject, boolean hasImage, int recipientCount, int sentCount,
+                           int failedCount, String status, Instant createdAt, Instant finishedAt) {}
+
+    private static final String RECIPIENTS = """
+            select distinct on (lower(t.email)) t.name, t.email from (
+                select u.display_name as name,
+                       coalesce(nullif(trim(u.email), ''), case when u.login_id like '%%@%%' then u.login_id end) as email
+                from public.app_user u
+                left join public.notification_settings ns on ns.user_id = u.id
+                where u.role in ('PARENT', 'TUTOR', 'DIRECTOR')
+                  and u.deleted_at is null
+                  %s
+            ) t
+            where t.email like '%%_@_%%' and t.email not like '%%@deleted.invalid'
+            order by lower(t.email)
+            """;
+    private static final String MARKETING_ONLY = """
+            and coalesce(ns.marketing_enabled, false)
+                  and exists (select 1 from public.user_consent c
+                              where c.user_id = u.id and c.consent_type = 'MARKETING' and c.agreed)
+            """;
+
+    private final JdbcTemplate jdbc;
+
+    public AdminMailRepository(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    public List<Recipient> recipients(MailAudience audience) {
+        String sql = RECIPIENTS.formatted(audience == MailAudience.MARKETING ? MARKETING_ONLY : "");
+        return jdbc.query(sql, (rs, i) -> new Recipient(rs.getString("name"), rs.getString("email")));
+    }
+
+    /** 가입 안내 메일용 - 방금 가입한 고객 한 명. 이메일이 없으면 비어 있다. */
+    public Optional<Recipient> customer(UUID userId) {
+        String sql = """
+                select u.display_name as name,
+                       coalesce(nullif(trim(u.email), ''), case when u.login_id like '%@%' then u.login_id end) as email
+                from public.app_user u
+                where u.id = ? and u.role in ('PARENT', 'TUTOR', 'DIRECTOR') and u.deleted_at is null
+                """;
+        return jdbc.query(sql, (rs, i) -> new Recipient(rs.getString("name"), rs.getString("email")), userId).stream()
+                .filter(r -> r.email() != null && r.email().matches(".+@.+") && !r.email().endsWith("@deleted.invalid"))
+                .findFirst();
+    }
+
+    public Optional<Template> template(String key) {
+        return jdbc.query("select subject, body, enabled, image_type, image, updated_at from public.mail_template where template_key = ?",
+                (rs, i) -> new Template(rs.getString("subject"), rs.getString("body"), rs.getBoolean("enabled"),
+                        rs.getString("image_type"), rs.getBytes("image"), rs.getTimestamp("updated_at").toInstant()),
+                key).stream().findFirst();
+    }
+
+    public void saveTemplate(String key, String subject, String body, boolean enabled, byte[] image, String imageType, UUID by) {
+        jdbc.update("""
+                insert into public.mail_template (template_key, subject, body, enabled, image, image_type, updated_by, updated_at)
+                values (?, ?, ?, ?, ?, ?, ?, now())
+                on conflict (template_key) do update set subject = excluded.subject, body = excluded.body,
+                    enabled = excluded.enabled, image = excluded.image, image_type = excluded.image_type,
+                    updated_by = excluded.updated_by, updated_at = now()
+                """, key, subject, body, enabled, image, imageType, by);
+    }
+
+    /** 보내는 중인 메일이 있으면 true. 서버가 재시작돼 멈춘 기록이 계속 막지 않게 최근 2시간만 본다. */
+    public boolean sendingInProgress() {
+        Boolean busy = jdbc.queryForObject("""
+                select exists (select 1 from public.mail_campaign
+                               where status = 'SENDING' and created_at > now() - interval '2 hours')
+                """, Boolean.class);
+        return Boolean.TRUE.equals(busy);
+    }
+
+    public UUID createCampaign(MailAudience audience, String subject, String body, boolean hasImage, int recipients, UUID by) {
+        return jdbc.queryForObject("""
+                insert into public.mail_campaign (audience, subject, body, has_image, recipient_count, created_by)
+                values (?, ?, ?, ?, ?, ?) returning id
+                """, UUID.class, audience.name(), subject, body, hasImage, recipients, by);
+    }
+
+    public void progress(UUID id, int sent, int failed) {
+        jdbc.update("update public.mail_campaign set sent_count = ?, failed_count = ? where id = ?", sent, failed, id);
+    }
+
+    public void finish(UUID id, int sent, int failed) {
+        jdbc.update("update public.mail_campaign set sent_count = ?, failed_count = ?, status = 'DONE', finished_at = now() where id = ?",
+                sent, failed, id);
+    }
+
+    public List<Campaign> recentCampaigns(int limit) {
+        return jdbc.query("""
+                select id, audience, subject, has_image, recipient_count, sent_count, failed_count, status, created_at, finished_at
+                from public.mail_campaign order by created_at desc limit ?
+                """, (rs, i) -> new Campaign(rs.getObject("id", UUID.class), rs.getString("audience"), rs.getString("subject"),
+                rs.getBoolean("has_image"), rs.getInt("recipient_count"), rs.getInt("sent_count"), rs.getInt("failed_count"),
+                rs.getString("status"), rs.getTimestamp("created_at").toInstant(), instant(rs.getTimestamp("finished_at"))), limit);
+    }
+
+    private static Instant instant(Timestamp t) {
+        return t == null ? null : t.toInstant();
+    }
+}

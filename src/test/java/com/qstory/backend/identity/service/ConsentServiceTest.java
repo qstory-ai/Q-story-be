@@ -187,4 +187,14 @@ class ConsentServiceTest {
         assertThrows(ApiException.class, () -> service.record(caller, new ConsentRecordRequest("MYPAGE", List.of())));
         verify(consents, never()).saveAll(any());
     }
+
+    @Test
+    void customerSignupAnnouncesWelcomeMail() {
+        var events = mock(org.springframework.context.ApplicationEventPublisher.class);
+        service.setEventPublisher(events);
+        when(settings.findById(any())).thenReturn(java.util.Optional.empty());
+        AppUser tutor = AppUser.builder().id(UUID.randomUUID()).role(Role.TUTOR).build();
+        service.recordSignup(tutor, new ConsentPayload("2026-10-v2", true, true, false, true, true), "SIGNUP");
+        verify(events).publishEvent(new CustomerSignedUpEvent(tutor.getId()));
+    }
 }
