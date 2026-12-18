@@ -447,7 +447,7 @@ public class ActivityWorkController {
         String title, body;
         if (author) {
             var book = ai.generateAuthorBook(story.title(), context.facts(story), sceneTitle(storyId, input.selection()),
-                    input.notes(), RequestDeadline.startingNow(config.requestTimeoutMs()));
+                    input.notes(), authorText(storyId, "bookGuide"), RequestDeadline.startingNow(config.requestTimeoutMs()));
             panels = panelMaps(book.panels());
             title = book.title();
             body = String.join("\n\n", book.panels().stream().map(OpenRouterClient.AuthorPanel::text).toList());
@@ -485,6 +485,11 @@ public class ActivityWorkController {
             vars.put("owner", "꼬마 건축가");
         putIfIssued(result, issue(input.activity(), CredentialService.LICENSE, story, attribution, id, vars));
         return result;
+    }
+
+    /** 이 책 동화작가 문구(AUTHOR)의 글 하나. 문구 서비스가 없거나(테스트) 값이 없으면 null. */
+    private String authorText(String storyId, String key) {
+        return content == null ? null : AuthorPlanController.copyText(content.resolve(storyId), key);
     }
 
     /** 이어 간 장면 이름. ENDING이거나 모르는 장면이면 null(프롬프트가 "이야기의 마지막"으로 채운다). */
