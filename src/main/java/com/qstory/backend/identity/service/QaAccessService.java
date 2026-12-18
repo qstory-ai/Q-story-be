@@ -94,7 +94,9 @@ public class QaAccessService {
         return Account.of(users.save(user));
     }
 
-    private AppUser requireManager() {
+    /** 관리자 화면(계정 승인, 회원 메일) 공통 권한 확인. STAFF이거나 승인된 계정 관리자여야 한다. */
+    @Transactional(readOnly = true)
+    public AppUser requireManager() {
         AppUser user = activeCaller();
         if (user.getRole() != Role.STAFF && !(user.isQaAccountManager() && user.getQaAccessStatus() == QaAccessStatus.APPROVED)) {
             throw ApiException.contractError(ErrorCode.FORBIDDEN, "관리자만 가입 신청을 관리할 수 있어요.", 403);
