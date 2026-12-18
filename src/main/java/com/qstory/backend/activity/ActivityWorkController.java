@@ -457,6 +457,7 @@ public class ActivityWorkController {
             title = work.path("title").asText(); body = work.path("body").asText();
             // QA 12-15: 그림 설명에서만 지우던 유명 캐릭터 이름이 로봇 이름("…출동하는 아이언맨 로봇")과 자격증에 남았다.
             title = FranchiseNames.scrubKorean(title); body = FranchiseNames.scrubKorean(body);
+            title = OpenRouterClient.workTitle(title);
         }
         var result = new LinkedHashMap<String, Object>();
         result.put("title", title); result.put("body", body);

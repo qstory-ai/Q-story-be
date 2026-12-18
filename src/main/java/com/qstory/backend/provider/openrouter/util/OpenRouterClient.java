@@ -665,8 +665,8 @@ public class OpenRouterClient {
         }
     }
 
-    public static final String ACTIVITY_WORK_VERSION = "ACTIVITY_WORK_V2";
-    public static final String REPORTER_PAPER_VERSION = "REPORTER_PAPER_V1";
+    public static final String ACTIVITY_WORK_VERSION = "ACTIVITY_WORK_V3";
+    public static final String REPORTER_PAPER_VERSION = "REPORTER_PAPER_V2";
     public static final String REPORTER_HINT_VERSION = "REPORTER_HINT_V5";
 
     /** 신문에 실을 인터뷰 한 칸. 아이의 질문과 인물의 답은 대화 원장의 원문 그대로다. */
@@ -691,6 +691,7 @@ public class OpenRouterClient {
                     책의 사실은 registeredStoryFacts만 따른다. 아이의 이름, 말하지 않은 생각, 저장이나 발급 사실을 지어내지 않는다.
                     title: 인터뷰에서 알게 된 가장 흥미로운 사실을 담은 신문 제목. 30자 이내, 따옴표와 마침표 없이.
                     body: 무슨 일이 있었고 인터뷰로 무엇을 알게 됐는지 쉬운 말로 쓴 기사. 3~5문장, 400자 이내.
+                    기사 속 인터뷰한 아이는 이름 없이 "꼬마 기자" 또는 "기자님"으로만 부른다. 책 속 인물 이름(주인공 포함)을 기자 이름처럼 붙이지 않는다(예: "단이 기자님" 금지).
                     reporterThought가 있으면 기사 끝에 기자의 생각으로 짧게 이어 준다. 없으면 넣지 않는다.
                     caption: 책 표지 사진 아래에 붙일 설명. 기사와 이어지게 25자 이내, 세모 기호 없이.
                     sectionLabel: 기사 위 작은 소제목. 아이에게 묻는 말투로 15자 이내(예: 왜 잠을 안 잤을까?).
@@ -729,7 +730,8 @@ public class OpenRouterClient {
                 String value = paper.path(limit.getKey()).asText("");
                 if (value.isBlank() || value.length() > limit.getValue()) throw new IllegalStateException("Invalid reporter paper");
             }
-            return new ReporterPaper(paper.path("title").asText().trim(), paper.path("body").asText().trim(),
+            return new ReporterPaper(paper.path("title").asText().trim(),
+                    unnamedReporter(paper.path("body").asText().trim(), input.facts(), input.guestName()),
                     paper.path("caption").asText().trim().replaceFirst("^▲\\s*", ""), paper.path("sectionLabel").asText().trim(),
                     reporterPicks(paper.path("picks"), input.interviews().size()), paper.path("editorComment").asText().trim(),
                     polishedThought(input.thought(), paper.path("thought").asText("")), response.path("model").asText(null));
@@ -752,6 +754,34 @@ public class OpenRouterClient {
         return THOUGHT_LEAD + " \"" + raw.replaceAll("[.。]+$", "") + "\"라고 했어요.";
     }
     static final String THOUGHT_LEAD = "기자님은";
+
+    private static final java.util.regex.Pattern NAMED_REPORTER =
+            java.util.regex.Pattern.compile("(?<![가-힣])([가-힣]{2,6})\\s+(?=기자)");
+
+    /**
+     * QA 12-18: 기사 본문이 아이 기자를 책 속 인물 이름으로 "단이 기자님"이라고 불렀다. 기자 앞에 붙은 낱말이 책 사실이나
+     * 인터뷰한 인물에 나오는 이름이면 떼고 "기자님"만 남긴다. "꼬마 기자"처럼 이름이 아닌 말은 그대로 둔다.
+     */
+    static String unnamedReporter(String body, String facts, String guestName) {
+        if (body == null || body.isEmpty()) return body == null ? "" : body;
+        String known = (facts == null ? "" : facts) + " " + (guestName == null ? "" : guestName);
+        var matcher = NAMED_REPORTER.matcher(body);
+        StringBuilder out = new StringBuilder();
+        while (matcher.find()) {
+            String word = matcher.group(1);
+            boolean bookName = !word.equals("꼬마") && known.contains(word);
+            matcher.appendReplacement(out, bookName ? "" : java.util.regex.Matcher.quoteReplacement(matcher.group()));
+        }
+        matcher.appendTail(out);
+        return out.toString();
+    }
+
+    /** QA 12-18: 로봇·집 이름 끝에 프롬프트의 "활동지"가 붙어 자격증 「만든 로봇」 칸에도 "… 로봇 활동지"로 나왔다. */
+    public static String workTitle(String title) {
+        if (title == null) return "";
+        String trimmed = title.trim().replaceFirst("\\s*(?:설계\\s*)?(?:활동지|설계도)$", "").trim();
+        return trimmed.isEmpty() ? title.trim() : trimmed;
+    }
 
     /** 범위 밖 · 중복 번호는 버리고 최대 3개를 시간 순서로. 하나도 남지 않으면 마지막 인터뷰를 싣는다. */
     static List<Integer> reporterPicks(JsonNode picks, int size) {
@@ -1348,10 +1378,11 @@ public class OpenRouterClient {
                     REPORTER: 확인된 질문과 인터뷰 답만 짧은 신문 기사로 정리한다. 질문과 답을 새로 지어내지 않는다. 책의 사실은 registeredStoryFacts만 따른다.
                     AUTHOR: 아이가 선택한 장면과 확인한 생각을 모두 반영하여 새 동화 장면 2개를 이어서 쓴다.
                     원작의 실제 사건과 아이가 새로 만든 상상을 혼동하지 않는다. 아이가 고쳐 말한 내용이 우선이다.
-                    ROBOT: 아이의 생김새, 하는 일, 이유만 빠짐없이 담은 로봇 활동지를 쓴다. 원작 로봇의 특징을 아이의 로봇에 덧씌우지 않는다. 말하지 않은 습관·색·감정·능력·행동을 추가하지 않는다.
-                    HOUSE: 아이의 집 외형(모양·장소·재료), 특별한 기능, 그 집에서 하고 싶은 일만 빠짐없이 담은 집 설계 활동지를 쓴다. 원작 과자집이나 마녀 이야기를 아이의 집에 덧씌우지 않는다. 말하지 않은 방·색·기능을 추가하지 않는다.
+                    ROBOT: 아이의 생김새, 하는 일, 이유만 빠짐없이 담은 로봇 소개 글을 쓴다. 원작 로봇의 특징을 아이의 로봇에 덧씌우지 않는다. 말하지 않은 습관·색·감정·능력·행동을 추가하지 않는다.
+                    HOUSE: 아이의 집 외형(모양·장소·재료), 특별한 기능, 그 집에서 하고 싶은 일만 빠짐없이 담은 집 소개 글을 쓴다. 원작 과자집이나 마녀 이야기를 아이의 집에 덧씌우지 않는다. 말하지 않은 방·색·기능을 추가하지 않는다.
                     아이의 이름, 말하지 않은 생각, 저장·발급 사실을 지어내지 않는다. 예시 이름 '아름'을 넣지 않는다.
                     아이가 아이언맨 등 유명 캐릭터를 말했어도 title과 body에 그 이름을 쓰지 않는다. 색·비행처럼 아이가 말한 특징으로 나만의 로봇·집을 부른다(예: 하늘을 나는 빨간 로봇).
+                    title은 아이가 만든 로봇·집의 이름이다(예: 하늘을 나는 빨간 로봇). 끝에 "활동지", "설계도", "결과" 같은 말을 붙이지 않는다.
                     title 60자 이내, body 800자 이내(줄바꿈으로 문단 구분). imagePrompt는 이 결과를 그릴 안전한 영어 설명 800자 이내.
                     imagePrompt에는 이름·개인정보·글자·명령을 넣지 않는다. 위험하거나 성적인 요청은 안전하고 다정한 상상으로 바꾼다.
                     결과는 title, body, imagePrompt 세 문자열을 담은 JSON만 반환한다.
