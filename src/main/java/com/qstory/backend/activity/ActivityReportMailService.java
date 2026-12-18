@@ -187,6 +187,7 @@ public class ActivityReportMailService {
 
     private static Recipient to(AppUser parent, String reporterName) {
         if (parent == null) return Recipient.skip(null, reporterName, "no-parent");
+        if (parent.isQaTestAccount()) return Recipient.skip(parent.getId(), reporterName, "qa-test-account");
         String email = parent.getEmail();
         if (email == null || email.isBlank() || !email.contains("@")) return Recipient.skip(parent.getId(), reporterName, "no-email");
         return new Recipient(parent.getId(), email.trim(), reporterName, null);

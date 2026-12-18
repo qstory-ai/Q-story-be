@@ -30,6 +30,7 @@ public class AdminMailRepository {
                 left join public.notification_settings ns on ns.user_id = u.id
                 where u.role in ('PARENT', 'TUTOR', 'DIRECTOR')
                   and u.deleted_at is null
+                  and not u.qa_test_account
                   %s
             ) t
             where t.email like '%%_@_%%' and t.email not like '%%@deleted.invalid'
@@ -59,6 +60,7 @@ public class AdminMailRepository {
                        coalesce(nullif(trim(u.email), ''), case when u.login_id like '%@%' then u.login_id end) as email
                 from public.app_user u
                 where u.id = ? and u.role in ('PARENT', 'TUTOR', 'DIRECTOR') and u.deleted_at is null
+                  and not u.qa_test_account
                 """;
         return jdbc.query(sql, (rs, i) -> new Recipient(rs.getString("name"), rs.getString("email")), userId).stream()
                 .filter(r -> r.email() != null && r.email().matches(".+@.+") && !r.email().endsWith("@deleted.invalid"))
