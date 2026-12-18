@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 /**
@@ -31,6 +32,9 @@ import org.springframework.web.bind.annotation.*;
  *   <li>로그인하지 않았으면 데모 회차 중 betaSessionId가 맞는 것만. 회차 id만 알아서는 남의 대화를 못 읽는다.</li>
  * </ul>
  * 기록이 없거나 AI가 실패하면 "이야기의 마지막 뒤"에서 시작하는 기본 계획을 준다.
+ *
+ * <p>책이 장면 1을 정해 두었으면(AUTHOR.sceneOneId) AI는 장면을 고르지 않고 그 장면으로 첫 말과 질문만 만든다.
+ * HG는 기획서대로 2장(빵 조각) 장면을 바꾸는 활동이라 AI가 고른 회차에 붙으면 안 된다.
  */
 @RestController
 @RequestMapping("/v1/stories/{storyId}")
@@ -45,11 +49,19 @@ public class AuthorPlanController {
     private final OpenRouterClient ai;
     private final PlaySessionService playSessions;
     private final AppProperties config;
+    private final ActivityContentService content;
 
+    @Autowired
+    public AuthorPlanController(StoryRegistryService stories, ActivityContextService context, CurrentUserResolver users,
+            OpenRouterClient ai, PlaySessionService playSessions, AppProperties config, ActivityContentService content) {
+        this.stories = stories; this.context = context; this.users = users;
+        this.ai = ai; this.playSessions = playSessions; this.config = config; this.content = content;
+    }
+
+    /** 활동 문구 없이 만드는 테스트용 생성자. */
     public AuthorPlanController(StoryRegistryService stories, ActivityContextService context, CurrentUserResolver users,
             OpenRouterClient ai, PlaySessionService playSessions, AppProperties config) {
-        this.stories = stories; this.context = context; this.users = users;
-        this.ai = ai; this.playSessions = playSessions; this.config = config;
+        this(stories, context, users, ai, playSessions, config, null);
     }
 
     public record PlanRequest(UUID readingSessionId, UUID betaSessionId, UUID childId, UUID tutorStudentId) {}
@@ -63,19 +75,24 @@ public class AuthorPlanController {
             throw ApiException.contractError(ErrorCode.STORY_CONTEXT_NOT_ALLOWED, "이 이야기에는 없는 활동이에요.");
         List<Map<String, String>> scenes = context.scenes(storyId);
         List<AuthorMoment> moments = moments(readingTurns(story.storyId(), input, caller));
+        Map<String, Object> copy = content == null ? Map.of() : content.resolve(story.storyId());
+        String fixed = fixedScene(copy, scenes);
+        List<Map<String, String>> choices = fixed == null ? scenes
+                : scenes.stream().filter(scene -> fixed.equals(scene.get("id"))).toList();
 
         AuthorPlan plan = null;
         if (!moments.isEmpty()) {
             try {
-                plan = ai.generateAuthorPlan(story.title(), context.facts(story), scenes, moments,
+                plan = ai.generateAuthorPlan(story.title(), context.facts(story), choices, moments,
+                        fixed == null ? null : copyText(copy, "sceneOneGuide"),
                         RequestDeadline.startingNow(config.requestTimeoutMs()));
             } catch (RuntimeException error) {
                 log.warn("author-plan.failed storyId={} reason={}", story.storyId(), error.getClass().getSimpleName());
             }
         }
         boolean fromReading = plan != null;
-        if (plan == null) plan = fallback(story.title());
-        String sceneId = knownScene(plan.sceneId(), scenes);
+        if (plan == null) plan = fixed == null ? fallback(story.title()) : fixedFallback(story.title(), fixed, copy);
+        String sceneId = fixed != null ? fixed : knownScene(plan.sceneId(), scenes);
 
         var result = new LinkedHashMap<String, Object>();
         result.put("sceneId", sceneId);
@@ -164,6 +181,26 @@ public class AuthorPlanController {
         return new AuthorPlan(ActivityContextService.ENDING,
                 "「" + bookTitle + "」의 마지막 장면 기억나? 거기서 우리만의 새 이야기를 이어 보자!",
                 "이야기가 끝난 다음 날, 어떤 일이 생겼을까?");
+    }
+
+    /** 책이 정해 둔 장면 1(AUTHOR.sceneOneId). 값이 없거나 장면 목록에 없으면 null이라 AI가 고른다. */
+    static String fixedScene(Map<String, Object> copy, List<Map<String, String>> scenes) {
+        String id = copyText(copy, "sceneOneId");
+        return id != null && scenes.stream().anyMatch(scene -> id.equals(scene.get("id"))) ? id : null;
+    }
+
+    /** 장면이 정해진 책의 기본 계획. 책 문구(sceneOneRecap, sceneOneQuestion)가 없으면 일반 기본 계획의 말을 쓴다. */
+    static AuthorPlan fixedFallback(String bookTitle, String sceneId, Map<String, Object> copy) {
+        AuthorPlan base = fallback(bookTitle);
+        String recap = copyText(copy, "sceneOneRecap");
+        String question = copyText(copy, "sceneOneQuestion");
+        return new AuthorPlan(sceneId, recap == null ? base.recap() : recap, question == null ? base.question() : question);
+    }
+
+    /** 합친 활동 문구(ActivityContentService.resolve)에서 AUTHOR 글 하나. 없거나 비었으면 null. */
+    static String copyText(Map<String, Object> resolved, String key) {
+        if (resolved == null || !(resolved.get("AUTHOR") instanceof Map<?, ?> author)) return null;
+        return author.get(key) instanceof String value && !value.isBlank() ? value.strip() : null;
     }
 
     /** 목록에 없는 장면 id는 ENDING으로 바꾼다. */
