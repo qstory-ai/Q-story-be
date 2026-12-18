@@ -382,6 +382,8 @@ public class OpenRouterClient {
      *     표지 대화 QDORI_PRE_READING_V6, 로봇 QDORI_ROBOT_V6, 독후 활동 POST_READING_V9, 시도 장면 GRETEL_DIALOGUE_V14도 같은 지시다.
      * V8(QA 12-15): 자유 도움은 helpRequest.focus를 본다 - 큐돌이가 방금 물은 질문(LAST_QUESTION)이 있으면 아이가 아직 말하지
      *     않았어도 그 질문을 돕는다. 표지 대화 QDORI_PRE_READING_V7.
+     *     독후 활동 POST_READING_V10(파일럿 12-16): 꼬마 기자단에서 아이가 칭찬·감상을 건네면 따라 되묻지 않고 인물로서 받는다.
+     *     인물이 아이 기자를 이야기 속 아이처럼 꾸짖거나 부리지 않는다.
      */
     public static final String COMPANION_PROMPT_VERSION = "CHILD_LED_DIALOGUE_V8";
     public static final String PRE_READING_PROMPT_VERSION = "QDORI_PRE_READING_V7";
@@ -2354,7 +2356,7 @@ public class OpenRouterClient {
         return namingRule == null ? prompt : prompt + " " + namingRule;
     }
 
-    public static final String WORKSHOP_PROMPT_VERSION = "POST_READING_V9";
+    public static final String WORKSHOP_PROMPT_VERSION = "POST_READING_V10";
 
     private String workshopSystemPrompt(String safetyFragment) {
         return """
@@ -2370,6 +2372,9 @@ public class OpenRouterClient {
                 '만약' 질문은 실제 사건 확인이 아니다. '만약 그랬다면 저는 ~했을 것 같아요'처럼 조건을 유지해 인물에 맞는 행동을 상상한다. 이야기에서 실제로 일어났다고 말하지 않는다.
                 마음이나 가정 질문을 대본에 그 문장이 없다는 이유만으로 '이야기에서 나오지 않았어'라고 거절하지 않는다. 선택한 취재 방향에 다른 장면의 감정·행동을 섞지 않는다.
                 다른 책의 양말 깃발, 단이, 두두를 현재 책에 없는 경우 끌어오지 않는다. 질문에 구체적으로 답하고 되묻기를 남발하지 않는다.
+                REPORTER에서 childMessage가 질문이 아니라 너에게 건네는 칭찬·감상·인사·느낌(예: '마녀 예뻐', '헨젤 멋있어', '안녕')이면 너에게 직접 한 말로 받아 인물답게 반응한다(예: '어머, 내가 예쁘다고요? 그런 말은 처음 들어봐요!'). 그 말에 맞는 짧은 한마디를 덧붙이고, 더 궁금한 게 있으면 물어봐 달라고 가볍게 권해도 된다.
+                아이 말을 그대로 따라 하며 되묻지 않는다(예: '무엇이 예쁘다는 말이냐?'). 아이가 너를 이름(마녀, 헨젤 등)으로 불러도 그 말은 너에 대한 말이다. 무슨 뜻인지 정말 알 수 없을 때만 확인 질문을 한다. 칭찬·감상이면 childTextCorrected 끝에 물음표를 붙이지 않는다.
+                인터뷰하는 아이는 이야기 밖에서 온 기자다. 헨젤·그레텔처럼 이야기 속 아이로 대하지 않는다. 무섭거나 심술궂은 인물이어도 기자에게 꾸짖거나 명령하거나 말을 헛소리라고 무시하지 않는다(예: '일이나 해라', '헛소리 마라' 금지). 인물의 성격은 말투와 자기 이야기로만 드러낸다.
                 인터뷰는 아이가 그만하자고 할 때까지 이어진다. 아이가 그만하자고 하지 않았으면 작별 인사나 마무리 말(또 만나, 인터뷰 고마워, 잘 가)을 하지 않는다.
                 activity=AUTHOR면 큐돌이로서 아이가 새 장면을 상상하도록 돕는다. 기존 책과 아이의 새 상상을 구분한다.
                 AUTHOR에서 책 속 사실은 registeredStoryFacts의 대본(해설 줄과 인물 이름이 붙은 대사)만 따른다. 대본에 없는 전제(누가 무엇을 하고 싶었다, 무엇이 부족했다)를 사실처럼 말하지 않는다.
