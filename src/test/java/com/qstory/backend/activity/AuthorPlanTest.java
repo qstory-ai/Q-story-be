@@ -78,4 +78,36 @@ class AuthorPlanTest {
         assertThatThrownBy(() -> controller.recap("SLEEP", new AuthorPlanController.RecapRequest(" ", "과자 섬", "말")))
                 .isInstanceOf(ApiException.class);
     }
+
+    @Test void bookFixedSceneOneIsUsedEvenWithoutReadingRecord() {
+        // HG는 기획서대로 장면 1을 2장(빵 조각) 장면에 붙인다. 읽기 기록이 없어도 마지막 장면(ENDING)으로 가면 안 된다.
+        var manifest = new StoryManifest("HG", "hg", "헨젤과 그레텔", "v1", "INTERNAL", "p1", "r1", "n1", Map.of(), "c1",
+                new java.util.LinkedHashMap<>(), false, null, null, null, new StoryCatalogExtras(null, List.of(), List.of("AUTHOR"), List.of()));
+        var registry = mock(StoryRegistryService.class); var ai = mock(OpenRouterClient.class);
+        var context = mock(ActivityContextService.class); var content = mock(ActivityContentService.class);
+        when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
+                .thenReturn(new StoryRegistryService.ResolvedCompanionContext(manifest, "AUTHOR", "HG-SPK-NARRATOR", List.of(), List.of(), List.of(), null, null));
+        when(context.scenes("HG")).thenReturn(List.of(
+                Map.of("id", "HG-F01", "title", "숲에 남겨진 남매"), Map.of("id", "HG-F02", "title", "사라진 빵 조각"),
+                Map.of("id", "HG-F07", "title", "집 앞에서")));
+        when(content.resolve("HG")).thenReturn(Map.of("AUTHOR", Map.of("sceneOneId", "HG-F02",
+                "sceneOneRecap", "빵 조각 장면 기억나?", "sceneOneQuestion", "무엇으로 길을 표시할까?")));
+        var controller = new AuthorPlanController(registry, context, mock(CurrentUserResolver.class), ai,
+                mock(PlaySessionService.class), mock(AppProperties.class), content);
+        var result = controller.plan("HG", null);
+        assertThat(result).containsEntry("sceneId", "HG-F02").containsEntry("sceneTitle", "사라진 빵 조각")
+                .containsEntry("recap", "빵 조각 장면 기억나?").containsEntry("question", "무엇으로 길을 표시할까?")
+                .containsEntry("fromReading", false);
+    }
+
+    @Test void fixedSceneMustExistInTheBook() {
+        List<Map<String, String>> scenes = List.of(Map.of("id", "HG-F02", "title", "사라진 빵 조각"));
+        assertThat(AuthorPlanController.fixedScene(Map.of("AUTHOR", Map.of("sceneOneId", "HG-F02")), scenes)).isEqualTo("HG-F02");
+        assertThat(AuthorPlanController.fixedScene(Map.of("AUTHOR", Map.of("sceneOneId", "NOPE")), scenes)).isNull();
+        assertThat(AuthorPlanController.fixedScene(Map.of(), scenes)).isNull();
+        assertThat(AuthorPlanController.copyText(Map.of("AUTHOR", Map.of("bookGuide", "  ")), "bookGuide")).isNull();
+        var plan = AuthorPlanController.fixedFallback("헨젤과 그레텔", "HG-F02", Map.of());
+        assertThat(plan.sceneId()).isEqualTo("HG-F02");
+        assertThat(plan.recap()).contains("「헨젤과 그레텔」");
+    }
 }

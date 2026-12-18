@@ -291,7 +291,7 @@ class ActivityWorkTest {
         when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
                 .thenReturn(new StoryRegistryService.ResolvedCompanionContext(story(), "AUTHOR", "SLEEP-SPK-NARRATOR", List.of(), List.of(), List.of(), null, null));
         when(context.facts(any())).thenReturn("실제 책 대본"); when(config.requestTimeoutMs()).thenReturn(40_000L);
-        when(ai.generateAuthorBook(anyString(), eq("실제 책 대본"), isNull(), eq(List.of("초록 날개로 달에 갔어")), any()))
+        when(ai.generateAuthorBook(anyString(), eq("실제 책 대본"), isNull(), eq(List.of("초록 날개로 달에 갔어")), isNull(), any()))
                 .thenReturn(new OpenRouterClient.AuthorBook("달 여행", List.of(
                         new OpenRouterClient.AuthorPanel(null, "로봇이 잠자리에 들었어."),
                         new OpenRouterClient.AuthorPanel(0, "초록 날개로 달에 갔어.")), "A green winged robot on the moon"));
@@ -342,7 +342,7 @@ class ActivityWorkTest {
         when(registry.resolveCompanionChatContext(anyString(), anyString(), isNull(), isNull()))
                 .thenReturn(new StoryRegistryService.ResolvedCompanionContext(story(), "AUTHOR", "SLEEP-SPK-NARRATOR", List.of(), List.of(), List.of(), null, null));
         when(context.facts(any())).thenReturn("대본"); when(config.requestTimeoutMs()).thenReturn(40_000L);
-        when(ai.generateAuthorBook(anyString(), anyString(), any(), anyList(), any()))
+        when(ai.generateAuthorBook(anyString(), anyString(), any(), anyList(), any(), any()))
                 .thenReturn(new OpenRouterClient.AuthorBook("빨래섬", List.of(new OpenRouterClient.AuthorPanel(0, "빨래섬에 갔어.")), "laundry island"));
         UUID session = UUID.randomUUID();
         var last = com.qstory.backend.realtimeimage.entity.RealtimeImage.builder().imageUrl("https://cdn/turn-2.jpg").build();
