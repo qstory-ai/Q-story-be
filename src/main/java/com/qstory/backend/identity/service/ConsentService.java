@@ -19,6 +19,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,6 +44,7 @@ public class ConsentService {
     private final UserConsentRepository consentRepository;
     private final NotificationSettingsRepository notificationSettingsRepository;
     private final OrganizationRepository organizationRepository;
+    private ApplicationEventPublisher events;
 
     public ConsentService(
             UserConsentRepository consentRepository, NotificationSettingsRepository notificationSettingsRepository,
@@ -49,6 +52,12 @@ public class ConsentService {
         this.consentRepository = consentRepository;
         this.notificationSettingsRepository = notificationSettingsRepository;
         this.organizationRepository = organizationRepository;
+    }
+
+    /** 가입 안내 메일(adminmail)이 가입 완료를 받는다. 단위 테스트처럼 없으면 알리지 않는다. */
+    @Autowired(required = false)
+    void setEventPublisher(ApplicationEventPublisher events) {
+        this.events = events;
     }
 
     /**
@@ -94,6 +103,10 @@ public class ConsentService {
                     .marketingEnabled(consents.marketing())
                     .updatedAt(now)
                     .build());
+        }
+        Role role = user.getRole();
+        if (events != null && (role == Role.PARENT || role == Role.TUTOR || role == Role.DIRECTOR)) {
+            events.publishEvent(new CustomerSignedUpEvent(user.getId()));
         }
     }
 
