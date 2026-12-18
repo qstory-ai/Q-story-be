@@ -59,6 +59,10 @@ public class PaymentService {
         requirePaymentConfigured();
         AppUser user = userRepository.findByIdAndDeletedAtIsNull(caller.userId())
                 .orElseThrow(() -> ApiException.contractError(ErrorCode.UNAUTHENTICATED, "로그인이 필요해요.", 401));
+        // QA 공용 테스트 계정은 토스 테스트 키(test_)일 때만 결제창까지 간다. 운영 라이브 키에서는 실제 돈이 나간다.
+        if (user.isQaTestAccount() && !config.payments().toss().secretKey().startsWith("test_")) {
+            throw ApiException.contractError(ErrorCode.FORBIDDEN, "QA 테스트 계정은 실제 결제를 할 수 없어요. 결제 직전까지만 확인해 주세요.", 403);
+        }
         PaymentOrderTarget target = request.target();
         Organization organization = null;
         int amount;
