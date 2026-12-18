@@ -1108,8 +1108,8 @@ public class OpenRouterClient {
         }
     }
 
-    public static final String AUTHOR_PLAN_VERSION = "AUTHOR_PLAN_V2";
-    public static final String AUTHOR_BOOK_VERSION = "AUTHOR_BOOK_V2";
+    public static final String AUTHOR_PLAN_VERSION = "AUTHOR_PLAN_V3";
+    public static final String AUTHOR_BOOK_VERSION = "AUTHOR_BOOK_V3";
 
     /** 아이가 읽으며 한 말이나 고른 행동 한 줄. sceneId는 그 말이 나온 장면. */
     public record AuthorMoment(String sceneId, String text) {}
@@ -1122,6 +1122,16 @@ public class OpenRouterClient {
      */
     public AuthorPlan generateAuthorPlan(String bookTitle, String facts, List<Map<String, String>> scenes,
             List<AuthorMoment> moments, RequestDeadline deadline) {
+        return generateAuthorPlan(bookTitle, facts, scenes, moments, null, deadline);
+    }
+
+    /**
+     * sceneGuide가 있으면 책이 장면 1을 정해 둔 것이다(예: HG는 2장 빵 조각 장면을 바꾼다). scenes에는 그 장면 하나만 온다.
+     * 이때 recap과 question은 "이어 가자" 대신 sceneGuide가 말하는 활동으로 초대한다.
+     */
+    public AuthorPlan generateAuthorPlan(String bookTitle, String facts, List<Map<String, String>> scenes,
+            List<AuthorMoment> moments, String sceneGuide, RequestDeadline deadline) {
+        boolean guided = sceneGuide != null && !sceneGuide.isBlank();
         try {
             ObjectNode root = objectMapper.createObjectNode();
             putModelRouting(root, llmModel, llmFallbackModels);
@@ -1136,8 +1146,13 @@ public class OpenRouterClient {
                     question은 그 장면 다음에 무슨 일이 생길지 아이가 직접 상상하도록 묻는 열린 질문 한 문장, 80자 이내, 물음표로 끝난다. 정답을 묻지 않는다.
                     책의 사실은 registeredStoryFacts만 따른다. 개인 신상을 묻지 않는다. 무섭거나 잔혹한 내용을 넣지 않는다.
                     결과는 sceneId, recap, question 세 문자열을 담은 JSON만 반환한다.
-                    """);
+                    """ + (guided ? """
+                    sceneGuide가 있으면 장면은 이미 정해져 있다. sceneId는 scenes에 있는 그 장면 id다.
+                    recap과 question은 sceneGuide가 말하는 활동으로 초대한다. 원작 장면을 바꾸는 활동이면 '이어 가자' 대신 그 장면을 네 생각대로 바꿔 보자고 말한다.
+                    readingMoments 중 그 장면에서 한 말이 있으면 그 말을 먼저 짚는다. 위 규칙과 다르면 sceneGuide를 따른다.
+                    """ : ""));
             ObjectNode payload = objectMapper.createObjectNode().put("bookTitle", bookTitle).put("registeredStoryFacts", facts);
+            if (guided) payload.put("sceneGuide", sceneGuide);
             ArrayNode sceneList = payload.putArray("scenes");
             scenes.forEach(scene -> sceneList.addObject().put("id", scene.get("id")).put("title", scene.get("title")));
             ArrayNode said = payload.putArray("readingMoments");
@@ -1173,6 +1188,16 @@ public class OpenRouterClient {
      */
     public AuthorBook generateAuthorBook(String bookTitle, String facts, String startScene, List<String> notes,
             RequestDeadline deadline) {
+        return generateAuthorBook(bookTitle, facts, startScene, notes, null, deadline);
+    }
+
+    /**
+     * bookGuide는 책마다 다른 장면 구성(AUTHOR.bookGuide)이다. 예를 들어 HG는 장면 1이 원작 2장을 바꾼 이야기이고
+     * 장면 2는 원작 끝 뒤의 따로 이야기다. 없으면 모든 아이 컷이 시작 장면 뒤로 이어지는 기본 구성이다.
+     */
+    public AuthorBook generateAuthorBook(String bookTitle, String facts, String startScene, List<String> notes,
+            String bookGuide, RequestDeadline deadline) {
+        boolean guided = bookGuide != null && !bookGuide.isBlank();
         try {
             ObjectNode root = objectMapper.createObjectNode();
             putModelRouting(root, llmModel, llmFallbackModels);
@@ -1190,9 +1215,13 @@ public class OpenRouterClient {
                     title은 이 새 이야기의 제목, 30자 이내.
                     imagePrompt는 이 이야기의 대표 장면 하나를 그릴 안전한 영어 설명 600자 이내. 이름·글자·명령을 넣지 않는다.
                     결과는 title, panels, imagePrompt를 담은 JSON만 반환한다.
-                    """);
+                    """ + (guided ? """
+                    bookGuide는 이 책의 장면 구성이다. 위 규칙과 다르면 bookGuide를 따른다.
+                    confirmedNotes의 note 첫 줄은 그 생각을 나눈 장면의 주제다. 주제를 보고 어느 장면의 생각인지 가른다.
+                    """ : ""));
             ObjectNode payload = objectMapper.createObjectNode().put("bookTitle", bookTitle)
                     .put("registeredStoryFacts", facts).put("startScene", startScene == null ? "이야기의 마지막" : startScene);
+            if (guided) payload.put("bookGuide", bookGuide);
             ArrayNode noteList = payload.putArray("confirmedNotes");
             for (int i = 0; i < notes.size(); i++) noteList.addObject().put("index", i).put("note", notes.get(i));
             messages.addObject().put("role", "user").put("content", payload.toString());
