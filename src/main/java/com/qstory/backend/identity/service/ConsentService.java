@@ -110,6 +110,15 @@ public class ConsentService {
         }
     }
 
+    /** 가입 뒤 마케팅 수신 동의 문구(새 동화·이벤트 소식 받기) 버전 - 마이페이지·동화 완주 뒤 안내에서 켜고 끈 기록에 붙는다. */
+    public static final String MARKETING_OPTIN_VERSION = "2026-12-v1";
+
+    /** 가입 뒤 마케팅 수신을 켜거나 끈 이력을 한 줄 남긴다(동의·철회 모두). */
+    @Transactional
+    public void recordMarketingChange(UUID userId, boolean agreed, String source) {
+        consentRepository.save(row(userId, "MARKETING", MARKETING_OPTIN_VERSION, agreed, source, Instant.now()));
+    }
+
     @Transactional
     public void record(CurrentUser caller, ConsentRecordRequest request) {
         if (request == null || request.source() == null || !SOURCES.contains(request.source())) {
