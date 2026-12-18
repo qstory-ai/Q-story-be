@@ -2,12 +2,16 @@ package com.qstory.backend.parent.notification.service;
 
 import com.qstory.backend.identity.entity.AppUser;
 import com.qstory.backend.identity.repository.AppUserRepository;
+import com.qstory.backend.common.error.ApiException;
+import com.qstory.backend.common.error.ErrorCode;
 import com.qstory.backend.identity.security.CurrentUser;
+import com.qstory.backend.identity.service.ConsentService;
 import com.qstory.backend.parent.notification.dto.NotificationSettingsResponse;
 import com.qstory.backend.parent.notification.dto.UpdateNotificationSettingsRequest;
 import com.qstory.backend.parent.notification.entity.NotificationSettings;
 import com.qstory.backend.parent.notification.repository.NotificationSettingsRepository;
 import java.time.Instant;
+import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -19,13 +23,18 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class NotificationSettingsService {
 
+    /** 마케팅 수신을 바꿀 수 있는 곳 - 마이페이지 알림 설정과 동화 완주 뒤 안내 카드. */
+    static final Set<String> MARKETING_SOURCES = Set.of("MYPAGE", "STORY_END");
+
     private final NotificationSettingsRepository repository;
     private final AppUserRepository userRepository;
+    private final ConsentService consentService;
 
     public NotificationSettingsService(
-            NotificationSettingsRepository repository, AppUserRepository userRepository) {
+            NotificationSettingsRepository repository, AppUserRepository userRepository, ConsentService consentService) {
         this.repository = repository;
         this.userRepository = userRepository;
+        this.consentService = consentService;
     }
 
     @Transactional(readOnly = true)
@@ -35,8 +44,16 @@ public class NotificationSettingsService {
                 .orElseGet(NotificationSettingsResponse::defaults);
     }
 
+    /**
+     * 마케팅 수신 값이 바뀌면 동의 이력(user_consent MARKETING)도 한 줄 남긴다. 관리자 홍보 메일은 설정과 동의 기록이
+     * 둘 다 있어야 보내므로(AdminMailRepository), 가입 뒤에 켠 사람도 이 기록으로 대상이 된다.
+     */
     @Transactional
     public NotificationSettingsResponse update(CurrentUser caller, UpdateNotificationSettingsRequest request) {
+        String marketingSource = request.marketingSource() == null ? "MYPAGE" : request.marketingSource();
+        if (!MARKETING_SOURCES.contains(marketingSource)) {
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "알림 설정을 바꾼 곳이 올바르지 않아요.");
+        }
         NotificationSettings settings = repository.findById(caller.userId())
                 .orElseGet(() -> {
                     // 첫 수정 - user 프록시를 붙이고 기본값으로 새 행을 만든다. @MapsId가 user.id를
@@ -50,7 +67,10 @@ public class NotificationSettingsService {
                             .updatedAt(Instant.now())
                             .build();
                 });
-        if (request.marketingEnabled() != null) settings.setMarketingEnabled(request.marketingEnabled());
+        if (request.marketingEnabled() != null && request.marketingEnabled() != settings.isMarketingEnabled()) {
+            settings.setMarketingEnabled(request.marketingEnabled());
+            consentService.recordMarketingChange(caller.userId(), request.marketingEnabled(), marketingSource);
+        }
         if (request.lessonReminderEnabled() != null) settings.setLessonReminderEnabled(request.lessonReminderEnabled());
         if (request.lessonReportEnabled() != null) settings.setLessonReportEnabled(request.lessonReportEnabled());
         settings.setUpdatedAt(Instant.now());
