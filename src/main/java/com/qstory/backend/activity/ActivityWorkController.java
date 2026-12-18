@@ -337,6 +337,7 @@ public class ActivityWorkController {
     /**
      * 꼬마 기자단 짧은 요약(2차 수정안 31 · 32). AI가 실패하면 오류 대신 summarized=false로 돌려준다.
      * NOTE는 받은 답을 그대로 summary에 담고, THOUGHT는 summary를 비운다. 화면은 그때 고쳐 쓰는 칸을 보여 준다.
+     * THOUGHT가 생각이 아닌 말뿐이면 summarized=true, summary 빈 글, offTopic=true다.
      */
     @PostMapping("/activity-summaries")
     public Map<String, Object> summaries(@PathVariable String storyId, @RequestBody SummaryRequest input) {
@@ -367,7 +368,9 @@ public class ActivityWorkController {
             summary = kind == OpenRouterClient.ReporterSummaryKind.NOTE ? text : "";
             summarized = false;
         }
-        return Map.of("summary", summary, "summarized", summarized, "version", OpenRouterClient.REPORTER_SUMMARY_VERSION);
+        // offTopic: 아이 말이 기자의 생각이 아니다(옆 어른에게 한 부탁 등). 화면은 신문에 넣지 않고 다시 묻는다.
+        boolean offTopic = summarized && kind == OpenRouterClient.ReporterSummaryKind.THOUGHT && summary.isEmpty();
+        return Map.of("summary", summary, "summarized", summarized, "offTopic", offTopic, "version", OpenRouterClient.REPORTER_SUMMARY_VERSION);
     }
 
     private static boolean invalidTextList(List<String> values, int maxItems, int maxLength) {
