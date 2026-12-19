@@ -9,7 +9,11 @@ import java.util.Map;
  * 디자인된 가입 안내 메일에서 운영자가 고칠 수 있는 문구. 레이아웃과 이미지는 WelcomeMailRenderer에 고정돼 있다.
  *
  * <p>본문 칸은 빈 줄로 문단을 나누고, **굵게**로 감싼 부분은 보라색 굵은 글씨가 된다. 모든 칸에서 {이름}은 받는 사람 이름이 된다.
- * 할인 안내(promo*)는 광고라서 마케팅 수신 동의자에게 가는 판에만 들어간다.
+ * Winter 1기 안내(winter*)는 광고라서 마케팅 수신 동의자에게 가는 판(WelcomeVariant 1, 2)에만 들어간다.
+ * winterBeforeOpen은 (1) 사전 신청 전 판, winterAfterOpen과 버튼은 (2) 사전 신청 오픈 후 판에만 쓴다.
+ * winterEnabled를 끄면 동의자도 (3) 기본 판을 받는다(Winter 모집이 끝난 뒤).
+ *
+ * <p>예전(#321) 칸 promoEnabled, promoEyebrow, promoTitle, promoBody는 없앴다. 저장된 JSON에 남아 있어도 fill()이 버린다.
  */
 public record WelcomeContent(
         String subject,
@@ -30,10 +34,14 @@ public record WelcomeContent(
         String workLabel2,
         String workLabel3,
         String worksCaption,
-        boolean promoEnabled,
-        String promoEyebrow,
-        String promoTitle,
-        String promoBody,
+        boolean winterEnabled,
+        String winterEyebrow,
+        String winterTitle,
+        String winterBody,
+        String winterBeforeOpen,
+        String winterAfterOpen,
+        String winterButtonLabel,
+        String winterButtonUrl,
         String closingTitle,
         String closingBody,
         String signOff,
@@ -45,54 +53,65 @@ public record WelcomeContent(
     static final int MAX_LINE = 120;
     static final int MAX_BODY = 2_000;
 
-    /** 노션 'Sprint 3 관리' 회원가입 안내메일 시안의 문구 그대로. */
+    /** 노션 「Sprint 3 총정리」 [4] 웰컴메일 사양 문구. 세 판이 공통 문구를 같이 쓰고 Winter 칸만 판마다 다르게 들어간다. */
     public static final WelcomeContent DEFAULTS = new WelcomeContent(
-            "[Q-Story] 가입을 환영해요! 오늘부터 우리 아이의 독서 이야기가 쌓여요 📚",
+            "[Q-Story] 가입을 환영해요! 우리 아이 서재가 열렸어요 📚",
             "보호자님, 반갑습니다. 😊",
             """
-            아이가 동화를 읽다가 문득 궁금해진 것을 물어보고, 주인공과 이야기를 나누고, 자신만의 상상을 마음껏 펼칠 수 있다면 어떨까요?
+            책을 덮고 “어땠어?” 하고 물으면 “재밌었어!” 한마디로 대화가 끝날 때가 있죠.
 
-            Q-Story는 아이가 이야기 속에 직접 참여하며 책 읽는 즐거움을 발견할 수 있도록 만들어진 동화 서비스예요.
+            어느 장면에서 웃었는지, 주인공에게 무슨 말을 해 주고 싶었는지, 부모님은 그다음 이야기도 궁금하실 거예요.
 
-            앞으로 우리 아이가 어떤 질문을 하고, 어떤 상상을 펼쳐갈지 함께 기대해 주세요.""",
-            "무료 회원이 되시면 이런 경험을 함께할 수 있어요.",
-            "두 편의 동화를 자유롭게 만나보세요.",
+            Q-Story에서는 아이가 책을 읽다 궁금한 걸 주인공에게 직접 물어보고, 자기만의 방법으로 이야기를 이어 갈 수 있어요.""",
+            "우리 아이 서재, 이렇게 이용해 보세요.",
+            "두 편의 동화를 자유롭게 읽어요.",
             """
             《나 대신 좀 자 줘!》와 《헨젤과 그레텔》을 추가 결제 없이 이용할 수 있어요.
 
-            좋아하는 동화를 다시 읽고, 지난번에 해보지 않았던 독후활동에도 도전해 보세요.""",
+            좋아하는 장면을 다시 보거나 지난번에 해 보지 않은 독후활동을 골라 보세요.""",
             "우리 아이 서재로 가기 →",
             "https://demo.qstory.ai.kr/login?next=/library",
-            "아이의 질문과 생각을 다시 만나보세요.",
-            """
-            아이가 어떤 장면에서 궁금해했는지, 동화 속 친구들과 무슨 이야기를 나누었는지 독서 리포트에서 확인할 수 있어요.
-
-            아이와 어떤 대화를 이어가면 좋을지도 큐돌이가 함께 제안해 드려요.""",
-            "**“우리 집으로 갈래.”** 아이가 이렇게 답했다면, “배를 타고 우리 집에 오면 누구를 먼저 초대할까?” 하고 물어보세요.",
-            "《나 대신 좀 자 줘!》 독서 리포트 예시",
-            "우리 아이만의 작품을 차곡차곡 모아보세요.",
-            """
-            동화 속 소재를 자신만의 상상으로 새롭게 만들고, 주인공을 인터뷰하고, 새로운 이야기를 지어볼 수 있어요.
-
-            아이가 완성한 작품은 독서 기록과 함께 다시 만나볼 수 있답니다.""",
+            "아이가 남긴 말로 대화를 이어 가요.",
+            "독서 리포트에서 아이가 남긴 질문과 대화를 다시 볼 수 있어요. 그날 아이에게 어떤 말을 건네면 좋을지도 큐돌이가 제안해 드려요.",
+            "아이가 **“우리 집으로 갈래.”**라고 했다면 이렇게 물어보세요.\n**“그럼 우리 집에 도착하면 누구를 배에 태워 줄까?”**",
+            "",
+            "아이가 만든 작품을 함께 꺼내 봐요.",
+            "주인공을 인터뷰해 만든 신문부터 아이가 새로 지은 이야기까지, 완성한 작품은 독서 기록과 함께 다시 만날 수 있어요.",
             "로봇 만들기",
             "꼬마 기자단",
             "동화작가",
-            "《나 대신 좀 자 줘!》 독후활동 작품 예시",
+            "",
             true,
-            "겨울방학 그림책 모험대 1기",
-            "회원 전용 할인 혜택",
+            "겨울방학 그림책 모험대 1기 · 5~7세",
+            "“오늘은 무슨 책 읽지?”\n“다 읽고 나면 뭘 해 주지?”",
             """
-            1월에는 매주 새로운 그림책을 만나고, 동화 속 친구들과 이야기를 나누며 우리 아이만의 작품을 만들어요.
+            방학 동안 아이와 꾸준히 책을 읽고 싶어도, 매번 책을 고르고 놀이까지 준비하기는 쉽지 않죠.
 
-            Q-Story 회원은 4주 이용권을 **할인된 가격으로** 구매할 수 있어요. **12월 28일**부터 회원 홈에서 할인 혜택과 사전 신청 방법을 확인해 주세요.""",
+            **1월 한 달, 매주 새 그림책 한 편과 그다음에 할 놀이까지 Q-Story가 준비할게요.**
+
+            **월**　큐돌이와 새 그림책을 읽어요.
+            **수**　책 속 주인공에게 궁금했던 걸 직접 물어봐요.
+            **금**　아이의 생각을 그림이나 이야기로 만들어요.
+
+            매주 독서 리포트에서 아이가 어떤 말을 했는지 살펴보세요.
+
+            그리고 4주 뒤, **세상에 한 권뿐인 우리 아이의 그림책**이 완성돼요. 아이가 주인공에게 건넨 질문부터 직접 지은 이야기와 작품까지, 한 장 한 장 엮어 드려요. 온라인에서 아이와 함께 펼쳐 보세요.""",
+            """
+            **12월 28일, 회원 홈에서 사전 신청을 시작해요.**
+
+            신청할 때는 결제하지 않아요.""",
+            """
+            **1월 3일까지 사전 신청을 받아요.**
+
+            신청할 때는 결제하지 않아요.""",
+            "4주 프로그램과 할인 혜택 보기 →",
+            // 사전 신청 페이지가 아직 없어 회원 홈으로 보낸다. 페이지가 생기면 관리자 화면에서 이 칸만 바꾼다.
+            "https://demo.qstory.ai.kr/login?next=/",
             "보호자님의 이야기도 들려주세요.",
             """
-            아이가 어떤 순간에 가장 즐거워했는지, 이용하면서 어떤 점이 아쉬웠는지 궁금해요.
+            아이가 어느 장면에서 가장 신나 했나요? 이용하면서 불편했던 점도 이 메일에 편하게 답장해 주세요.
 
-            Q-Story는 지금 아이들과 부모님들의 이야기를 들으며 하나씩 더 나은 서비스를 만들어가고 있습니다.
-
-            이 메일에 편하게 답장해 주세요. 제가 직접 읽고 서비스에 반영할 수 있는 부분을 고민하겠습니다.""",
+            제가 직접 읽고 다음 이야기를 만드는 팀과 함께 고민할게요.""",
             "아이들이 책 속에서 더 많은 질문과 상상을 만날 수 있기를 바라며,",
             "Q-Story 대표 강지명 드림",
             "qstoryai@gmail.com",
@@ -114,8 +133,9 @@ public record WelcomeContent(
         m.put("reportBody", reportBody); m.put("reportTip", reportTip); m.put("reportCaption", reportCaption);
         m.put("worksTitle", worksTitle); m.put("worksBody", worksBody); m.put("workLabel1", workLabel1);
         m.put("workLabel2", workLabel2); m.put("workLabel3", workLabel3); m.put("worksCaption", worksCaption);
-        m.put("promoEnabled", promoEnabled); m.put("promoEyebrow", promoEyebrow); m.put("promoTitle", promoTitle);
-        m.put("promoBody", promoBody); m.put("closingTitle", closingTitle); m.put("closingBody", closingBody);
+        m.put("winterEnabled", winterEnabled); m.put("winterEyebrow", winterEyebrow); m.put("winterTitle", winterTitle);
+        m.put("winterBody", winterBody); m.put("winterBeforeOpen", winterBeforeOpen); m.put("winterAfterOpen", winterAfterOpen);
+        m.put("winterButtonLabel", winterButtonLabel); m.put("winterButtonUrl", winterButtonUrl); m.put("closingTitle", closingTitle); m.put("closingBody", closingBody);
         m.put("signOff", signOff); m.put("signature", signature); m.put("replyTo", replyTo);
         m.put("unsubscribeUrl", unsubscribeUrl); m.put("businessInfo", businessInfo);
         return m;
@@ -126,8 +146,9 @@ public record WelcomeContent(
                 s(m, "libraryTitle"), s(m, "libraryBody"), s(m, "buttonLabel"), s(m, "buttonUrl"), s(m, "reportTitle"),
                 s(m, "reportBody"), s(m, "reportTip"), s(m, "reportCaption"), s(m, "worksTitle"), s(m, "worksBody"),
                 s(m, "workLabel1"), s(m, "workLabel2"), s(m, "workLabel3"), s(m, "worksCaption"),
-                Boolean.parseBoolean(String.valueOf(m.get("promoEnabled"))), s(m, "promoEyebrow"), s(m, "promoTitle"),
-                s(m, "promoBody"), s(m, "closingTitle"), s(m, "closingBody"), s(m, "signOff"), s(m, "signature"),
+                Boolean.parseBoolean(String.valueOf(m.get("winterEnabled"))), s(m, "winterEyebrow"), s(m, "winterTitle"),
+                s(m, "winterBody"), s(m, "winterBeforeOpen"), s(m, "winterAfterOpen"), s(m, "winterButtonLabel"),
+                s(m, "winterButtonUrl"), s(m, "closingTitle"), s(m, "closingBody"), s(m, "signOff"), s(m, "signature"),
                 s(m, "replyTo"), s(m, "unsubscribeUrl"), s(m, "businessInfo"));
     }
 
@@ -157,9 +178,14 @@ public record WelcomeContent(
         line("작품 이름 2", workLabel2, false);
         line("작품 이름 3", workLabel3, false);
         line("작품 예시 캡션", worksCaption, false);
-        line("할인 안내 머리글", promoEyebrow, promoEnabled);
-        line("할인 안내 제목", promoTitle, promoEnabled);
-        body("할인 안내 본문", promoBody, promoEnabled);
+        line("Winter 안내 머리글", winterEyebrow, winterEnabled);
+        body("Winter 안내 제목", winterTitle, winterEnabled);
+        if (winterTitle.length() > MAX_LINE * 2) throw invalid("Winter 안내 제목은 " + MAX_LINE * 2 + "자까지 쓸 수 있어요.");
+        body("Winter 안내 본문", winterBody, winterEnabled);
+        body("사전 신청 전 안내", winterBeforeOpen, winterEnabled);
+        body("사전 신청 오픈 후 안내", winterAfterOpen, winterEnabled);
+        line("프로그램 버튼 글자", winterButtonLabel, winterEnabled);
+        if (winterEnabled || !winterButtonUrl.isBlank()) url("프로그램 버튼 링크", winterButtonUrl);
         line("마무리 제목", closingTitle, true);
         body("마무리 본문", closingBody, true);
         line("맺음말", signOff, false);

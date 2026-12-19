@@ -7,7 +7,9 @@ import com.qstory.backend.common.error.ErrorCode;
 import com.qstory.backend.identity.entity.AppUser;
 import com.qstory.backend.identity.service.QaAccessService;
 import java.io.IOException;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -16,6 +18,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -32,6 +35,8 @@ import org.springframework.web.multipart.MultipartFile;
 public class AdminMailService {
 
     public static final String WELCOME = "WELCOME";
+    /** Winter 1기 사전 신청 시작. 이 시각 전에 가입한 동의자는 (1), 이후는 (2)를 받는다. */
+    static final String DEFAULT_PRESALE_OPENS_AT = "2026-12-28T00:00:00+09:00";
     static final int MAX_SUBJECT = 120;
     static final int MAX_TEMPLATE_NAME = 40;
     static final int MAX_SAVED_TEMPLATES = 50;
@@ -43,8 +48,13 @@ public class AdminMailService {
 
     /** teamAddress: 시험 메일을 팀 메일함으로도 보낼 수 있게 화면에 보여 줄 주소. 설정이 비어 있으면 null. */
     public record Audience(int marketing, int all, boolean mailEnabled, String teamAddress) {}
-    public record WelcomeTemplate(WelcomeContent content, boolean enabled, Instant updatedAt, WelcomeContent defaults) {}
-    public record WelcomePreview(String subject, String html) {}
+    /**
+     * presaleOpensAt: 동의자에게 (1)을 보내다 (2)로 바꾸는 기준 시각. marketingVariantNow: 지금 마케팅 동의 보호자가 가입하면 받을 판.
+     * 미동의 보호자는 언제나 BASIC이다.
+     */
+    public record WelcomeTemplate(WelcomeContent content, boolean enabled, Instant updatedAt, WelcomeContent defaults,
+            Instant presaleOpensAt, WelcomeVariant marketingVariantNow) {}
+    public record WelcomePreview(String subject, String html, WelcomeVariant variant) {}
     public record Started(UUID id, int recipientCount) {}
     public record TestResult(String sentTo) {}
 
@@ -54,16 +64,29 @@ public class AdminMailService {
     private final Executor executor;
     private final ObjectMapper json;
     private final String teamAddress;
+    private final Instant presaleOpensAt;
+    private final Clock clock;
 
+    /** presaleOpensAt: application.yml qstory.mail.welcome.presale-opens-at(ISO-8601, 시간대 포함). 기본 2026-12-28 00:00 서울. */
+    @Autowired
     public AdminMailService(QaAccessService access, AdminMailRepository repository, AdminMailSender sender,
             @Qualifier("adminMailExecutor") Executor executor, ObjectMapper json,
-            @Value("${ADMIN_MAIL_TEAM_ADDRESS:qstoryai@gmail.com}") String teamAddress) {
+            @Value("${ADMIN_MAIL_TEAM_ADDRESS:qstoryai@gmail.com}") String teamAddress,
+            @Value("${qstory.mail.welcome.presale-opens-at:" + DEFAULT_PRESALE_OPENS_AT + "}") String presaleOpensAt) {
+        this(access, repository, sender, executor, json, teamAddress,
+                OffsetDateTime.parse(presaleOpensAt.trim()).toInstant(), Clock.systemUTC());
+    }
+
+    AdminMailService(QaAccessService access, AdminMailRepository repository, AdminMailSender sender, Executor executor,
+            ObjectMapper json, String teamAddress, Instant presaleOpensAt, Clock clock) {
         this.access = access;
         this.repository = repository;
         this.sender = sender;
         this.executor = executor;
         this.json = json;
         this.teamAddress = teamAddress == null || teamAddress.isBlank() ? null : teamAddress.trim();
+        this.presaleOpensAt = presaleOpensAt;
+        this.clock = clock;
     }
 
     public Audience audience() {
@@ -175,7 +198,9 @@ public class AdminMailService {
     public WelcomeTemplate welcome() {
         access.requireManager();
         AdminMailRepository.Template t = repository.template(WELCOME).orElse(null);
-        return new WelcomeTemplate(content(t), t != null && t.enabled(), t == null ? null : t.updatedAt(), WelcomeContent.DEFAULTS);
+        WelcomeContent c = content(t);
+        return new WelcomeTemplate(c, t != null && t.enabled(), t == null ? null : t.updatedAt(), WelcomeContent.DEFAULTS,
+                presaleOpensAt, pick(true, c));
     }
 
     public WelcomeTemplate saveWelcome(Map<String, Object> content, boolean enabled) {
@@ -191,24 +216,28 @@ public class AdminMailService {
         return welcome();
     }
 
-    /** 저장 전 문구로 만든 메일을 그대로 보여 준다. 이미지는 data URL로 바꿔 넣는다. */
-    public WelcomePreview previewWelcome(Map<String, Object> content, boolean marketing) {
+    /**
+     * 저장 전 문구로 만든 메일을 그대로 보여 준다. 이미지는 data URL로 바꿔 넣는다.
+     * variant를 주면 그 판을, 없으면 예전 화면처럼 marketing으로 고른다(동의자면 지금 시각 기준 (1)이나 (2), 아니면 (3)).
+     */
+    public WelcomePreview previewWelcome(Map<String, Object> content, WelcomeVariant variant, boolean marketing) {
         AppUser manager = access.requireManager();
         WelcomeContent c = WelcomeContent.fill(content);
         c.validate();
-        WelcomeMailRenderer.Rendered mail = WelcomeMailRenderer.render(c, marketing, manager.getDisplayName());
-        return new WelcomePreview(mail.subject(), WelcomeMailImages.withDataUrls(mail.html(), mail.imageIds()));
+        WelcomeVariant v = variant != null ? variant : pick(marketing, c);
+        WelcomeMailRenderer.Rendered mail = WelcomeMailRenderer.render(c, v, manager.getDisplayName());
+        return new WelcomePreview(mail.subject(), WelcomeMailImages.withDataUrls(mail.html(), mail.imageIds()), v);
     }
 
     /** 저장 전 문구로 만든 가입 안내 메일을 관리자 본인이나 팀 메일로 한 통 보낸다. */
-    public TestResult sendWelcomeTest(Map<String, Object> content, boolean marketing, TestTarget target) {
+    public TestResult sendWelcomeTest(Map<String, Object> content, WelcomeVariant variant, boolean marketing, TestTarget target) {
         AppUser manager = access.requireManager();
         requireMail();
         WelcomeContent c = WelcomeContent.fill(content);
         c.validate();
         String to = testRecipient(manager, target);
         try {
-            sendDesigned(to, c, marketing, manager.getDisplayName());
+            sendDesigned(to, c, variant != null ? variant : pick(marketing, c), manager.getDisplayName());
         } catch (Exception e) {
             log.warn("admin-mail.welcome-test-failed error={}", e.getClass().getSimpleName());
             throw ApiException.contractError(ErrorCode.INTERNAL_ERROR, "메일을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.", 502);
@@ -217,8 +246,9 @@ public class AdminMailService {
     }
 
     /**
-     * 가입 직후 한 번(WelcomeMailListener). 보호자(PARENT)에게만 보낸다. 마케팅 수신 동의자는 (광고)와 할인 안내가 든 판,
-     * 아니면 할인 안내를 뺀 서비스 안내 판을 받는다. 틀이 꺼져 있거나 메일 설정·이메일이 없으면 보내지 않는다. 실패는 로그만 남긴다.
+     * 가입 직후 한 번(WelcomeMailListener). 보호자(PARENT)에게만 보낸다. 판은 WelcomeVariant.pick으로 고른다.
+     * 마케팅 수신 동의자는 사전 신청 기준일 전이면 (1), 이후면 (2), 미동의자는 (3). 틀이 꺼져 있거나 메일 설정·이메일이 없으면
+     * 보내지 않는다. 실패는 로그만 남긴다.
      */
     public void sendWelcome(UUID userId) {
         try {
@@ -227,15 +257,21 @@ public class AdminMailService {
             if (t == null || !t.enabled()) return;
             AdminMailRepository.WelcomeRecipient r = repository.welcomeRecipient(userId).orElse(null);
             if (r == null || !"PARENT".equals(r.role())) return;
-            sendDesigned(r.email(), content(t), r.marketing(), r.name());
-            log.info("admin-mail.welcome-sent userId={} marketing={}", userId, r.marketing());
+            WelcomeContent c = content(t);
+            WelcomeVariant variant = pick(r.marketing(), c);
+            sendDesigned(r.email(), c, variant, r.name());
+            log.info("admin-mail.welcome-sent userId={} variant={}", userId, variant);
         } catch (Exception e) {
             log.warn("admin-mail.welcome-failed userId={} error={}", userId, e.getClass().getSimpleName());
         }
     }
 
-    private void sendDesigned(String to, WelcomeContent c, boolean marketing, String name) throws Exception {
-        WelcomeMailRenderer.Rendered mail = WelcomeMailRenderer.render(c, marketing, name);
+    private WelcomeVariant pick(boolean marketing, WelcomeContent c) {
+        return WelcomeVariant.pick(marketing, c.winterEnabled(), clock.instant(), presaleOpensAt);
+    }
+
+    private void sendDesigned(String to, WelcomeContent c, WelcomeVariant variant, String name) throws Exception {
+        WelcomeMailRenderer.Rendered mail = WelcomeMailRenderer.render(c, variant, name);
         sender.send(to, mail.plain(), WelcomeMailImages.inline(mail.imageIds()), c.replyTo());
     }
 

@@ -12,8 +12,10 @@ import java.util.regex.Pattern;
  * 좁은 화면에서는 이미지가 줄어든다. 이미지는 cid:welcome-*로 가리키고, 보낼 때 WelcomeMailImages의 파일을 함께 붙인다.
  * 운영자 문구는 모두 이스케이프한 뒤 문단·줄바꿈·**굵게**·https 링크만 살린다.
  *
- * <p>marketing=true(마케팅 수신 동의자)면 제목 앞에 (광고)를 붙이고 할인 안내와 수신 거부 링크를 넣는다.
- * false면 할인 안내를 빼고 서비스 안내 메일로 보낸다.
+ * <p>판(WelcomeVariant)마다 다른 곳은 Winter 안내 상자와 꼬리말뿐이다.
+ * (1) BEFORE_PRESALE, (2) PRESALE_OPEN은 광고 메일이라 제목 앞에 (광고)를 붙이고 Winter 안내 상자, 사업자 정보, 수신 거부 안내를 넣는다.
+ * (1)은 상자 끝에 사전 신청 시작 안내만, (2)는 사전 신청 기한 안내와 프로그램 보기 버튼을 넣는다.
+ * (3) BASIC은 광고 문구가 없는 서비스 안내 메일이다. Winter 상자, (광고), 사업자 정보, 수신 거부 안내를 모두 뺀다.
  */
 public final class WelcomeMailRenderer {
 
@@ -34,14 +36,14 @@ public final class WelcomeMailRenderer {
 
     private WelcomeMailRenderer() {}
 
-    public static Rendered render(WelcomeContent c, boolean marketing, String name) {
+    public static Rendered render(WelcomeContent c, WelcomeVariant variant, String name) {
         String who = name == null || name.isBlank() ? "회원" : name.trim();
+        boolean marketing = variant.advertising();
         String subject = c.subject().trim().replace(AdminMailRenderer.NAME_TOKEN, who);
         if (marketing && !subject.startsWith("(광고)")) subject = AD_PREFIX + subject;
-        boolean promo = marketing && c.promoEnabled();
         List<String> images = new ArrayList<>(List.of("logo", "hero", "icon-books", "icon-talk", "report", "icon-palette",
                 "thumb-robot", "thumb-reporter", "thumb-author"));
-        if (promo) images.add("snow");
+        if (marketing) images.add("snow");
 
         StringBuilder h = new StringBuilder(24_000);
         h.append("<!doctype html><html lang=\"ko\"><head><meta charset=\"utf-8\">")
@@ -97,20 +99,28 @@ public final class WelcomeMailRenderer {
                 .append("</tr></table>").append(caption(c.worksCaption(), who));
         row(h, "padding:28px 32px 0", "", works.toString());
 
-        // 할인 안내(광고, 동의자만)
-        if (promo) {
-            String box = "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#eef3fd\""
-                    + " style=\"background:#eef3fd;border-radius:16px\"><tr>"
-                    + "<td style=\"padding:26px 26px 12px\">"
+        // Winter 1기 안내(광고판만). winterEnabled가 꺼져 있어도 광고판을 고르면 그대로 그린다.
+        // 실제 가입 메일은 꺼져 있으면 WelcomeVariant.pick이 BASIC을 고르므로 이 상자가 나가지 않는다.
+        if (marketing) {
+            String notice = variant == WelcomeVariant.BEFORE_PRESALE ? c.winterBeforeOpen() : c.winterAfterOpen();
+            StringBuilder box = new StringBuilder()
+                    .append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#eef3fd\"")
+                    .append(" style=\"background:#eef3fd;border-radius:16px\"><tr>")
+                    .append("<td style=\"padding:26px 26px 14px\">")
                     // 눈송이는 제목 줄 오른쪽에만 둔다. 본문까지 옆 칸을 차지하면 좁은 화면에서 글줄이 너무 짧아진다.
-                    + "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td valign=\"top\">"
-                    + "<div style=\"font-size:14px;font-weight:700;color:#4669d1;margin:0 0 4px\">" + inline(c.promoEyebrow(), who) + "</div>"
-                    + "<div style=\"font-size:22px;line-height:1.35;font-weight:800;color:#2a4cb4;margin:0 0 14px\">"
-                    + inline(c.promoTitle(), who) + "</div>"
-                    + "</td><td width=\"44\" valign=\"top\" align=\"right\">" + img("snow", "", 36, 37) + "</td></tr></table>"
-                    + paras(c.promoBody(), who, "#2a4cb4")
-                    + "</td></tr></table>";
-            row(h, "padding:32px 32px 0", "", box);
+                    .append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td valign=\"top\">")
+                    .append("<div style=\"font-size:14px;font-weight:700;color:#4669d1;margin:0 0 6px\">").append(inline(c.winterEyebrow(), who)).append("</div>")
+                    .append("<div style=\"font-size:22px;line-height:1.45;font-weight:800;color:#2a4cb4;margin:0 0 14px\">")
+                    .append(lines(c.winterTitle(), who)).append("</div>")
+                    .append("</td><td width=\"44\" valign=\"top\" align=\"right\">").append(img("snow", "", 36, 37)).append("</td></tr></table>")
+                    .append(paras(c.winterBody(), who, "#2a4cb4"))
+                    .append("<div style=\"border-top:1px solid #d5e0f8;margin:6px 0 16px;font-size:0;line-height:0\">&nbsp;</div>")
+                    .append(paras(notice, who, "#2a4cb4"));
+            if (variant == WelcomeVariant.PRESALE_OPEN) {
+                box.append("<div style=\"padding:4px 0 12px\">").append(button(c.winterButtonLabel(), c.winterButtonUrl(), who)).append("</div>");
+            }
+            box.append("</td></tr></table>");
+            row(h, "padding:32px 32px 0", "", box.toString());
         }
 
         // 마무리, 서명
@@ -130,9 +140,10 @@ public final class WelcomeMailRenderer {
                 .append("<div style=\"margin:0 0 6px\">Q-Story · 회원가입 안내 메일</div>")
                 .append("<div style=\"margin:0 0 6px\">")
                 .append(marketing ? "광고성 이메일 수신에 동의한 회원에게 보내드려요." : "Q-Story 회원께 보내드리는 서비스 안내 메일이에요.")
-                .append("</div><div style=\"margin:0 0 10px\">").append(lines(c.businessInfo(), who)).append("</div>");
+                .append("</div>");
         if (marketing) {
-            foot.append("<div><a href=\"").append(esc(c.unsubscribeUrl().trim()))
+            foot.append("<div style=\"margin:0 0 10px\">").append(lines(c.businessInfo(), who)).append("</div>")
+                    .append("<div><a href=\"").append(esc(c.unsubscribeUrl().trim()))
                     .append("\" style=\"color:").append(PURPLE).append(";font-weight:700;text-decoration:underline\">광고 메일 수신 거부</a></div>")
                     .append("<div style=\"margin:6px 0 0\">로그인 후 마이페이지 &gt; 알림 설정에서 마케팅 알림을 꺼 주세요.</div>");
         }
@@ -141,11 +152,12 @@ public final class WelcomeMailRenderer {
                 .append(foot).append("</td></tr>");
 
         h.append("</table></td></tr></table></body></html>");
-        return new Rendered(subject, text(c, marketing, promo, who), h.toString(), List.copyOf(images));
+        return new Rendered(subject, text(c, variant, who), h.toString(), List.copyOf(images));
     }
 
     /** HTML을 못 보는 메일 앱용 글자 본문. */
-    private static String text(WelcomeContent c, boolean marketing, boolean promo, String who) {
+    private static String text(WelcomeContent c, WelcomeVariant variant, String who) {
+        boolean marketing = variant.advertising();
         StringBuilder t = new StringBuilder();
         t.append(plain(c.greetingTitle(), who)).append("\n\n").append(plain(c.intro(), who)).append("\n\n")
                 .append(plain(c.benefitsTitle(), who)).append("\n\n")
@@ -153,16 +165,23 @@ public final class WelcomeMailRenderer {
                 .append(plain(c.buttonLabel(), who)).append(": ").append(c.buttonUrl().trim()).append("\n\n")
                 .append("■ ").append(plain(c.reportTitle(), who)).append("\n").append(plain(c.reportBody(), who)).append("\n\n")
                 .append("■ ").append(plain(c.worksTitle(), who)).append("\n").append(plain(c.worksBody(), who)).append("\n\n");
-        if (promo) {
-            t.append("■ ").append(plain(c.promoEyebrow(), who)).append(" ").append(plain(c.promoTitle(), who)).append("\n")
-                    .append(plain(c.promoBody(), who)).append("\n\n");
+        if (marketing) {
+            t.append("■ ").append(plain(c.winterEyebrow(), who)).append("\n").append(plain(c.winterTitle(), who)).append("\n\n")
+                    .append(plain(c.winterBody(), who)).append("\n\n");
+            if (variant == WelcomeVariant.BEFORE_PRESALE) {
+                t.append(plain(c.winterBeforeOpen(), who)).append("\n\n");
+            } else {
+                t.append(plain(c.winterAfterOpen(), who)).append("\n")
+                        .append(plain(c.winterButtonLabel(), who)).append(": ").append(c.winterButtonUrl().trim()).append("\n\n");
+            }
         }
         t.append(plain(c.closingTitle(), who)).append("\n").append(plain(c.closingBody(), who)).append("\n\n");
         if (!c.signOff().isBlank()) t.append(plain(c.signOff(), who)).append("\n");
         t.append(plain(c.signature(), who)).append("\n\n----\n")
-                .append(marketing ? "광고성 이메일 수신에 동의한 회원에게 보내드려요.\n수신 거부: " + c.unsubscribeUrl().trim()
-                        + " (로그인 후 마이페이지 > 알림 설정에서 마케팅 알림 끄기)" : "Q-Story 회원께 보내드리는 서비스 안내 메일이에요.")
-                .append("\n").append(plain(c.businessInfo(), who)).append("\n");
+                .append(marketing ? "광고성 이메일 수신에 동의한 회원에게 보내드려요.\n" + plain(c.businessInfo(), who)
+                        + "\n수신 거부: " + c.unsubscribeUrl().trim() + " (로그인 후 마이페이지 > 알림 설정에서 마케팅 알림 끄기)"
+                        : "Q-Story 회원께 보내드리는 서비스 안내 메일이에요.")
+                .append("\n");
         return t.toString();
     }
 

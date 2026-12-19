@@ -72,8 +72,11 @@ public class AdminMailController {
         return service.welcome();
     }
 
-    /** content: WelcomeContent 칸 이름 → 값. 빠진 칸은 시안 기본 문구로 채운다. */
-    public record WelcomeRequest(Map<String, Object> content, boolean enabled, boolean marketing) {}
+    /**
+     * content: WelcomeContent 칸 이름 → 값. 빠진 칸은 시안 기본 문구로 채운다.
+     * variant: 미리보기·시험 메일에서 볼 판(BEFORE_PRESALE, PRESALE_OPEN, BASIC). 없으면 marketing으로 고른다(예전 화면 호환).
+     */
+    public record WelcomeRequest(Map<String, Object> content, boolean enabled, boolean marketing, WelcomeVariant variant) {}
 
     @PutMapping("/v1/admin/mail/templates/welcome")
     public AdminMailService.WelcomeTemplate saveWelcome(@RequestBody WelcomeRequest request) {
@@ -82,14 +85,14 @@ public class AdminMailController {
 
     @PostMapping("/v1/admin/mail/templates/welcome/preview")
     public AdminMailService.WelcomePreview previewWelcome(@RequestBody WelcomeRequest request) {
-        return service.previewWelcome(request.content(), request.marketing());
+        return service.previewWelcome(request.content(), request.variant(), request.marketing());
     }
 
     /** target: ME(기본)면 내 주소, TEAM이면 서버에 정해 둔 팀 메일 주소로 보낸다. */
-    public record WelcomeTestRequest(Map<String, Object> content, boolean marketing, TestTarget target) {}
+    public record WelcomeTestRequest(Map<String, Object> content, boolean marketing, TestTarget target, WelcomeVariant variant) {}
 
     @PostMapping("/v1/admin/mail/templates/welcome/test")
     public AdminMailService.TestResult testWelcome(@RequestBody WelcomeTestRequest request) {
-        return service.sendWelcomeTest(request.content(), request.marketing(), request.target());
+        return service.sendWelcomeTest(request.content(), request.variant(), request.marketing(), request.target());
     }
 }
