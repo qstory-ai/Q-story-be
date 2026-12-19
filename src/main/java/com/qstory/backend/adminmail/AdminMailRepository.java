@@ -18,9 +18,15 @@ import org.springframework.stereotype.Repository;
 public class AdminMailRepository {
 
     public record Recipient(String name, String email) {}
-    public record Template(String subject, String body, boolean enabled, String imageType, byte[] image, Instant updatedAt) {}
-    public record Campaign(UUID id, String audience, String subject, boolean hasImage, int recipientCount, int sentCount,
-                           int failedCount, String status, Instant createdAt, Instant finishedAt) {}
+    public record Template(String subject, String body, boolean enabled, String imageType, byte[] image, Instant updatedAt,
+                           String content) {}
+    /** 가입 안내 메일 받는 사람. marketing은 받는 지금 마케팅 수신이 켜져 있고 동의 기록도 있는지(MARKETING_ONLY와 같은 기준). */
+    public record WelcomeRecipient(String name, String email, String role, boolean marketing) {}
+    /** body는 보낸 그대로의 본문. 화면에서 '이 내용으로 다시 쓰기'에 쓴다. 이미지는 저장하지 않아 hasImage만 남는다. */
+    public record Campaign(UUID id, String audience, String subject, String body, boolean hasImage, int recipientCount,
+                           int sentCount, int failedCount, String status, Instant createdAt, Instant finishedAt) {}
+    /** 이름 붙여 저장해 둔 홍보·안내 메일 틀(172-mail-saved-template.sql). */
+    public record SavedTemplate(UUID id, String name, String audience, String subject, String body, Instant updatedAt) {}
 
     private static final String RECIPIENTS = """
             select distinct on (lower(t.email)) t.name, t.email from (
@@ -53,25 +59,43 @@ public class AdminMailRepository {
         return jdbc.query(sql, (rs, i) -> new Recipient(rs.getString("name"), rs.getString("email")));
     }
 
-    /** 가입 안내 메일용 - 방금 가입한 고객 한 명. 이메일이 없으면 비어 있다. */
-    public Optional<Recipient> customer(UUID userId) {
+    public Optional<Template> template(String key) {
+        return jdbc.query("select subject, body, enabled, image_type, image, updated_at, content::text as content"
+                        + " from public.mail_template where template_key = ?",
+                (rs, i) -> new Template(rs.getString("subject"), rs.getString("body"), rs.getBoolean("enabled"),
+                        rs.getString("image_type"), rs.getBytes("image"), rs.getTimestamp("updated_at").toInstant(),
+                        rs.getString("content")),
+                key).stream().findFirst();
+    }
+
+    /** 디자인된 가입 안내 메일 문구(JSON)와 켜기 여부. 예전 본문·이미지 칸은 비운다. */
+    public void saveDesignedTemplate(String key, String subject, String contentJson, boolean enabled, UUID by) {
+        jdbc.update("""
+                insert into public.mail_template (template_key, subject, body, enabled, image, image_type, content, updated_by, updated_at)
+                values (?, ?, '', ?, null, null, ?::jsonb, ?, now())
+                on conflict (template_key) do update set subject = excluded.subject, body = '', enabled = excluded.enabled,
+                    image = null, image_type = null, content = excluded.content,
+                    updated_by = excluded.updated_by, updated_at = now()
+                """, key, subject, enabled, contentJson, by);
+    }
+
+    /** 가입 안내 메일용 - 방금 가입한 고객 한 명과 역할, 마케팅 수신 여부. 이메일이 없으면 비어 있다. */
+    public Optional<WelcomeRecipient> welcomeRecipient(UUID userId) {
         String sql = """
-                select u.display_name as name,
-                       coalesce(nullif(trim(u.email), ''), case when u.login_id like '%@%' then u.login_id end) as email
+                select u.display_name as name, u.role as role,
+                       coalesce(nullif(trim(u.email), ''), case when u.login_id like '%@%' then u.login_id end) as email,
+                       (coalesce(ns.marketing_enabled, false)
+                        and exists (select 1 from public.user_consent c
+                                    where c.user_id = u.id and c.consent_type = 'MARKETING' and c.agreed)) as marketing
                 from public.app_user u
+                left join public.notification_settings ns on ns.user_id = u.id
                 where u.id = ? and u.role in ('PARENT', 'TUTOR', 'DIRECTOR') and u.deleted_at is null
                   and not u.qa_test_account
                 """;
-        return jdbc.query(sql, (rs, i) -> new Recipient(rs.getString("name"), rs.getString("email")), userId).stream()
+        return jdbc.query(sql, (rs, i) -> new WelcomeRecipient(rs.getString("name"), rs.getString("email"),
+                        rs.getString("role"), rs.getBoolean("marketing")), userId).stream()
                 .filter(r -> r.email() != null && r.email().matches(".+@.+") && !r.email().endsWith("@deleted.invalid"))
                 .findFirst();
-    }
-
-    public Optional<Template> template(String key) {
-        return jdbc.query("select subject, body, enabled, image_type, image, updated_at from public.mail_template where template_key = ?",
-                (rs, i) -> new Template(rs.getString("subject"), rs.getString("body"), rs.getBoolean("enabled"),
-                        rs.getString("image_type"), rs.getBytes("image"), rs.getTimestamp("updated_at").toInstant()),
-                key).stream().findFirst();
     }
 
     public void saveTemplate(String key, String subject, String body, boolean enabled, byte[] image, String imageType, UUID by) {
@@ -111,11 +135,43 @@ public class AdminMailRepository {
 
     public List<Campaign> recentCampaigns(int limit) {
         return jdbc.query("""
-                select id, audience, subject, has_image, recipient_count, sent_count, failed_count, status, created_at, finished_at
+                select id, audience, subject, body, has_image, recipient_count, sent_count, failed_count, status, created_at, finished_at
                 from public.mail_campaign order by created_at desc limit ?
                 """, (rs, i) -> new Campaign(rs.getObject("id", UUID.class), rs.getString("audience"), rs.getString("subject"),
-                rs.getBoolean("has_image"), rs.getInt("recipient_count"), rs.getInt("sent_count"), rs.getInt("failed_count"),
+                rs.getString("body"), rs.getBoolean("has_image"), rs.getInt("recipient_count"), rs.getInt("sent_count"), rs.getInt("failed_count"),
                 rs.getString("status"), rs.getTimestamp("created_at").toInstant(), instant(rs.getTimestamp("finished_at"))), limit);
+    }
+
+    public List<SavedTemplate> savedTemplates() {
+        return jdbc.query("select id, name, audience, subject, body, updated_at from public.mail_saved_template order by updated_at desc",
+                (rs, i) -> new SavedTemplate(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("audience"),
+                        rs.getString("subject"), rs.getString("body"), rs.getTimestamp("updated_at").toInstant()));
+    }
+
+    public int savedTemplateCount() {
+        Integer n = jdbc.queryForObject("select count(*) from public.mail_saved_template", Integer.class);
+        return n == null ? 0 : n;
+    }
+
+    /** 이름이 같으면(대소문자 무시) 덮어쓴다. 저장된 행의 id를 돌려준다. */
+    public UUID saveTemplateByName(String name, MailAudience audience, String subject, String body, UUID by) {
+        return jdbc.queryForObject("""
+                insert into public.mail_saved_template (name, audience, subject, body, updated_by, updated_at)
+                values (?, ?, ?, ?, ?, now())
+                on conflict ((lower(name))) do update set name = excluded.name, audience = excluded.audience,
+                    subject = excluded.subject, body = excluded.body, updated_by = excluded.updated_by, updated_at = now()
+                returning id
+                """, UUID.class, name, audience.name(), subject, body, by);
+    }
+
+    public boolean savedTemplateExists(String name) {
+        Boolean found = jdbc.queryForObject("select exists (select 1 from public.mail_saved_template where lower(name) = lower(?))",
+                Boolean.class, name);
+        return Boolean.TRUE.equals(found);
+    }
+
+    public boolean deleteSavedTemplate(UUID id) {
+        return jdbc.update("delete from public.mail_saved_template where id = ?", id) > 0;
     }
 
     private static Instant instant(Timestamp t) {

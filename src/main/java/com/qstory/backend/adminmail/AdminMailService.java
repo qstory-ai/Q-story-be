@@ -1,25 +1,31 @@
 package com.qstory.backend.adminmail;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qstory.backend.common.error.ApiException;
 import com.qstory.backend.common.error.ErrorCode;
 import com.qstory.backend.identity.entity.AppUser;
 import com.qstory.backend.identity.service.QaAccessService;
 import java.io.IOException;
+import java.time.Clock;
 import java.time.Instant;
-import java.util.Base64;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
- * 관리자 화면의 회원 메일. 가입 안내 메일 틀 저장·켜기와, 홍보·안내 메일을 한 번에 보내기를 맡는다.
+ * 관리자 화면의 회원 메일. 디자인된 가입 안내 메일 문구 저장·켜기와, 홍보·안내 메일을 한 번에 보내기를 맡는다.
  *
  * <p>모든 관리자 기능은 QaAccessService.requireManager()로 막는다(STAFF 또는 승인된 계정 관리자).
  * 한 번에 보내기는 화면에서 본 받는 사람 수(confirmCount)가 지금 수와 같아야 시작한다. 실수로 다른 대상에게 보내는 일을 막는다.
@@ -30,45 +36,78 @@ public class AdminMailService {
 
     public static final String WELCOME = "WELCOME";
     static final int MAX_SUBJECT = 120;
+    static final int MAX_TEMPLATE_NAME = 40;
+    static final int MAX_SAVED_TEMPLATES = 50;
     static final int MAX_BODY = 10_000;
     static final long MAX_IMAGE_BYTES = 2L * 1024 * 1024;
     static final Set<String> IMAGE_TYPES = Set.of("image/png", "image/jpeg", "image/gif", "image/webp");
     private static final long SEND_INTERVAL_MS = 100;
     private static final Logger log = LoggerFactory.getLogger(AdminMailService.class);
 
-    public record Audience(int marketing, int all, boolean mailEnabled) {}
-    public record WelcomeTemplate(String subject, String body, boolean enabled, String imageDataUrl, Instant updatedAt) {}
+    /** teamAddress: 시험 메일을 팀 메일함으로도 보낼 수 있게 화면에 보여 줄 주소. 설정이 비어 있으면 null. */
+    public record Audience(int marketing, int all, boolean mailEnabled, String teamAddress) {}
+    /** 메일에 넣은 이벤트와 단계. phase는 0부터 센 단계 번호. */
+    public record EventRef(UUID eventId, String code, String name, int phase, String phaseName) {
+        static EventRef of(MailEvent.Slot s) {
+            return s == null ? null : new EventRef(s.event().id(), s.event().code(), s.event().name(), s.phaseIndex(), s.phase().name());
+        }
+    }
+    /**
+     * activeEventNow: 지금 마케팅 동의 보호자가 가입하면 받을 이벤트와 단계. 진행 중인 이벤트가 없으면 null(기본판).
+     * 미동의 보호자는 언제나 기본판이다.
+     */
+    public record WelcomeTemplate(WelcomeContent content, boolean enabled, Instant updatedAt, WelcomeContent defaults,
+            EventRef activeEventNow) {}
+    /** event가 null이면 기본판(광고 없음). */
+    public record WelcomePreview(String subject, String html, EventRef event) {}
+    /** 이벤트 만들기·고치기 요청. 시각은 ISO-8601(시간대 포함). */
+    public record EventInput(String code, String name, boolean enabled, Instant startsAt, Instant endsAt,
+            MailEvent.Block block, List<MailEvent.Phase> phases) {}
     public record Started(UUID id, int recipientCount) {}
     public record TestResult(String sentTo) {}
 
     private final QaAccessService access;
     private final AdminMailRepository repository;
+    private final MailEventRepository events;
     private final AdminMailSender sender;
     private final Executor executor;
+    private final ObjectMapper json;
+    private final String teamAddress;
+    private final Clock clock;
 
-    public AdminMailService(QaAccessService access, AdminMailRepository repository, AdminMailSender sender,
-            @Qualifier("adminMailExecutor") Executor executor) {
+    @Autowired
+    public AdminMailService(QaAccessService access, AdminMailRepository repository, MailEventRepository events,
+            AdminMailSender sender, @Qualifier("adminMailExecutor") Executor executor, ObjectMapper json,
+            @Value("${ADMIN_MAIL_TEAM_ADDRESS:qstoryai@gmail.com}") String teamAddress) {
+        this(access, repository, events, sender, executor, json, teamAddress, Clock.systemUTC());
+    }
+
+    /** clock: 진행 중인 이벤트와 단계를 고를 지금 시각. 테스트는 고정 시계를 넣는다. */
+    AdminMailService(QaAccessService access, AdminMailRepository repository, MailEventRepository events, AdminMailSender sender,
+            Executor executor, ObjectMapper json, String teamAddress, Clock clock) {
         this.access = access;
         this.repository = repository;
+        this.events = events;
         this.sender = sender;
         this.executor = executor;
+        this.json = json;
+        this.teamAddress = teamAddress == null || teamAddress.isBlank() ? null : teamAddress.trim();
+        this.clock = clock;
     }
 
     public Audience audience() {
         access.requireManager();
         return new Audience(repository.recipients(MailAudience.MARKETING).size(),
-                repository.recipients(MailAudience.ALL).size(), sender.available());
+                repository.recipients(MailAudience.ALL).size(), sender.available(), teamAddress);
     }
 
-    /** 지금 쓰는 내용을 관리자 본인 메일로 한 통 보내 본다. 받는 주소는 가려서 돌려준다. */
-    public TestResult sendTest(String subject, String body, MailAudience audience, MultipartFile image, boolean useWelcomeImage) {
+    /** 지금 쓰는 내용을 관리자 본인 메일이나 팀 메일로 한 통 보내 본다. 본인 주소는 가려서 돌려준다. */
+    public TestResult sendTest(String subject, String body, MailAudience audience, MultipartFile image, TestTarget target) {
         AppUser manager = access.requireManager();
         requireMail();
         validate(subject, body);
-        String to = emailOf(manager);
-        if (to == null) throw invalid("내 계정에 이메일이 없어 시험 메일을 보낼 수 없어요.");
+        String to = testRecipient(manager, target);
         AdminMailSender.Image attached = image(image);
-        if (attached == null && useWelcomeImage) attached = welcomeImage();
         try {
             sender.send(to, AdminMailRenderer.render(audience == null ? MailAudience.ALL : audience, subject, body,
                     manager.getDisplayName(), attached != null), attached);
@@ -76,7 +115,7 @@ public class AdminMailService {
             log.warn("admin-mail.test-failed error={}", e.getClass().getSimpleName());
             throw ApiException.contractError(ErrorCode.INTERNAL_ERROR, "메일을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.", 502);
         }
-        return new TestResult(mask(to));
+        return testResult(to, target);
     }
 
     public Started startCampaign(String subject, String body, MailAudience audience, MultipartFile image, Integer confirmCount) {
@@ -131,46 +170,204 @@ public class AdminMailService {
         return repository.recentCampaigns(20);
     }
 
-    public WelcomeTemplate welcome() {
+    public List<AdminMailRepository.SavedTemplate> savedTemplates() {
         access.requireManager();
-        return repository.template(WELCOME).map(AdminMailService::view).orElse(new WelcomeTemplate("", "", false, null, null));
+        return repository.savedTemplates();
     }
 
-    public WelcomeTemplate saveWelcome(String subject, String body, boolean enabled, MultipartFile image, boolean removeImage) {
+    /** 홍보·안내 메일 문구를 이름 붙여 저장한다. 같은 이름이 있으면 덮어쓴다. 이미지는 저장하지 않는다. */
+    public List<AdminMailRepository.SavedTemplate> saveTemplate(String name, MailAudience audience, String subject, String body) {
         AppUser manager = access.requireManager();
+        String n = name == null ? "" : name.trim();
+        if (n.isEmpty()) throw invalid("템플릿 이름을 써 주세요.");
+        if (n.length() > MAX_TEMPLATE_NAME) throw invalid("템플릿 이름은 " + MAX_TEMPLATE_NAME + "자까지 쓸 수 있어요.");
+        if (audience == null) throw invalid("받는 사람을 골라 주세요.");
         validate(subject, body);
-        AdminMailSender.Image attached = image(image);
-        if (attached == null && !removeImage) attached = welcomeImage();
-        repository.saveTemplate(WELCOME, subject.trim(), body, enabled,
-                attached == null ? null : attached.bytes(), attached == null ? null : attached.contentType(), manager.getId());
+        if (!repository.savedTemplateExists(n) && repository.savedTemplateCount() >= MAX_SAVED_TEMPLATES) {
+            throw invalid("템플릿은 " + MAX_SAVED_TEMPLATES + "개까지 저장할 수 있어요. 안 쓰는 것을 지운 뒤 다시 저장해 주세요.");
+        }
+        repository.saveTemplateByName(n, audience, subject.trim(), body, manager.getId());
+        log.info("admin-mail.template-saved audience={}", audience);
+        return repository.savedTemplates();
+    }
+
+    public List<AdminMailRepository.SavedTemplate> deleteTemplate(UUID id) {
+        access.requireManager();
+        if (!repository.deleteSavedTemplate(id)) {
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "이미 지워진 템플릿이에요.", 404);
+        }
+        log.info("admin-mail.template-deleted id={}", id);
+        return repository.savedTemplates();
+    }
+
+    /** 가입 안내 메일 편집 화면. 저장한 문구가 없으면 시안 기본 문구를 준다. defaults는 '기본 문구로 되돌리기'에 쓴다. */
+    public WelcomeTemplate welcome() {
+        access.requireManager();
+        AdminMailRepository.Template t = repository.template(WELCOME).orElse(null);
+        WelcomeContent c = content(t);
+        return new WelcomeTemplate(c, t != null && t.enabled(), t == null ? null : t.updatedAt(), WelcomeContent.DEFAULTS,
+                EventRef.of(activeSlot()));
+    }
+
+    public WelcomeTemplate saveWelcome(Map<String, Object> content, boolean enabled) {
+        AppUser manager = access.requireManager();
+        WelcomeContent c = WelcomeContent.fill(content);
+        c.validate();
+        try {
+            repository.saveDesignedTemplate(WELCOME, c.subject().trim(), json.writeValueAsString(c.asMap()), enabled, manager.getId());
+        } catch (JsonProcessingException e) {
+            throw invalid("문구를 저장하지 못했어요.");
+        }
+        log.info("admin-mail.welcome-saved enabled={}", enabled);
         return welcome();
     }
 
-    /** 가입 직후 한 번(WelcomeMailListener). 틀이 꺼져 있거나 메일 설정이 없거나 이메일이 없으면 보내지 않는다. 실패는 로그만 남긴다. */
+    /**
+     * 저장 전 문구로 만든 메일을 그대로 보여 준다. 이미지는 data URL로 바꿔 넣는다.
+     * eventId를 주면 그 이벤트(꺼져 있거나 기간 밖이어도)의 phase 단계를 넣는다. phase가 없으면 지금 단계, 기간 밖이면 첫 단계.
+     * eventId가 없으면 marketing으로 고른다. true면 지금 동의자가 받을 판(진행 중인 이벤트가 없으면 기본판), false면 기본판.
+     */
+    public WelcomePreview previewWelcome(Map<String, Object> content, UUID eventId, Integer phase, boolean marketing) {
+        AppUser manager = access.requireManager();
+        WelcomeContent c = WelcomeContent.fill(content);
+        c.validate();
+        MailEvent.Slot slot = slot(eventId, phase, marketing);
+        WelcomeMailRenderer.Rendered mail = WelcomeMailRenderer.render(c, slot, manager.getDisplayName());
+        return new WelcomePreview(mail.subject(), WelcomeMailImages.withDataUrls(mail.html(), mail.imageIds()), EventRef.of(slot));
+    }
+
+    /** 저장 전 문구로 만든 가입 안내 메일을 관리자 본인이나 팀 메일로 한 통 보낸다. 판 고르기는 미리보기와 같다. */
+    public TestResult sendWelcomeTest(Map<String, Object> content, UUID eventId, Integer phase, boolean marketing, TestTarget target) {
+        AppUser manager = access.requireManager();
+        requireMail();
+        WelcomeContent c = WelcomeContent.fill(content);
+        c.validate();
+        MailEvent.Slot slot = slot(eventId, phase, marketing);
+        String to = testRecipient(manager, target);
+        try {
+            sendDesigned(to, c, slot, manager.getDisplayName());
+        } catch (Exception e) {
+            log.warn("admin-mail.welcome-test-failed error={}", e.getClass().getSimpleName());
+            throw ApiException.contractError(ErrorCode.INTERNAL_ERROR, "메일을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.", 502);
+        }
+        return testResult(to, target);
+    }
+
+    /**
+     * 가입 직후 한 번(WelcomeMailListener). 보호자(PARENT)에게만 보낸다.
+     * 마케팅 수신 동의자이고 지금 진행 중인 이벤트가 있으면 광고판(공통 본문 + 이벤트 블록 + 지금 단계 문구·버튼), 아니면 기본판.
+     * 틀이 꺼져 있거나 메일 설정·이메일이 없으면 보내지 않는다. 실패는 로그만 남긴다.
+     */
     public void sendWelcome(UUID userId) {
         try {
             if (!sender.available()) return;
             AdminMailRepository.Template t = repository.template(WELCOME).orElse(null);
             if (t == null || !t.enabled()) return;
-            AdminMailRepository.Recipient r = repository.customer(userId).orElse(null);
-            if (r == null) return;
-            AdminMailSender.Image image = t.image() == null ? null : new AdminMailSender.Image(t.image(), t.imageType());
-            sender.send(r.email(), AdminMailRenderer.render(MailAudience.ALL, t.subject(), t.body(), r.name(), image != null), image);
-            log.info("admin-mail.welcome-sent userId={}", userId);
+            AdminMailRepository.WelcomeRecipient r = repository.welcomeRecipient(userId).orElse(null);
+            if (r == null || !"PARENT".equals(r.role())) return;
+            MailEvent.Slot slot = r.marketing() ? activeSlot() : null;
+            sendDesigned(r.email(), content(t), slot, r.name());
+            log.info("admin-mail.welcome-sent userId={} event={} phase={}", userId,
+                    slot == null ? "-" : slot.event().code(), slot == null ? "-" : slot.phaseIndex());
         } catch (Exception e) {
             log.warn("admin-mail.welcome-failed userId={} error={}", userId, e.getClass().getSimpleName());
         }
     }
 
-    private AdminMailSender.Image welcomeImage() {
-        return repository.template(WELCOME).filter(t -> t.image() != null)
-                .map(t -> new AdminMailSender.Image(t.image(), t.imageType())).orElse(null);
+    public List<MailEvent> events() {
+        access.requireManager();
+        return events.events();
     }
 
-    private static WelcomeTemplate view(AdminMailRepository.Template t) {
-        String dataUrl = t.image() == null ? null
-                : "data:" + t.imageType() + ";base64," + Base64.getEncoder().encodeToString(t.image());
-        return new WelcomeTemplate(t.subject(), t.body(), t.enabled(), dataUrl, t.updatedAt());
+    public MailEvent createEvent(EventInput in) {
+        AppUser manager = access.requireManager();
+        MailEvent e = draft(null, in);
+        if (events.codeTaken(e.code(), null)) throw conflict("같은 코드의 이벤트가 있어요.");
+        UUID id;
+        try {
+            id = events.insert(e, manager.getId());
+        } catch (DuplicateKeyException ex) {
+            throw conflict("같은 코드의 이벤트가 있어요.");
+        }
+        log.info("admin-mail.event-created code={} enabled={}", e.code(), e.enabled());
+        return events.event(id).orElseThrow();
+    }
+
+    public MailEvent updateEvent(UUID id, EventInput in) {
+        AppUser manager = access.requireManager();
+        MailEvent e = draft(id, in);
+        if (events.codeTaken(e.code(), id)) throw conflict("같은 코드의 이벤트가 있어요.");
+        try {
+            if (!events.update(id, e, manager.getId())) throw notFound();
+        } catch (DuplicateKeyException ex) {
+            throw conflict("같은 코드의 이벤트가 있어요.");
+        }
+        log.info("admin-mail.event-updated code={} enabled={}", e.code(), e.enabled());
+        return events.event(id).orElseThrow(AdminMailService::notFound);
+    }
+
+    public MailEvent setEventEnabled(UUID id, boolean enabled) {
+        AppUser manager = access.requireManager();
+        if (!events.setEnabled(id, enabled, manager.getId())) throw notFound();
+        log.info("admin-mail.event-enabled id={} enabled={}", id, enabled);
+        return events.event(id).orElseThrow(AdminMailService::notFound);
+    }
+
+    private static MailEvent draft(UUID id, EventInput in) {
+        if (in == null) throw invalid("이벤트 내용을 보내 주세요.");
+        MailEvent e = new MailEvent(id, in.code() == null ? null : in.code().trim(), in.name(), in.enabled(), in.startsAt(),
+                in.endsAt(), in.block(), in.phases(), null, null);
+        e.validate();
+        return e;
+    }
+
+    /** 지금 마케팅 동의자가 가입하면 넣을 이벤트와 단계. 없으면 null. */
+    private MailEvent.Slot activeSlot() {
+        return MailEvent.active(events.events(), clock.instant()).orElse(null);
+    }
+
+    private MailEvent.Slot slot(UUID eventId, Integer phase, boolean marketing) {
+        if (eventId == null) return marketing ? activeSlot() : null;
+        MailEvent e = events.event(eventId).orElseThrow(AdminMailService::notFound);
+        if (e.phases().isEmpty()) throw invalid("이 이벤트에는 단계가 없어요.");
+        int i = phase != null ? phase : e.phaseAt(clock.instant()).orElse(0);
+        if (i < 0 || i >= e.phases().size()) throw invalid("없는 단계예요.");
+        return new MailEvent.Slot(e, i);
+    }
+
+    private void sendDesigned(String to, WelcomeContent c, MailEvent.Slot slot, String name) throws Exception {
+        WelcomeMailRenderer.Rendered mail = WelcomeMailRenderer.render(c, slot, name);
+        sender.send(to, mail.plain(), WelcomeMailImages.inline(mail.imageIds()), c.replyTo());
+    }
+
+    @SuppressWarnings("unchecked")
+    private WelcomeContent content(AdminMailRepository.Template t) {
+        if (t == null || t.content() == null || t.content().isBlank()) return WelcomeContent.DEFAULTS;
+        try {
+            return WelcomeContent.fill(json.readValue(t.content(), Map.class));
+        } catch (JsonProcessingException e) {
+            log.warn("admin-mail.welcome-content-unreadable");
+            return WelcomeContent.DEFAULTS;
+        }
+    }
+
+    /**
+     * 시험 메일 받는 곳. 팀 메일은 서버 설정(ADMIN_MAIL_TEAM_ADDRESS)에 고정된 주소만 쓴다.
+     * 화면에서 주소를 받지 않으므로 관리자 화면이 아무 주소로나 메일을 보내는 통로가 되지 않는다.
+     */
+    private String testRecipient(AppUser manager, TestTarget target) {
+        if (target == TestTarget.TEAM) {
+            if (teamAddress == null) throw invalid("팀 메일 주소가 설정돼 있지 않아요.");
+            return teamAddress;
+        }
+        String to = emailOf(manager);
+        if (to == null) throw invalid("내 계정에 이메일이 없어 시험 메일을 보낼 수 없어요.");
+        return to;
+    }
+
+    /** 팀 메일은 다 같이 쓰는 주소라 그대로, 본인 주소는 가려서 돌려준다. */
+    private static TestResult testResult(String to, TestTarget target) {
+        return new TestResult(target == TestTarget.TEAM ? to : mask(to));
     }
 
     private void requireMail() {
@@ -213,6 +410,10 @@ public class AdminMailService {
 
     private static ApiException invalid(String message) {
         return ApiException.contractError(ErrorCode.VALIDATION_FAILED, message);
+    }
+
+    private static ApiException notFound() {
+        return ApiException.contractError(ErrorCode.VALIDATION_FAILED, "없는 이벤트예요.", 404);
     }
 
     private static ApiException conflict(String message) {
