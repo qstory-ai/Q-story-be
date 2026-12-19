@@ -1,30 +1,34 @@
 package com.qstory.backend.adminmail;
 
+import static com.qstory.backend.adminmail.MailHtml.FONT;
+import static com.qstory.backend.adminmail.MailHtml.INK;
+import static com.qstory.backend.adminmail.MailHtml.MUTED;
+import static com.qstory.backend.adminmail.MailHtml.PURPLE;
+import static com.qstory.backend.adminmail.MailHtml.button;
+import static com.qstory.backend.adminmail.MailHtml.esc;
+import static com.qstory.backend.adminmail.MailHtml.img;
+import static com.qstory.backend.adminmail.MailHtml.inline;
+import static com.qstory.backend.adminmail.MailHtml.lines;
+import static com.qstory.backend.adminmail.MailHtml.paras;
+import static com.qstory.backend.adminmail.MailHtml.plain;
+
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * 디자인된 가입 안내 메일 한 통(제목, 글자 본문, HTML 본문)을 만든다. 입력만으로 결과가 정해진다.
  *
  * <p>HTML은 메일 앱(Gmail, 네이버, 아웃룩, iOS 메일)에서 깨지지 않게 표 레이아웃과 인라인 스타일만 쓴다. 폭은 600px이고
  * 좁은 화면에서는 이미지가 줄어든다. 이미지는 cid:welcome-*로 가리키고, 보낼 때 WelcomeMailImages의 파일을 함께 붙인다.
- * 운영자 문구는 모두 이스케이프한 뒤 문단·줄바꿈·**굵게**·https 링크만 살린다.
+ * 운영자 문구는 모두 이스케이프한 뒤 문단·줄바꿈·**굵게**·https 링크만 살린다(MailHtml).
  *
- * <p>marketing=true(마케팅 수신 동의자)면 제목 앞에 (광고)를 붙이고 할인 안내와 수신 거부 링크를 넣는다.
- * false면 할인 안내를 빼고 서비스 안내 메일로 보낸다.
+ * <p>이벤트(slot)를 주면 광고판이다. 제목 앞에 (광고)를 붙이고 작품 섹션 뒤에 이벤트 블록(EventBlockRenderer)을,
+ * 꼬리말에 사업자 정보와 수신 거부 안내를 넣는다. slot이 null이면 기본판이다. 광고 문구가 한 줄도 없는 서비스 안내 메일이라
+ * 이벤트 블록, (광고), 사업자 정보, 수신 거부 안내를 모두 뺀다. 정보통신망법 제50조에서는 광고가 한 줄이라도 있으면 메일 전체가 광고다.
  */
 public final class WelcomeMailRenderer {
 
     static final String AD_PREFIX = "(광고) ";
-    private static final String FONT = "'Pretendard','Apple SD Gothic Neo','Malgun Gothic','맑은 고딕',sans-serif";
-    private static final String PURPLE = "#6a4ee0";
-    private static final String INK = "#1f1d2b";
-    private static final String TEXT = "#4a4858";
-    private static final String MUTED = "#8a8798";
-    private static final Pattern BOLD = Pattern.compile("\\*\\*(.+?)\\*\\*");
-    private static final Pattern URL = Pattern.compile("https://[^\\s<>\"']+");
 
     public record Rendered(String subject, String text, String html, List<String> imageIds) {
         AdminMailRenderer.Rendered plain() {
@@ -34,14 +38,15 @@ public final class WelcomeMailRenderer {
 
     private WelcomeMailRenderer() {}
 
-    public static Rendered render(WelcomeContent c, boolean marketing, String name) {
+    /** slot: 넣을 이벤트와 단계. null이면 기본판. */
+    public static Rendered render(WelcomeContent c, MailEvent.Slot slot, String name) {
         String who = name == null || name.isBlank() ? "회원" : name.trim();
+        boolean marketing = slot != null;
         String subject = c.subject().trim().replace(AdminMailRenderer.NAME_TOKEN, who);
         if (marketing && !subject.startsWith("(광고)")) subject = AD_PREFIX + subject;
-        boolean promo = marketing && c.promoEnabled();
         List<String> images = new ArrayList<>(List.of("logo", "hero", "icon-books", "icon-talk", "report", "icon-palette",
                 "thumb-robot", "thumb-reporter", "thumb-author"));
-        if (promo) images.add("snow");
+        if (marketing) images.addAll(EventBlockRenderer.imageIds(slot.event().block()));
 
         StringBuilder h = new StringBuilder(24_000);
         h.append("<!doctype html><html lang=\"ko\"><head><meta charset=\"utf-8\">")
@@ -97,20 +102,9 @@ public final class WelcomeMailRenderer {
                 .append("</tr></table>").append(caption(c.worksCaption(), who));
         row(h, "padding:28px 32px 0", "", works.toString());
 
-        // 할인 안내(광고, 동의자만)
-        if (promo) {
-            String box = "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#eef3fd\""
-                    + " style=\"background:#eef3fd;border-radius:16px\"><tr>"
-                    + "<td style=\"padding:26px 26px 12px\">"
-                    // 눈송이는 제목 줄 오른쪽에만 둔다. 본문까지 옆 칸을 차지하면 좁은 화면에서 글줄이 너무 짧아진다.
-                    + "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td valign=\"top\">"
-                    + "<div style=\"font-size:14px;font-weight:700;color:#4669d1;margin:0 0 4px\">" + inline(c.promoEyebrow(), who) + "</div>"
-                    + "<div style=\"font-size:22px;line-height:1.35;font-weight:800;color:#2a4cb4;margin:0 0 14px\">"
-                    + inline(c.promoTitle(), who) + "</div>"
-                    + "</td><td width=\"44\" valign=\"top\" align=\"right\">" + img("snow", "", 36, 37) + "</td></tr></table>"
-                    + paras(c.promoBody(), who, "#2a4cb4")
-                    + "</td></tr></table>";
-            row(h, "padding:32px 32px 0", "", box);
+        // 이벤트 안내(광고판만)
+        if (marketing) {
+            row(h, "padding:32px 32px 0", "", EventBlockRenderer.html(slot.event().block(), slot.phase(), who));
         }
 
         // 마무리, 서명
@@ -130,9 +124,10 @@ public final class WelcomeMailRenderer {
                 .append("<div style=\"margin:0 0 6px\">Q-Story · 회원가입 안내 메일</div>")
                 .append("<div style=\"margin:0 0 6px\">")
                 .append(marketing ? "광고성 이메일 수신에 동의한 회원에게 보내드려요." : "Q-Story 회원께 보내드리는 서비스 안내 메일이에요.")
-                .append("</div><div style=\"margin:0 0 10px\">").append(lines(c.businessInfo(), who)).append("</div>");
+                .append("</div>");
         if (marketing) {
-            foot.append("<div><a href=\"").append(esc(c.unsubscribeUrl().trim()))
+            foot.append("<div style=\"margin:0 0 10px\">").append(lines(c.businessInfo(), who)).append("</div>")
+                    .append("<div><a href=\"").append(esc(c.unsubscribeUrl().trim()))
                     .append("\" style=\"color:").append(PURPLE).append(";font-weight:700;text-decoration:underline\">광고 메일 수신 거부</a></div>")
                     .append("<div style=\"margin:6px 0 0\">로그인 후 마이페이지 &gt; 알림 설정에서 마케팅 알림을 꺼 주세요.</div>");
         }
@@ -141,11 +136,12 @@ public final class WelcomeMailRenderer {
                 .append(foot).append("</td></tr>");
 
         h.append("</table></td></tr></table></body></html>");
-        return new Rendered(subject, text(c, marketing, promo, who), h.toString(), List.copyOf(images));
+        return new Rendered(subject, text(c, slot, who), h.toString(), List.copyOf(images));
     }
 
     /** HTML을 못 보는 메일 앱용 글자 본문. */
-    private static String text(WelcomeContent c, boolean marketing, boolean promo, String who) {
+    private static String text(WelcomeContent c, MailEvent.Slot slot, String who) {
+        boolean marketing = slot != null;
         StringBuilder t = new StringBuilder();
         t.append(plain(c.greetingTitle(), who)).append("\n\n").append(plain(c.intro(), who)).append("\n\n")
                 .append(plain(c.benefitsTitle(), who)).append("\n\n")
@@ -153,16 +149,14 @@ public final class WelcomeMailRenderer {
                 .append(plain(c.buttonLabel(), who)).append(": ").append(c.buttonUrl().trim()).append("\n\n")
                 .append("■ ").append(plain(c.reportTitle(), who)).append("\n").append(plain(c.reportBody(), who)).append("\n\n")
                 .append("■ ").append(plain(c.worksTitle(), who)).append("\n").append(plain(c.worksBody(), who)).append("\n\n");
-        if (promo) {
-            t.append("■ ").append(plain(c.promoEyebrow(), who)).append(" ").append(plain(c.promoTitle(), who)).append("\n")
-                    .append(plain(c.promoBody(), who)).append("\n\n");
-        }
+        if (marketing) t.append(EventBlockRenderer.text(slot.event().block(), slot.phase(), who));
         t.append(plain(c.closingTitle(), who)).append("\n").append(plain(c.closingBody(), who)).append("\n\n");
         if (!c.signOff().isBlank()) t.append(plain(c.signOff(), who)).append("\n");
         t.append(plain(c.signature(), who)).append("\n\n----\n")
-                .append(marketing ? "광고성 이메일 수신에 동의한 회원에게 보내드려요.\n수신 거부: " + c.unsubscribeUrl().trim()
-                        + " (로그인 후 마이페이지 > 알림 설정에서 마케팅 알림 끄기)" : "Q-Story 회원께 보내드리는 서비스 안내 메일이에요.")
-                .append("\n").append(plain(c.businessInfo(), who)).append("\n");
+                .append(marketing ? "광고성 이메일 수신에 동의한 회원에게 보내드려요.\n" + plain(c.businessInfo(), who)
+                        + "\n수신 거부: " + c.unsubscribeUrl().trim() + " (로그인 후 마이페이지 > 알림 설정에서 마케팅 알림 끄기)"
+                        : "Q-Story 회원께 보내드리는 서비스 안내 메일이에요.")
+                .append("\n");
         return t.toString();
     }
 
@@ -172,11 +166,6 @@ public final class WelcomeMailRenderer {
 
     private static void divider(StringBuilder h) {
         h.append("<tr><td style=\"padding:28px 32px\"><div style=\"border-top:1px solid #ebe8f2;font-size:0;line-height:0\">&nbsp;</div></td></tr>");
-    }
-
-    private static String img(String id, String alt, int width, int height) {
-        return "<img src=\"cid:welcome-" + id + "\" alt=\"" + esc(alt) + "\" width=\"" + width + "\""
-                + " style=\"display:block;width:100%;max-width:" + width + "px;height:auto;border:0;outline:none;text-decoration:none;margin:0 auto\">";
     }
 
     private static String heading(String text, String who, int size) {
@@ -192,14 +181,6 @@ public final class WelcomeMailRenderer {
                 + inline(title, who) + "</td></tr></table>";
     }
 
-    private static String button(String label, String url, String who) {
-        return "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>"
-                + "<td align=\"center\" bgcolor=\"" + PURPLE + "\" style=\"border-radius:12px;background:" + PURPLE + "\">"
-                + "<a href=\"" + esc(url.trim()) + "\" target=\"_blank\" style=\"display:block;padding:16px 20px;font-size:17px;"
-                + "font-weight:800;color:#ffffff;text-decoration:none;border-radius:12px;font-family:" + FONT + "\">"
-                + inline(label, who) + "</a></td></tr></table>";
-    }
-
     private static String work(String id, String label, String who, String padding) {
         return "<td width=\"33%\" valign=\"top\" align=\"center\" style=\"" + padding + "\">"
                 + "<img src=\"cid:welcome-" + id + "\" alt=\"" + esc(plain(label, who)) + "\" width=\"172\""
@@ -212,62 +193,9 @@ public final class WelcomeMailRenderer {
         return "<div style=\"padding:10px 0 0;text-align:center;font-size:13px;color:" + MUTED + "\">" + inline(text, who) + "</div>";
     }
 
-    private static String paras(String text, String who) {
-        return paras(text, who, PURPLE);
-    }
-
-    private static String paras(String text, String who, String strong) {
-        StringBuilder out = new StringBuilder();
-        for (String block : normalize(text, who).split("\n{2,}")) {
-            if (block.isBlank()) continue;
-            out.append("<p style=\"margin:0 0 12px;font-size:15px;line-height:1.75;color:").append(TEXT).append("\">")
-                    .append(format(block, strong)).append("</p>");
-        }
-        return out.toString();
-    }
-
-    private static String lines(String text, String who) {
-        return format(normalize(text, who), PURPLE);
-    }
-
-    private static String inline(String text, String who) {
-        return format(normalize(text, who).replace("\n", " "), PURPLE);
-    }
-
-    /** 이스케이프 → **굵게** → https 링크 → 줄바꿈. 이스케이프를 먼저 해서 운영자 글이 태그로 해석되지 않는다. */
-    private static String format(String raw, String strong) {
-        String s = esc(raw);
-        Matcher b = BOLD.matcher(s);
-        StringBuilder out = new StringBuilder();
-        while (b.find()) {
-            b.appendReplacement(out, Matcher.quoteReplacement(
-                    "<strong style=\"color:" + strong + ";font-weight:800\">" + b.group(1) + "</strong>"));
-        }
-        b.appendTail(out);
-        Matcher u = URL.matcher(out.toString());
-        StringBuilder linked = new StringBuilder();
-        while (u.find()) {
-            u.appendReplacement(linked, Matcher.quoteReplacement(
-                    "<a href=\"" + u.group() + "\" style=\"color:" + PURPLE + "\">" + u.group() + "</a>"));
-        }
-        u.appendTail(linked);
-        return linked.toString().replace("\n", "<br>");
-    }
-
-    private static String normalize(String text, String who) {
-        return text.replace("\r\n", "\n").replace(AdminMailRenderer.NAME_TOKEN, who).strip();
-    }
-
-    private static String plain(String text, String who) {
-        return normalize(text, who).replace("**", "");
-    }
-
     private static String firstSentence(String intro, String who) {
         String p = plain(intro, who).split("\n")[0];
         return p.length() > 90 ? p.substring(0, 90) : p;
     }
 
-    private static String esc(String s) {
-        return AdminMailRenderer.escape(s);
-    }
 }
