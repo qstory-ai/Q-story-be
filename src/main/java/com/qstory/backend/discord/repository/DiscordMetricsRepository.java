@@ -23,6 +23,7 @@ public class DiscordMetricsRepository {
     static final String SIGNUPS_BY_ROLE = """
             select role, count(*) as n from public.app_user
             where created_at >= :from and created_at < :to and role in ('PARENT', 'TUTOR', 'DIRECTOR')
+              and not qa_test_account
             group by role
             """;
 
@@ -46,7 +47,7 @@ public class DiscordMetricsRepository {
             select f.message, u.role from public.improvement_feedback f
             left join public.app_user u on u.id = f.user_id
             where f.created_at >= :from and f.created_at < :to
-              and (u.role is null or u.role not in ('QA', 'STAFF'))
+              and (u.role is null or (u.role not in ('QA', 'STAFF') and not u.qa_test_account))
             order by f.created_at
             """;
 
@@ -63,8 +64,12 @@ public class DiscordMetricsRepository {
               and traffic_type not in ('DEV', 'QA')
             """;
 
-    static final String ORGANIZATIONS =
-            "select count(*) from public.organization where created_at >= :from and created_at < :to";
+    /** QA 공용 테스트 기관(원장이 qa_test_account)은 뺀다. */
+    static final String ORGANIZATIONS = """
+            select count(*) from public.organization o
+            where o.created_at >= :from and o.created_at < :to
+              and not exists (select 1 from public.app_user u where u.organization_id = o.id and u.qa_test_account)
+            """;
 
     static final String JOIN_REQUESTS = """
             select

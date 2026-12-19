@@ -400,6 +400,7 @@ public class AuthService {
     @Transactional
     public AuthResponse changePassword(CurrentUser caller, ChangePasswordRequest request) {
         AppUser user = requireActiveUser(caller.userId());
+        QaTestAccountService.requireNotTestAccount(user, "QA 공용 테스트 계정은 비밀번호를 바꿀 수 없어요.");
         if (user.getPasswordHash() == null
                 || request.currentPassword() == null
                 || !passwordEncoder.matches(request.currentPassword(), user.getPasswordHash())) {
@@ -428,6 +429,7 @@ public class AuthService {
         }
 
         AppUser user = requireActiveUser(caller.userId());
+        QaTestAccountService.requireNotTestAccount(user, "QA 공용 테스트 계정은 탈퇴할 수 없어요.");
         if (user.getRole() == Role.PARENT) {
             try {
                 voiceResearchService.withdrawForDeletedAccount(user.getId());

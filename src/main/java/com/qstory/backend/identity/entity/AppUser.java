@@ -61,6 +61,11 @@ public class AppUser {
     @Builder.Default
     private boolean qaAccountManager = false;
 
+    /** QA 공용 테스트 계정(167). 통계·메일 대상에서 빠지고 비밀번호 변경·탈퇴·실결제가 막힌다. */
+    @Column(name = "qa_test_account", nullable = false)
+    @Builder.Default
+    private boolean qaTestAccount = false;
+
     /**
      * 사용자가 직접 정하는 자유 형식 로그인 아이디. 실제 이메일은 아래 email 컬럼에 별도로 저장한다.
      */
