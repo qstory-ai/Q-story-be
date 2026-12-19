@@ -53,12 +53,12 @@ public final class AdminMailRenderer {
         StringBuilder out = new StringBuilder();
         for (String block : body.split("\n{2,}")) {
             if (block.isBlank()) continue;
-            // [사진:키] 자리에 올린 사진을 넣고 앞뒤 글은 문단으로 나눈다.
+            // [사진:키 옵션] 자리에 올린 사진을 넣고 앞뒤 글은 문단으로 나눈다.
             Matcher m = MailHtml.PHOTO.matcher(block);
             int at = 0;
             while (m.find()) {
                 paragraph(out, block.substring(at, m.start()));
-                out.append(MailHtml.photo(m.group(1), m.group(2)));
+                out.append(MailHtml.photo(m));
                 at = m.end();
             }
             paragraph(out, block.substring(at));
