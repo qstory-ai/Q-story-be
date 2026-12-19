@@ -1,9 +1,11 @@
 package com.qstory.backend.adminmail;
 
 import java.util.List;
+import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestPart;
 import org.springframework.web.bind.annotation.RestController;
@@ -27,9 +29,9 @@ public class AdminMailController {
     @PostMapping("/v1/admin/mail/test")
     public AdminMailService.TestResult test(@RequestParam String subject, @RequestParam String body,
             @RequestParam(required = false) MailAudience audience,
-            @RequestPart(name = "image", required = false) MultipartFile image,
-            @RequestParam(defaultValue = "false") boolean useWelcomeImage) {
-        return service.sendTest(subject, body, audience, image, useWelcomeImage);
+            @RequestParam(required = false) TestTarget target,
+            @RequestPart(name = "image", required = false) MultipartFile image) {
+        return service.sendTest(subject, body, audience, image, target);
     }
 
     @PostMapping("/v1/admin/mail/campaigns")
@@ -49,10 +51,24 @@ public class AdminMailController {
         return service.welcome();
     }
 
+    /** content: WelcomeContent 칸 이름 → 값. 빠진 칸은 시안 기본 문구로 채운다. */
+    public record WelcomeRequest(Map<String, Object> content, boolean enabled, boolean marketing) {}
+
     @PutMapping("/v1/admin/mail/templates/welcome")
-    public AdminMailService.WelcomeTemplate saveWelcome(@RequestParam String subject, @RequestParam String body,
-            @RequestParam boolean enabled, @RequestPart(name = "image", required = false) MultipartFile image,
-            @RequestParam(defaultValue = "false") boolean removeImage) {
-        return service.saveWelcome(subject, body, enabled, image, removeImage);
+    public AdminMailService.WelcomeTemplate saveWelcome(@RequestBody WelcomeRequest request) {
+        return service.saveWelcome(request.content(), request.enabled());
+    }
+
+    @PostMapping("/v1/admin/mail/templates/welcome/preview")
+    public AdminMailService.WelcomePreview previewWelcome(@RequestBody WelcomeRequest request) {
+        return service.previewWelcome(request.content(), request.marketing());
+    }
+
+    /** target: ME(기본)면 내 주소, TEAM이면 서버에 정해 둔 팀 메일 주소로 보낸다. */
+    public record WelcomeTestRequest(Map<String, Object> content, boolean marketing, TestTarget target) {}
+
+    @PostMapping("/v1/admin/mail/templates/welcome/test")
+    public AdminMailService.TestResult testWelcome(@RequestBody WelcomeTestRequest request) {
+        return service.sendWelcomeTest(request.content(), request.marketing(), request.target());
     }
 }
