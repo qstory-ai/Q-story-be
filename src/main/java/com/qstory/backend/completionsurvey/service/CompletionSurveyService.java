@@ -33,6 +33,9 @@ import org.springframework.transaction.annotation.Transactional;
  */
 @Service
 public class CompletionSurveyService {
+    /** 체험 화면에서 낸 후기를 체험 번호에 잇는다(170). 테스트처럼 체험 서비스가 없으면 잇지 않는다. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.qstory.backend.trial.TrialSessionService trials;
 
     private static final Set<String> CHILD_AGE_BANDS =
             Set.of("5세 이하", "6세", "7세", "8세", "9세", "10세 이상");
@@ -196,7 +199,7 @@ public class CompletionSurveyService {
                 submission.contactConsent(), options(questions, "contactConsent", CONTACT_CONSENT_OPTIONS, OPTION_LENGTH),
                 "연락처 수집 동의 여부를 선택해 주세요.");
 
-        repository.save(CompletionSurvey.builder()
+        var saved = repository.save(CompletionSurvey.builder()
                 .storyId(storyId)
                 .childAgeBand(childAgeBand)
                 .childEngagement(childEngagement)
@@ -222,6 +225,7 @@ public class CompletionSurveyService {
                 .experiencedBy(experiencedBy)
                 .createdAt(Instant.now())
                 .build());
+        linkTrial(saved, submission);
     }
 
     /**
@@ -260,7 +264,7 @@ public class CompletionSurveyService {
             throw ApiException.contractError(ErrorCode.VALIDATION_FAILED,
                     "전화 인터뷰를 신청하려면 휴대전화 번호 수집·이용 및 연락에 동의해 주세요.");
         }
-        repository.save(CompletionSurvey.builder()
+        var saved = repository.save(CompletionSurvey.builder()
                 .storyId(storyId)
                 .surveySchema(SHORT_V1)
                 .experiencedBy(experiencedBy)
@@ -280,6 +284,13 @@ public class CompletionSurveyService {
                 .trafficType(trafficType(submission.trafficType()))
                 .createdAt(Instant.now())
                 .build());
+        linkTrial(saved, submission);
+    }
+
+    private void linkTrial(CompletionSurvey saved, CompletionSurveySubmission submission) {
+        if (trials == null || submission.trialId() == null || saved == null) return;
+        repository.flush();
+        trials.linkSurvey(saved.getId(), submission.trialId(), submission.trialToken());
     }
 
     private String requirePhone(String value) {
