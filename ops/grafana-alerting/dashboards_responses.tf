@@ -3,10 +3,11 @@
 # 테스트 입력(grafana.looks_like_test, 093)을 뺀다. 지금까지 쌓인 응답의 절반 넘게가 테스트라 꼭 빼고 본다.
 # 연락처(이름·이메일·전화)는 맨 위 "연락할 사람"(가입자, 1분 후기·인터뷰), 영업용 목록 두 곳(연락 동의한 신청자, 협업 문의),
 # 맨 아래 전체 목록에만 나온다. "연락할 사람"은 db/schema/164 뷰를 읽고, 상단 `연락` 변수로 연락해도 되는 사람만 거른다.
+# 같은 칸의 "체험 신청자 → 가입"은 db/schema/169 뷰로 체험 전 신청서가 어느 가입 계정인지 보여 준다.
 
 locals {
   # 맨 위 "연락할 사람" 칸 높이. 아래 기존 칸들은 이만큼 내려 그린다.
-  contact_offset = 28
+  contact_offset = 39
   # `연락` 변수 - 가능(ok)이면 가입자는 마케팅 수신 동의, 1분 후기는 인터뷰 신청(예전 양식은 연락처 수집 동의)만 남긴다.
   contact_ok_signup = "(marketing = '동의' or '$contact' = 'all')"
   contact_ok_survey = "(can_contact or '$contact' = 'all')"
@@ -16,6 +17,13 @@ locals {
     "미동의"   = { color = "red", index = 1 }
     "확인 필요" = { color = "orange", index = 2 }
     "기록 없음" = { color = "text", index = 3 }
+  } }]
+  link_colors = [{ type = "value", options = {
+    "같은 기기 체험"      = { color = "green", index = 0 }
+    "인증된 이메일"       = { color = "green", index = 1 }
+    "이메일만 같음(미인증)"  = { color = "orange", index = 2 }
+    "이름만 같음(확인 필요)" = { color = "orange", index = 3 }
+    "-"             = { color = "text", index = 4 }
   } }]
   interview_colors = [{ type = "value", options = {
     "신청"  = { color = "green", index = 0 }
@@ -82,6 +90,27 @@ locals {
         { matcher = { id = "byName", options = "전화" }, properties = [{ id = "custom.width", value = 130 }] },
       ]
       pos = { x = 0, y = 15, w = 24, h = 12 }
+    }
+    k6_trial_signups = {
+      title       = "체험 신청자 → 가입"
+      description = "무료 체험 전에 남긴 신청서가 어느 가입 계정인지. 연결 근거: 같은 기기 체험(신청한 체험을 가입하며 가져감), 인증된 이메일(같은 이메일을 인증한 보호자). 이름은 동명이인이 있어 잇지 않는다. '이름만 같음'과 '이메일만 같음(미인증)'은 후보라 계정 칸이 비어 있고, 사람이 확인한다. 탈퇴하면 연결이 사라진다."
+      type        = "table"
+      sql         = <<-SQL
+        select to_char(created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD') as "신청일", parent_name as "신청 이름", email as "신청 이메일", phone as "전화",
+               case when tried_demo then '함' else '-' end as "체험", link as "연결",
+               account_name as "가입 이름", account_email as "가입 이메일", to_char(signed_up_at at time zone 'Asia/Seoul', 'YYYY-MM-DD') as "가입일",
+               case when user_id is not null then children end as "아이", case when user_id is not null then completions end as "완독",
+               to_char(last_completed_at at time zone 'Asia/Seoul', 'YYYY-MM-DD') as "마지막 완독", same_name_parents as "같은 이름 보호자"
+        from grafana.trial_signups
+        where $__timeFilter(created_at) and ${local.real_only} and (wants_contact or user_id is not null or '$contact' = 'all')
+        order by user_id is null, created_at desc
+      SQL
+      overrides = [
+        { matcher = { id = "byName", options = "연결" }, properties = [{ id = "mappings", value = local.link_colors }, { id = "custom.cellOptions", value = { type = "color-text" } }] },
+        { matcher = { id = "byName", options = "신청 이메일" }, properties = [{ id = "custom.width", value = 220 }] },
+        { matcher = { id = "byName", options = "가입 이메일" }, properties = [{ id = "custom.width", value = 220 }] },
+      ]
+      pos = { x = 0, y = 27, w = 24, h = 11 }
     }
   }
 
@@ -455,7 +484,7 @@ resource "grafana_dashboard" "user_responses" {
       [{
         id        = 300
         type      = "row"
-        title     = "연락할 사람 - 가입자 · 1분 후기 인터뷰"
+        title     = "연락할 사람 - 가입자 · 1분 후기 인터뷰 · 체험 신청자"
         collapsed = false
         panels    = []
         gridPos   = { x = 0, y = 0, w = 24, h = 1 }
