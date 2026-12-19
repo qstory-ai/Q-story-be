@@ -29,8 +29,9 @@ public class AdminMailController {
     @PostMapping("/v1/admin/mail/test")
     public AdminMailService.TestResult test(@RequestParam String subject, @RequestParam String body,
             @RequestParam(required = false) MailAudience audience,
+            @RequestParam(required = false) TestTarget target,
             @RequestPart(name = "image", required = false) MultipartFile image) {
-        return service.sendTest(subject, body, audience, image);
+        return service.sendTest(subject, body, audience, image, target);
     }
 
     @PostMapping("/v1/admin/mail/campaigns")
@@ -63,8 +64,11 @@ public class AdminMailController {
         return service.previewWelcome(request.content(), request.marketing());
     }
 
+    /** target: ME(기본)면 내 주소, TEAM이면 서버에 정해 둔 팀 메일 주소로 보낸다. */
+    public record WelcomeTestRequest(Map<String, Object> content, boolean marketing, TestTarget target) {}
+
     @PostMapping("/v1/admin/mail/templates/welcome/test")
-    public AdminMailService.TestResult testWelcome(@RequestBody WelcomeRequest request) {
-        return service.sendWelcomeTest(request.content(), request.marketing());
+    public AdminMailService.TestResult testWelcome(@RequestBody WelcomeTestRequest request) {
+        return service.sendWelcomeTest(request.content(), request.marketing(), request.target());
     }
 }

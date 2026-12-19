@@ -17,6 +17,7 @@ import java.util.concurrent.RejectedExecutionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -38,7 +39,8 @@ public class AdminMailService {
     private static final long SEND_INTERVAL_MS = 100;
     private static final Logger log = LoggerFactory.getLogger(AdminMailService.class);
 
-    public record Audience(int marketing, int all, boolean mailEnabled) {}
+    /** teamAddress: 시험 메일을 팀 메일함으로도 보낼 수 있게 화면에 보여 줄 주소. 설정이 비어 있으면 null. */
+    public record Audience(int marketing, int all, boolean mailEnabled, String teamAddress) {}
     public record WelcomeTemplate(WelcomeContent content, boolean enabled, Instant updatedAt, WelcomeContent defaults) {}
     public record WelcomePreview(String subject, String html) {}
     public record Started(UUID id, int recipientCount) {}
@@ -49,29 +51,31 @@ public class AdminMailService {
     private final AdminMailSender sender;
     private final Executor executor;
     private final ObjectMapper json;
+    private final String teamAddress;
 
     public AdminMailService(QaAccessService access, AdminMailRepository repository, AdminMailSender sender,
-            @Qualifier("adminMailExecutor") Executor executor, ObjectMapper json) {
+            @Qualifier("adminMailExecutor") Executor executor, ObjectMapper json,
+            @Value("${ADMIN_MAIL_TEAM_ADDRESS:qstoryai@gmail.com}") String teamAddress) {
         this.access = access;
         this.repository = repository;
         this.sender = sender;
         this.executor = executor;
         this.json = json;
+        this.teamAddress = teamAddress == null || teamAddress.isBlank() ? null : teamAddress.trim();
     }
 
     public Audience audience() {
         access.requireManager();
         return new Audience(repository.recipients(MailAudience.MARKETING).size(),
-                repository.recipients(MailAudience.ALL).size(), sender.available());
+                repository.recipients(MailAudience.ALL).size(), sender.available(), teamAddress);
     }
 
-    /** 지금 쓰는 내용을 관리자 본인 메일로 한 통 보내 본다. 받는 주소는 가려서 돌려준다. */
-    public TestResult sendTest(String subject, String body, MailAudience audience, MultipartFile image) {
+    /** 지금 쓰는 내용을 관리자 본인 메일이나 팀 메일로 한 통 보내 본다. 본인 주소는 가려서 돌려준다. */
+    public TestResult sendTest(String subject, String body, MailAudience audience, MultipartFile image, TestTarget target) {
         AppUser manager = access.requireManager();
         requireMail();
         validate(subject, body);
-        String to = emailOf(manager);
-        if (to == null) throw invalid("내 계정에 이메일이 없어 시험 메일을 보낼 수 없어요.");
+        String to = testRecipient(manager, target);
         AdminMailSender.Image attached = image(image);
         try {
             sender.send(to, AdminMailRenderer.render(audience == null ? MailAudience.ALL : audience, subject, body,
@@ -80,7 +84,7 @@ public class AdminMailService {
             log.warn("admin-mail.test-failed error={}", e.getClass().getSimpleName());
             throw ApiException.contractError(ErrorCode.INTERNAL_ERROR, "메일을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.", 502);
         }
-        return new TestResult(mask(to));
+        return testResult(to, target);
     }
 
     public Started startCampaign(String subject, String body, MailAudience audience, MultipartFile image, Integer confirmCount) {
@@ -164,21 +168,20 @@ public class AdminMailService {
         return new WelcomePreview(mail.subject(), WelcomeMailImages.withDataUrls(mail.html(), mail.imageIds()));
     }
 
-    /** 저장 전 문구로 만든 가입 안내 메일을 관리자 본인에게 한 통 보낸다. */
-    public TestResult sendWelcomeTest(Map<String, Object> content, boolean marketing) {
+    /** 저장 전 문구로 만든 가입 안내 메일을 관리자 본인이나 팀 메일로 한 통 보낸다. */
+    public TestResult sendWelcomeTest(Map<String, Object> content, boolean marketing, TestTarget target) {
         AppUser manager = access.requireManager();
         requireMail();
         WelcomeContent c = WelcomeContent.fill(content);
         c.validate();
-        String to = emailOf(manager);
-        if (to == null) throw invalid("내 계정에 이메일이 없어 시험 메일을 보낼 수 없어요.");
+        String to = testRecipient(manager, target);
         try {
             sendDesigned(to, c, marketing, manager.getDisplayName());
         } catch (Exception e) {
             log.warn("admin-mail.welcome-test-failed error={}", e.getClass().getSimpleName());
             throw ApiException.contractError(ErrorCode.INTERNAL_ERROR, "메일을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.", 502);
         }
-        return new TestResult(mask(to));
+        return testResult(to, target);
     }
 
     /**
@@ -213,6 +216,25 @@ public class AdminMailService {
             log.warn("admin-mail.welcome-content-unreadable");
             return WelcomeContent.DEFAULTS;
         }
+    }
+
+    /**
+     * 시험 메일 받는 곳. 팀 메일은 서버 설정(ADMIN_MAIL_TEAM_ADDRESS)에 고정된 주소만 쓴다.
+     * 화면에서 주소를 받지 않으므로 관리자 화면이 아무 주소로나 메일을 보내는 통로가 되지 않는다.
+     */
+    private String testRecipient(AppUser manager, TestTarget target) {
+        if (target == TestTarget.TEAM) {
+            if (teamAddress == null) throw invalid("팀 메일 주소가 설정돼 있지 않아요.");
+            return teamAddress;
+        }
+        String to = emailOf(manager);
+        if (to == null) throw invalid("내 계정에 이메일이 없어 시험 메일을 보낼 수 없어요.");
+        return to;
+    }
+
+    /** 팀 메일은 다 같이 쓰는 주소라 그대로, 본인 주소는 가려서 돌려준다. */
+    private static TestResult testResult(String to, TestTarget target) {
+        return new TestResult(target == TestTarget.TEAM ? to : mask(to));
     }
 
     private void requireMail() {

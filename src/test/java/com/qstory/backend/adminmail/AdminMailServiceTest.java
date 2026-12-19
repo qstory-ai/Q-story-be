@@ -26,7 +26,7 @@ class AdminMailServiceTest {
     private final AdminMailRepository repository = mock(AdminMailRepository.class);
     private final AdminMailSender sender = mock(AdminMailSender.class);
     private final Executor executor = Runnable::run;
-    private final AdminMailService service = new AdminMailService(access, repository, sender, executor, new ObjectMapper());
+    private final AdminMailService service = new AdminMailService(access, repository, sender, executor, new ObjectMapper(), "team@example.com");
     private final AppUser manager = AppUser.builder().id(UUID.randomUUID()).role(Role.STAFF).displayName("운영").email("ops@example.com").build();
 
     private static final List<AdminMailRepository.Recipient> TWO = List.of(
@@ -154,6 +154,38 @@ class AdminMailServiceTest {
         var preview = service.previewWelcome(Map.of(), true);
         assertThat(preview.subject()).startsWith("(광고)");
         assertThat(preview.html()).doesNotContain("cid:").contains("data:image/png;base64,").contains("data:image/jpeg;base64,");
+    }
+
+    @Test
+    void testMailGoesToMeByDefaultAndMasksAddress() throws Exception {
+        when(access.requireManager()).thenReturn(manager);
+        when(sender.available()).thenReturn(true);
+        var result = service.sendTest("제목", "본문", MailAudience.ALL, null, null);
+        verify(sender).send(eq("ops@example.com"), any(), isNull());
+        assertThat(result.sentTo()).isEqualTo("o**@example.com");
+    }
+
+    @Test
+    void testMailCanGoToTeamAddress() throws Exception {
+        when(access.requireManager()).thenReturn(manager);
+        when(sender.available()).thenReturn(true);
+        var campaign = service.sendTest("제목", "본문", MailAudience.ALL, null, TestTarget.TEAM);
+        var welcome = service.sendWelcomeTest(Map.of(), false, TestTarget.TEAM);
+        verify(sender).send(eq("team@example.com"), any(), isNull());
+        verify(sender).send(eq("team@example.com"), any(), anyMap(), any());
+        assertThat(campaign.sentTo()).isEqualTo("team@example.com");
+        assertThat(welcome.sentTo()).isEqualTo("team@example.com");
+    }
+
+    @Test
+    void teamTargetRefusedWhenNotConfigured() throws Exception {
+        var noTeam = new AdminMailService(access, repository, sender, executor, new ObjectMapper(), " ");
+        when(access.requireManager()).thenReturn(manager);
+        when(sender.available()).thenReturn(true);
+        assertThatThrownBy(() -> noTeam.sendWelcomeTest(Map.of(), true, TestTarget.TEAM))
+                .isInstanceOf(ApiException.class).hasMessageContaining("팀 메일");
+        verify(sender, never()).send(any(), any(), anyMap(), any());
+        assertThat(noTeam.audience().teamAddress()).isNull();
     }
 
     @Test
