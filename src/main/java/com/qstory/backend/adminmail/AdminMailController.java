@@ -72,8 +72,12 @@ public class AdminMailController {
         return service.welcome();
     }
 
-    /** content: WelcomeContent 칸 이름 → 값. 빠진 칸은 시안 기본 문구로 채운다. */
-    public record WelcomeRequest(Map<String, Object> content, boolean enabled, boolean marketing) {}
+    /**
+     * content: WelcomeContent 칸 이름 → 값. 빠진 칸은 시안 기본 문구로 채운다.
+     * 미리보기·시험 메일의 판: eventId(+phase)를 주면 그 이벤트 단계, 없으면 marketing(true면 지금 동의자가 받을 판, false면 기본판).
+     * 예전 화면이 보내던 variant 같은 모르는 칸은 무시한다.
+     */
+    public record WelcomeRequest(Map<String, Object> content, boolean enabled, boolean marketing, UUID eventId, Integer phase) {}
 
     @PutMapping("/v1/admin/mail/templates/welcome")
     public AdminMailService.WelcomeTemplate saveWelcome(@RequestBody WelcomeRequest request) {
@@ -82,14 +86,37 @@ public class AdminMailController {
 
     @PostMapping("/v1/admin/mail/templates/welcome/preview")
     public AdminMailService.WelcomePreview previewWelcome(@RequestBody WelcomeRequest request) {
-        return service.previewWelcome(request.content(), request.marketing());
+        return service.previewWelcome(request.content(), request.eventId(), request.phase(), request.marketing());
     }
 
     /** target: ME(기본)면 내 주소, TEAM이면 서버에 정해 둔 팀 메일 주소로 보낸다. */
-    public record WelcomeTestRequest(Map<String, Object> content, boolean marketing, TestTarget target) {}
+    public record WelcomeTestRequest(Map<String, Object> content, boolean marketing, TestTarget target, UUID eventId, Integer phase) {}
 
     @PostMapping("/v1/admin/mail/templates/welcome/test")
     public AdminMailService.TestResult testWelcome(@RequestBody WelcomeTestRequest request) {
-        return service.sendWelcomeTest(request.content(), request.marketing(), request.target());
+        return service.sendWelcomeTest(request.content(), request.eventId(), request.phase(), request.marketing(), request.target());
+    }
+
+    /** 메일 이벤트(예: Winter 1기). 시작이 늦은 것부터. */
+    @GetMapping("/v1/admin/mail/events")
+    public List<MailEvent> events() {
+        return service.events();
+    }
+
+    @PostMapping("/v1/admin/mail/events")
+    public MailEvent createEvent(@RequestBody AdminMailService.EventInput request) {
+        return service.createEvent(request);
+    }
+
+    @PutMapping("/v1/admin/mail/events/{id}")
+    public MailEvent updateEvent(@PathVariable UUID id, @RequestBody AdminMailService.EventInput request) {
+        return service.updateEvent(id, request);
+    }
+
+    public record EnabledRequest(boolean enabled) {}
+
+    @PutMapping("/v1/admin/mail/events/{id}/enabled")
+    public MailEvent setEventEnabled(@PathVariable UUID id, @RequestBody EnabledRequest request) {
+        return service.setEventEnabled(id, request.enabled());
     }
 }
