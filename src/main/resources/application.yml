@@ -268,11 +268,6 @@ qstory:
   # 메일 서버(SMTP_HOST)가 비어 있으면 켜 두어도 꺼진 것으로 본다 - 코드를 보낼 수 없으니 가입을 막지 않는다.
   email-verification:
     required: ${EMAIL_VERIFICATION_REQUIRED:false}
-  mail:
-    welcome:
-      # 가입 안내 메일 판 바꾸는 시각(adminmail/WelcomeVariant). 마케팅 동의 보호자는 이 시각 전 가입이면 (1) 사전 신청 전 판,
-      # 이후면 (2) 사전 신청 오픈 후 판을 받는다. 미동의 보호자는 늘 (3) 기본 판. ISO-8601, 시간대까지 쓸 것.
-      presale-opens-at: ${QSTORY_WELCOME_PRESALE_OPENS_AT:2026-12-28T00:00:00+09:00}
   fcm:
     # 앱 푸시(FCM HTTP v1). Firebase 콘솔 > 프로젝트 설정 > 서비스 계정에서 받은 키 JSON 원문 또는 그 base64.
     # 비어 있으면 푸시는 보내지 않는다(부팅 때 fcm.disabled 한 줄). 인앱 알림은 영향 없다.

@@ -13,7 +13,6 @@ import com.qstory.backend.identity.entity.AppUser;
 import com.qstory.backend.identity.service.QaAccessService;
 import java.time.Clock;
 import java.time.Instant;
-import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
@@ -27,15 +26,22 @@ class AdminMailServiceTest {
 
     private final QaAccessService access = mock(QaAccessService.class);
     private final AdminMailRepository repository = mock(AdminMailRepository.class);
+    private final MailEventRepository events = mock(MailEventRepository.class);
     private final AdminMailSender sender = mock(AdminMailSender.class);
     private final Executor executor = Runnable::run;
-    /** 기본 기준일 2026-12-28 00:00 서울. 기본 서비스는 그 전날(12-27 12:00 서울)에 있다. */
-    private static final Instant OPENS = OffsetDateTime.parse(AdminMailService.DEFAULT_PRESALE_OPENS_AT).toInstant();
-    private static final Instant BEFORE = OffsetDateTime.parse("2026-12-27T12:00:00+09:00").toInstant();
+    /** Winter 1기 시드. 기본 서비스는 사전 신청 예고 단계(12-27 12:00 서울)에 있다. */
+    private final MailEvent winter = MailEventFixtures.winter();
+    private static final Instant BEFORE = MailEventFixtures.kst("2026-12-27T12:00:00");
+    private static final Instant OPENS = MailEventFixtures.PRESALE_OPENS;
     private final AdminMailService service = at(BEFORE, "team@example.com");
 
+    {
+        when(events.events()).thenReturn(List.of(winter));
+        when(events.event(winter.id())).thenReturn(Optional.of(winter));
+    }
+
     private AdminMailService at(Instant now, String team) {
-        return new AdminMailService(access, repository, sender, executor, new ObjectMapper(), team, OPENS,
+        return new AdminMailService(access, repository, events, sender, executor, new ObjectMapper(), team,
                 Clock.fixed(now, ZoneOffset.UTC));
     }
     private final AppUser manager = AppUser.builder().id(UUID.randomUUID()).role(Role.STAFF).displayName("운영").email("ops@example.com").build();
@@ -118,27 +124,28 @@ class AdminMailServiceTest {
         verify(sender, never()).send(any(), any(), anyMap(), any());
     }
 
-    @Test
-    void marketingParentBeforePresaleGetsVariantOne() throws Exception {
-        UUID user = UUID.randomUUID();
+    private void parentSignsUp(UUID user, boolean marketing, String content) {
         when(sender.available()).thenReturn(true);
-        when(repository.template(AdminMailService.WELCOME)).thenReturn(Optional.of(welcomeRow(true, null)));
+        when(repository.template(AdminMailService.WELCOME)).thenReturn(Optional.of(welcomeRow(true, content)));
         when(repository.welcomeRecipient(user)).thenReturn(Optional.of(
-                new AdminMailRepository.WelcomeRecipient("지우", "j@example.com", "PARENT", true)));
+                new AdminMailRepository.WelcomeRecipient("지우", "j@example.com", "PARENT", marketing)));
+    }
+
+    @Test
+    void marketingParentBeforePresaleGetsWinterTeaser() throws Exception {
+        UUID user = UUID.randomUUID();
+        parentSignsUp(user, true, null);
         service.sendWelcome(user);
         verify(sender).send(eq("j@example.com"),
                 argThat(m -> m.subject().startsWith("(광고) [Q-Story]") && m.html().contains("12월 28일, 회원 홈에서 사전 신청을 시작해요.")
-                        && !m.html().contains("4주 프로그램과 할인 혜택 보기")),
+                        && m.html().contains("미리 신청하면 1월 4일부터 4주 이용권을 할인가로") && !m.html().contains("4주 프로그램과 할인 혜택 보기")),
                 argThat(images -> images.containsKey("welcome-snow") && images.size() == 10), eq("qstoryai@gmail.com"));
     }
 
     @Test
-    void marketingParentFromPresaleDayGetsVariantTwo() throws Exception {
+    void marketingParentFromPresaleDayGetsWinterPresale() throws Exception {
         UUID user = UUID.randomUUID();
-        when(sender.available()).thenReturn(true);
-        when(repository.template(AdminMailService.WELCOME)).thenReturn(Optional.of(welcomeRow(true, null)));
-        when(repository.welcomeRecipient(user)).thenReturn(Optional.of(
-                new AdminMailRepository.WelcomeRecipient("지우", "j@example.com", "PARENT", true)));
+        parentSignsUp(user, true, null);
         at(OPENS, "team@example.com").sendWelcome(user);
         verify(sender).send(eq("j@example.com"),
                 argThat(m -> m.subject().startsWith("(광고) ") && m.html().contains("1월 3일까지 사전 신청을 받아요.")
@@ -147,43 +154,34 @@ class AdminMailServiceTest {
     }
 
     @Test
-    void winterOffSendsBasicEvenToMarketingParent() throws Exception {
+    void marketingParentGetsBasicAfterWinterEndsOrWhenNoEventRuns() throws Exception {
         UUID user = UUID.randomUUID();
-        when(sender.available()).thenReturn(true);
-        when(repository.template(AdminMailService.WELCOME)).thenReturn(Optional.of(welcomeRow(true, "{\"winterEnabled\":false}")));
-        when(repository.welcomeRecipient(user)).thenReturn(Optional.of(
-                new AdminMailRepository.WelcomeRecipient("지우", "j@example.com", "PARENT", true)));
+        parentSignsUp(user, true, null);
+        at(MailEventFixtures.WINTER_END, "t@example.com").sendWelcome(user);
+        when(events.events()).thenReturn(List.of());
         service.sendWelcome(user);
-        verify(sender).send(eq("j@example.com"), argThat(m -> !m.subject().contains("광고") && !m.html().contains("모험대")),
+        verify(sender, times(2)).send(eq("j@example.com"), argThat(m -> !m.subject().contains("광고") && !m.html().contains("모험대")),
                 argThat(images -> images.size() == 9), any());
     }
 
     @Test
     void oldSavedContentStillLoadsAndDropsOldPromoKeys() throws Exception {
         UUID user = UUID.randomUUID();
-        when(sender.available()).thenReturn(true);
-        // #321 때 저장한 모양: 예전 promo* 칸이 있고 winter* 칸은 없다.
-        when(repository.template(AdminMailService.WELCOME)).thenReturn(Optional.of(welcomeRow(true,
-                "{\"greetingTitle\":\"저장한 인사\",\"promoEnabled\":true,\"promoTitle\":\"회원 전용 할인 혜택\","
-                        + "\"promoBody\":\"Q-Story 회원은 4주 이용권을 **할인된 가격으로**\"}")));
-        when(repository.welcomeRecipient(user)).thenReturn(Optional.of(
-                new AdminMailRepository.WelcomeRecipient("지우", "j@example.com", "PARENT", true)));
+        // #321 때 저장한 모양: 예전 promo* 칸이 있다. 이번 PR 앞 커밋의 winter* 칸도 버린다.
+        parentSignsUp(user, true, "{\"greetingTitle\":\"저장한 인사\",\"promoEnabled\":true,\"promoTitle\":\"회원 전용 할인 혜택\","
+                + "\"promoBody\":\"Q-Story 회원은 4주 이용권을 **할인된 가격으로**\",\"winterTitle\":\"옛 Winter 제목\"}");
         service.sendWelcome(user);
         verify(sender).send(eq("j@example.com"),
                 argThat(m -> m.html().contains("저장한 인사") && m.html().contains("겨울방학 그림책 모험대 1기")
-                        && !m.html().contains("회원 전용 할인 혜택") && !m.html().contains("4주 이용권")),
+                        && !m.html().contains("회원 전용 할인 혜택") && !m.html().contains("할인된 가격") && !m.html().contains("옛 Winter")),
                 anyMap(), any());
     }
 
     @Test
-    void nonMarketingParentGetsServiceVersionWithoutPromo() throws Exception {
+    void nonMarketingParentGetsBasicEvenWhileEventRuns() throws Exception {
         UUID user = UUID.randomUUID();
-        when(sender.available()).thenReturn(true);
-        when(repository.template(AdminMailService.WELCOME)).thenReturn(Optional.of(
-                welcomeRow(true, "{\"subject\":\"{이름}님 환영해요\",\"winterEnabled\":true}")));
-        when(repository.welcomeRecipient(user)).thenReturn(Optional.of(
-                new AdminMailRepository.WelcomeRecipient("지우", "j@example.com", "PARENT", false)));
-        service.sendWelcome(user);
+        parentSignsUp(user, false, "{\"subject\":\"{이름}님 환영해요\"}");
+        at(OPENS, "t@example.com").sendWelcome(user);
         verify(sender).send(eq("j@example.com"),
                 argThat(m -> m.subject().equals("지우님 환영해요") && !m.html().contains("할인") && !m.html().contains("수신 거부")
                         && !m.html().contains("모험대") && !m.html().contains("큐스토리 |")),
@@ -207,33 +205,77 @@ class AdminMailServiceTest {
     @Test
     void previewInlinesImagesAsDataUrls() {
         when(access.requireManager()).thenReturn(manager);
-        var preview = service.previewWelcome(Map.of(), null, true);
+        var preview = service.previewWelcome(Map.of(), null, null, true);
         assertThat(preview.subject()).startsWith("(광고)");
-        assertThat(preview.variant()).isEqualTo(WelcomeVariant.BEFORE_PRESALE);
+        assertThat(preview.event().code()).isEqualTo("winter-2027-1");
+        assertThat(preview.event().phase()).isEqualTo(0);
         assertThat(preview.html()).doesNotContain("cid:").contains("data:image/png;base64,").contains("data:image/jpeg;base64,");
     }
 
     @Test
-    void previewAndTestCanPickAnyVariant() throws Exception {
+    void previewAndTestCanPickEventPhaseOrBasic() throws Exception {
         when(access.requireManager()).thenReturn(manager);
         when(sender.available()).thenReturn(true);
-        assertThat(service.previewWelcome(Map.of(), WelcomeVariant.PRESALE_OPEN, false).html()).contains("1월 3일까지");
-        var basic = service.previewWelcome(Map.of(), WelcomeVariant.BASIC, true);
-        assertThat(basic.variant()).isEqualTo(WelcomeVariant.BASIC);
+        var open = service.previewWelcome(Map.of(), winter.id(), 1, false);
+        assertThat(open.html()).contains("1월 3일까지");
+        assertThat(open.event().phaseName()).isEqualTo("사전 신청");
+        var basic = service.previewWelcome(Map.of(), null, null, false);
+        assertThat(basic.event()).isNull();
         assertThat(basic.subject()).doesNotContain("광고");
-        service.sendWelcomeTest(Map.of(), WelcomeVariant.PRESALE_OPEN, false, TestTarget.TEAM);
+        assertThatThrownBy(() -> service.previewWelcome(Map.of(), winter.id(), 5, true)).hasMessageContaining("없는 단계");
+        assertThatThrownBy(() -> service.previewWelcome(Map.of(), UUID.randomUUID(), 0, true)).hasMessageContaining("없는 이벤트");
+        service.sendWelcomeTest(Map.of(), winter.id(), 1, false, TestTarget.TEAM);
         verify(sender).send(eq("team@example.com"), argThat(m -> m.subject().startsWith("(광고)") && m.html().contains("1월 3일까지")),
                 anyMap(), any());
     }
 
     @Test
-    void welcomeTemplateTellsWhichVariantMarketingSignupsGetNow() {
+    void welcomeTemplateTellsWhichEventMarketingSignupsGetNow() {
         when(access.requireManager()).thenReturn(manager);
         when(repository.template(AdminMailService.WELCOME)).thenReturn(Optional.empty());
-        var before = service.welcome();
-        assertThat(before.presaleOpensAt()).isEqualTo(OPENS);
-        assertThat(before.marketingVariantNow()).isEqualTo(WelcomeVariant.BEFORE_PRESALE);
-        assertThat(at(OPENS, "t@example.com").welcome().marketingVariantNow()).isEqualTo(WelcomeVariant.PRESALE_OPEN);
+        assertThat(service.welcome().activeEventNow().phaseName()).isEqualTo("사전 신청 예고");
+        assertThat(at(OPENS, "t@example.com").welcome().activeEventNow().phase()).isEqualTo(1);
+        assertThat(at(MailEventFixtures.WINTER_END, "t@example.com").welcome().activeEventNow()).isNull();
+    }
+
+    private AdminMailService.EventInput input(String code) {
+        return new AdminMailService.EventInput(code, winter.name(), true, winter.startsAt(), winter.endsAt(), winter.block(), winter.phases());
+    }
+
+    @Test
+    void createEventValidatesAndRefusesDuplicateCode() {
+        when(access.requireManager()).thenReturn(manager);
+        assertThatThrownBy(() -> service.createEvent(input("Winter 1"))).hasMessageContaining("이벤트 코드");
+        when(events.codeTaken("winter-2027-1", null)).thenReturn(true);
+        assertThatThrownBy(() -> service.createEvent(input("winter-2027-1"))).hasMessageContaining("같은 코드");
+        UUID id = UUID.randomUUID();
+        when(events.insert(any(), eq(manager.getId()))).thenReturn(id);
+        when(events.event(id)).thenReturn(Optional.of(winter));
+        service.createEvent(input(" summer-2027-1 "));
+        verify(events).insert(argThat(e -> e.code().equals("summer-2027-1") && e.phases().size() == 2), eq(manager.getId()));
+    }
+
+    @Test
+    void updateAndToggleEvent() {
+        when(access.requireManager()).thenReturn(manager);
+        UUID missing = UUID.randomUUID();
+        assertThatThrownBy(() -> service.updateEvent(missing, input("x-1"))).hasMessageContaining("없는 이벤트");
+        when(events.update(eq(winter.id()), any(), eq(manager.getId()))).thenReturn(true);
+        assertThat(service.updateEvent(winter.id(), input("winter-2027-1")).id()).isEqualTo(winter.id());
+        assertThatThrownBy(() -> service.setEventEnabled(missing, false)).hasMessageContaining("없는 이벤트");
+        when(events.setEnabled(winter.id(), false, manager.getId())).thenReturn(true);
+        service.setEventEnabled(winter.id(), false);
+        verify(events).setEnabled(winter.id(), false, manager.getId());
+    }
+
+    @Test
+    void nonManagerCannotTouchEvents() {
+        when(access.requireManager()).thenThrow(ApiException.contractError(ErrorCode.FORBIDDEN, "no", 403));
+        assertThatThrownBy(service::events).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> service.createEvent(input("a-1"))).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> service.setEventEnabled(winter.id(), true)).isInstanceOf(ApiException.class);
+        verify(events, never()).insert(any(), any());
+        verify(events, never()).setEnabled(any(), anyBoolean(), any());
     }
 
     @Test
@@ -250,7 +292,7 @@ class AdminMailServiceTest {
         when(access.requireManager()).thenReturn(manager);
         when(sender.available()).thenReturn(true);
         var campaign = service.sendTest("제목", "본문", MailAudience.ALL, null, TestTarget.TEAM);
-        var welcome = service.sendWelcomeTest(Map.of(), null, false, TestTarget.TEAM);
+        var welcome = service.sendWelcomeTest(Map.of(), null, null, false, TestTarget.TEAM);
         verify(sender).send(eq("team@example.com"), any(), isNull());
         verify(sender).send(eq("team@example.com"), any(), anyMap(), any());
         assertThat(campaign.sentTo()).isEqualTo("team@example.com");
@@ -262,7 +304,7 @@ class AdminMailServiceTest {
         var noTeam = at(BEFORE, " ");
         when(access.requireManager()).thenReturn(manager);
         when(sender.available()).thenReturn(true);
-        assertThatThrownBy(() -> noTeam.sendWelcomeTest(Map.of(), null, true, TestTarget.TEAM))
+        assertThatThrownBy(() -> noTeam.sendWelcomeTest(Map.of(), null, null, true, TestTarget.TEAM))
                 .isInstanceOf(ApiException.class).hasMessageContaining("팀 메일");
         verify(sender, never()).send(any(), any(), anyMap(), any());
         assertThat(noTeam.audience().teamAddress()).isNull();
