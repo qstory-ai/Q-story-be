@@ -189,6 +189,54 @@ class AdminMailServiceTest {
     }
 
     @Test
+    void templateSavedByTrimmedNameAndReturnsList() {
+        when(access.requireManager()).thenReturn(manager);
+        when(repository.savedTemplates()).thenReturn(List.of());
+        service.saveTemplate("  12월 소식 ", MailAudience.MARKETING, " 겨울 동화 ", "본문");
+        verify(repository).saveTemplateByName("12월 소식", MailAudience.MARKETING, "겨울 동화", "본문", manager.getId());
+        verify(repository).savedTemplates();
+    }
+
+    @Test
+    void templateNeedsNameAudienceAndValidMail() {
+        when(access.requireManager()).thenReturn(manager);
+        assertThatThrownBy(() -> service.saveTemplate(" ", MailAudience.ALL, "제목", "본문")).hasMessageContaining("이름");
+        assertThatThrownBy(() -> service.saveTemplate("a".repeat(41), MailAudience.ALL, "제목", "본문")).hasMessageContaining("40자");
+        assertThatThrownBy(() -> service.saveTemplate("소식", null, "제목", "본문")).hasMessageContaining("받는 사람");
+        assertThatThrownBy(() -> service.saveTemplate("소식", MailAudience.ALL, "두\n줄", "본문")).hasMessageContaining("한 줄");
+        verify(repository, never()).saveTemplateByName(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void templateLimitAppliesOnlyToNewNames() {
+        when(access.requireManager()).thenReturn(manager);
+        when(repository.savedTemplateCount()).thenReturn(AdminMailService.MAX_SAVED_TEMPLATES);
+        assertThatThrownBy(() -> service.saveTemplate("새 틀", MailAudience.ALL, "제목", "본문")).hasMessageContaining("50개");
+        when(repository.savedTemplateExists("있는 틀")).thenReturn(true);
+        service.saveTemplate("있는 틀", MailAudience.ALL, "제목", "본문");
+        verify(repository).saveTemplateByName(eq("있는 틀"), any(), any(), any(), any());
+    }
+
+    @Test
+    void deletingMissingTemplateIsNotFound() {
+        when(access.requireManager()).thenReturn(manager);
+        UUID id = UUID.randomUUID();
+        assertThatThrownBy(() -> service.deleteTemplate(id)).isInstanceOf(ApiException.class).hasMessageContaining("이미 지워진");
+        when(repository.deleteSavedTemplate(id)).thenReturn(true);
+        service.deleteTemplate(id);
+        verify(repository).savedTemplates();
+    }
+
+    @Test
+    void nonManagerCannotTouchTemplates() {
+        when(access.requireManager()).thenThrow(ApiException.contractError(ErrorCode.FORBIDDEN, "no", 403));
+        assertThatThrownBy(service::savedTemplates).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> service.saveTemplate("소식", MailAudience.ALL, "제목", "본문")).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> service.deleteTemplate(UUID.randomUUID())).isInstanceOf(ApiException.class);
+        verifyNoInteractions(repository);
+    }
+
+    @Test
     void maskHidesLocalPart() {
         assertThat(AdminMailService.mask("ops@example.com")).isEqualTo("o**@example.com");
     }

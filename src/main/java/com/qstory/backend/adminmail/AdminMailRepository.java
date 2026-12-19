@@ -22,8 +22,11 @@ public class AdminMailRepository {
                            String content) {}
     /** 가입 안내 메일 받는 사람. marketing은 받는 지금 마케팅 수신이 켜져 있고 동의 기록도 있는지(MARKETING_ONLY와 같은 기준). */
     public record WelcomeRecipient(String name, String email, String role, boolean marketing) {}
-    public record Campaign(UUID id, String audience, String subject, boolean hasImage, int recipientCount, int sentCount,
-                           int failedCount, String status, Instant createdAt, Instant finishedAt) {}
+    /** body는 보낸 그대로의 본문. 화면에서 '이 내용으로 다시 쓰기'에 쓴다. 이미지는 저장하지 않아 hasImage만 남는다. */
+    public record Campaign(UUID id, String audience, String subject, String body, boolean hasImage, int recipientCount,
+                           int sentCount, int failedCount, String status, Instant createdAt, Instant finishedAt) {}
+    /** 이름 붙여 저장해 둔 홍보·안내 메일 틀(172-mail-saved-template.sql). */
+    public record SavedTemplate(UUID id, String name, String audience, String subject, String body, Instant updatedAt) {}
 
     private static final String RECIPIENTS = """
             select distinct on (lower(t.email)) t.name, t.email from (
@@ -132,11 +135,43 @@ public class AdminMailRepository {
 
     public List<Campaign> recentCampaigns(int limit) {
         return jdbc.query("""
-                select id, audience, subject, has_image, recipient_count, sent_count, failed_count, status, created_at, finished_at
+                select id, audience, subject, body, has_image, recipient_count, sent_count, failed_count, status, created_at, finished_at
                 from public.mail_campaign order by created_at desc limit ?
                 """, (rs, i) -> new Campaign(rs.getObject("id", UUID.class), rs.getString("audience"), rs.getString("subject"),
-                rs.getBoolean("has_image"), rs.getInt("recipient_count"), rs.getInt("sent_count"), rs.getInt("failed_count"),
+                rs.getString("body"), rs.getBoolean("has_image"), rs.getInt("recipient_count"), rs.getInt("sent_count"), rs.getInt("failed_count"),
                 rs.getString("status"), rs.getTimestamp("created_at").toInstant(), instant(rs.getTimestamp("finished_at"))), limit);
+    }
+
+    public List<SavedTemplate> savedTemplates() {
+        return jdbc.query("select id, name, audience, subject, body, updated_at from public.mail_saved_template order by updated_at desc",
+                (rs, i) -> new SavedTemplate(rs.getObject("id", UUID.class), rs.getString("name"), rs.getString("audience"),
+                        rs.getString("subject"), rs.getString("body"), rs.getTimestamp("updated_at").toInstant()));
+    }
+
+    public int savedTemplateCount() {
+        Integer n = jdbc.queryForObject("select count(*) from public.mail_saved_template", Integer.class);
+        return n == null ? 0 : n;
+    }
+
+    /** 이름이 같으면(대소문자 무시) 덮어쓴다. 저장된 행의 id를 돌려준다. */
+    public UUID saveTemplateByName(String name, MailAudience audience, String subject, String body, UUID by) {
+        return jdbc.queryForObject("""
+                insert into public.mail_saved_template (name, audience, subject, body, updated_by, updated_at)
+                values (?, ?, ?, ?, ?, now())
+                on conflict ((lower(name))) do update set name = excluded.name, audience = excluded.audience,
+                    subject = excluded.subject, body = excluded.body, updated_by = excluded.updated_by, updated_at = now()
+                returning id
+                """, UUID.class, name, audience.name(), subject, body, by);
+    }
+
+    public boolean savedTemplateExists(String name) {
+        Boolean found = jdbc.queryForObject("select exists (select 1 from public.mail_saved_template where lower(name) = lower(?))",
+                Boolean.class, name);
+        return Boolean.TRUE.equals(found);
+    }
+
+    public boolean deleteSavedTemplate(UUID id) {
+        return jdbc.update("delete from public.mail_saved_template where id = ?", id) > 0;
     }
 
     private static Instant instant(Timestamp t) {

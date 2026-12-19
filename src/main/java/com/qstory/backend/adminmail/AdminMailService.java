@@ -33,6 +33,8 @@ public class AdminMailService {
 
     public static final String WELCOME = "WELCOME";
     static final int MAX_SUBJECT = 120;
+    static final int MAX_TEMPLATE_NAME = 40;
+    static final int MAX_SAVED_TEMPLATES = 50;
     static final int MAX_BODY = 10_000;
     static final long MAX_IMAGE_BYTES = 2L * 1024 * 1024;
     static final Set<String> IMAGE_TYPES = Set.of("image/png", "image/jpeg", "image/gif", "image/webp");
@@ -137,6 +139,36 @@ public class AdminMailService {
     public List<AdminMailRepository.Campaign> campaigns() {
         access.requireManager();
         return repository.recentCampaigns(20);
+    }
+
+    public List<AdminMailRepository.SavedTemplate> savedTemplates() {
+        access.requireManager();
+        return repository.savedTemplates();
+    }
+
+    /** 홍보·안내 메일 문구를 이름 붙여 저장한다. 같은 이름이 있으면 덮어쓴다. 이미지는 저장하지 않는다. */
+    public List<AdminMailRepository.SavedTemplate> saveTemplate(String name, MailAudience audience, String subject, String body) {
+        AppUser manager = access.requireManager();
+        String n = name == null ? "" : name.trim();
+        if (n.isEmpty()) throw invalid("템플릿 이름을 써 주세요.");
+        if (n.length() > MAX_TEMPLATE_NAME) throw invalid("템플릿 이름은 " + MAX_TEMPLATE_NAME + "자까지 쓸 수 있어요.");
+        if (audience == null) throw invalid("받는 사람을 골라 주세요.");
+        validate(subject, body);
+        if (!repository.savedTemplateExists(n) && repository.savedTemplateCount() >= MAX_SAVED_TEMPLATES) {
+            throw invalid("템플릿은 " + MAX_SAVED_TEMPLATES + "개까지 저장할 수 있어요. 안 쓰는 것을 지운 뒤 다시 저장해 주세요.");
+        }
+        repository.saveTemplateByName(n, audience, subject.trim(), body, manager.getId());
+        log.info("admin-mail.template-saved audience={}", audience);
+        return repository.savedTemplates();
+    }
+
+    public List<AdminMailRepository.SavedTemplate> deleteTemplate(UUID id) {
+        access.requireManager();
+        if (!repository.deleteSavedTemplate(id)) {
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "이미 지워진 템플릿이에요.", 404);
+        }
+        log.info("admin-mail.template-deleted id={}", id);
+        return repository.savedTemplates();
     }
 
     /** 가입 안내 메일 편집 화면. 저장한 문구가 없으면 시안 기본 문구를 준다. defaults는 '기본 문구로 되돌리기'에 쓴다. */
