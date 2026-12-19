@@ -1,6 +1,7 @@
 package com.qstory.backend.adminmail;
 
 import jakarta.mail.internet.MimeMessage;
+import java.util.Map;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
@@ -37,14 +38,22 @@ public class AdminMailSender {
     }
 
     public void send(String to, AdminMailRenderer.Rendered mail, Image image) throws Exception {
+        send(to, mail, image == null ? Map.of() : Map.of(AdminMailRenderer.IMAGE_CID, image), null);
+    }
+
+    /** 이미지 여러 장(cid 이름 → 파일)과 답장 받을 주소를 함께 보낸다. 가입 안내 메일이 쓴다. */
+    public void send(String to, AdminMailRenderer.Rendered mail, Map<String, Image> inline, String replyTo) throws Exception {
         JavaMailSender sender = mailSender.getObject();
         MimeMessage message = sender.createMimeMessage();
         MimeMessageHelper helper = new MimeMessageHelper(message, MimeMessageHelper.MULTIPART_MODE_MIXED_RELATED, "UTF-8");
         if (!from.isEmpty()) helper.setFrom(from, "큐스토리");
         helper.setTo(to);
         helper.setSubject(mail.subject());
+        if (replyTo != null && !replyTo.isBlank()) helper.setReplyTo(replyTo.trim());
         helper.setText(mail.text(), mail.html());
-        if (image != null) helper.addInline(AdminMailRenderer.IMAGE_CID, new ByteArrayResource(image.bytes()), image.contentType());
+        for (Map.Entry<String, Image> e : inline.entrySet()) {
+            helper.addInline(e.getKey(), new ByteArrayResource(e.getValue().bytes()), e.getValue().contentType());
+        }
         if (!configurationSet.isEmpty()) message.setHeader("X-SES-CONFIGURATION-SET", configurationSet);
         sender.send(message);
     }
