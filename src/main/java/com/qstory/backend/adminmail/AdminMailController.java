@@ -2,7 +2,10 @@ package com.qstory.backend.adminmail;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -44,6 +47,24 @@ public class AdminMailController {
     @GetMapping("/v1/admin/mail/campaigns")
     public List<AdminMailRepository.Campaign> campaigns() {
         return service.campaigns();
+    }
+
+    @GetMapping("/v1/admin/mail/saved-templates")
+    public List<AdminMailRepository.SavedTemplate> savedTemplates() {
+        return service.savedTemplates();
+    }
+
+    public record SaveTemplateRequest(String name, MailAudience audience, String subject, String body) {}
+
+    /** 같은 이름이 있으면 덮어쓴다. 저장 뒤 목록 전체를 돌려준다. */
+    @PostMapping("/v1/admin/mail/saved-templates")
+    public List<AdminMailRepository.SavedTemplate> saveTemplate(@RequestBody SaveTemplateRequest request) {
+        return service.saveTemplate(request.name(), request.audience(), request.subject(), request.body());
+    }
+
+    @DeleteMapping("/v1/admin/mail/saved-templates/{id}")
+    public List<AdminMailRepository.SavedTemplate> deleteTemplate(@PathVariable UUID id) {
+        return service.deleteTemplate(id);
     }
 
     @GetMapping("/v1/admin/mail/templates/welcome")
