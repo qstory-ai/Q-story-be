@@ -42,4 +42,22 @@ class MailHtmlPhotoTest {
         assertThat(mail.html()).contains("cid:photo-abcd2345");
         assertThat(mail.text()).startsWith("안녕하세요\n\n끝").doesNotContain("사진");
     }
+
+    @Test
+    void alignAndWidthOptionsInAnyOrder() {
+        String html = MailHtml.paras("[사진:abcd2345 50% https://qstory.ai.kr 왼쪽]", "가");
+        assertThat(html).contains("align=\"left\"").contains("text-align:left").contains("width:50%;")
+                .contains("<a href=\"https://qstory.ai.kr\"");
+        assertThat(MailHtml.paras("[사진:abcd2345]", "가")).contains("align=\"center\"").contains("width:auto;");
+        assertThat(MailHtml.paras("[사진:abcd2345 오른쪽 100%]", "가")).contains("text-align:right").contains("width:100%;");
+        MailHtml.requirePhotoMarks("본문", "[사진:abcd2345 가운데 10%] [사진:zz99zz99 오른쪽]");
+    }
+
+    @Test
+    void unknownOrRepeatedOptionsAreRejected() {
+        for (String bad : new String[] {"[사진:abcd2345 위쪽]", "[사진:abcd2345 왼쪽 오른쪽]", "[사진:abcd2345 5%]",
+                "[사진:abcd2345 120%]", "[사진:abcd2345 50% 30%]", "[사진:abcd2345 http://a.kr]"}) {
+            assertThatThrownBy(() -> MailHtml.requirePhotoMarks("본문", bad)).as(bad).isInstanceOf(ApiException.class);
+        }
+    }
 }

@@ -70,10 +70,12 @@ public final class WelcomeMailRenderer {
                 img("logo", "Q-Story", 115, 46));
         String hero = slotImg(c.heroImage(), "hero", "Q-Story에 오신 걸 환영해요!", 568, 207);
         if (!hero.isEmpty()) row(h, "padding:0 16px", "", hero);
+        extra(h, c.blockTop(), who, "padding:24px 32px 0");
 
         // 인사
         row(h, "padding:32px 32px 0", "",
                 heading(c.greetingTitle(), who, 18) + paras(c.intro(), who));
+        extra(h, c.blockAfterGreeting(), who, "padding:12px 32px 0");
         divider(h);
 
         // 혜택 소개
@@ -83,6 +85,7 @@ public final class WelcomeMailRenderer {
         // 1. 동화
         row(h, "padding:0 32px", "", iconTitle("icon-books", c.libraryTitle(), who) + paras(c.libraryBody(), who));
         row(h, "padding:6px 32px 8px", "", button(c.buttonLabel(), c.buttonUrl(), who));
+        extra(h, c.blockAfterLibrary(), who, "padding:20px 32px 0");
 
         // 2. 리포트
         StringBuilder report = new StringBuilder()
@@ -97,6 +100,7 @@ public final class WelcomeMailRenderer {
         }
         report.append("</table>").append(caption(c.reportCaption(), who));
         row(h, "padding:28px 32px 0", "", report.toString());
+        extra(h, c.blockAfterReport(), who, "padding:20px 32px 0");
 
         // 3. 작품
         StringBuilder works = new StringBuilder()
@@ -107,6 +111,7 @@ public final class WelcomeMailRenderer {
                 .append(work(c.workImage3(), "thumb-author", c.workLabel3(), who, "padding-left:6px"))
                 .append("</tr></table>").append(caption(c.worksCaption(), who));
         row(h, "padding:28px 32px 0", "", works.toString());
+        extra(h, c.blockAfterWorks(), who, "padding:20px 32px 0");
 
         // 이벤트 안내(광고판만)
         if (marketing) {
@@ -124,6 +129,7 @@ public final class WelcomeMailRenderer {
         closing.append("<p style=\"margin:0;font-size:17px;font-weight:800;color:").append(PURPLE).append("\">")
                 .append(inline(c.signature(), who)).append("</p>");
         row(h, "padding:0 32px 36px", "", closing.toString());
+        extra(h, c.blockAfterClosing(), who, "padding:0 32px 28px");
 
         // 꼬리말
         StringBuilder foot = new StringBuilder()
@@ -150,16 +156,23 @@ public final class WelcomeMailRenderer {
     private static String text(WelcomeContent c, MailEvent.Slot slot, String who) {
         boolean marketing = slot != null;
         StringBuilder t = new StringBuilder();
-        t.append(plain(c.greetingTitle(), who)).append("\n\n").append(plain(c.intro(), who)).append("\n\n")
-                .append(plain(c.benefitsTitle(), who)).append("\n\n")
+        extraText(t, c.blockTop(), who);
+        t.append(plain(c.greetingTitle(), who)).append("\n\n").append(plain(c.intro(), who)).append("\n\n");
+        extraText(t, c.blockAfterGreeting(), who);
+        t.append(plain(c.benefitsTitle(), who)).append("\n\n")
                 .append("■ ").append(plain(c.libraryTitle(), who)).append("\n").append(plain(c.libraryBody(), who)).append("\n")
-                .append(plain(c.buttonLabel(), who)).append(": ").append(c.buttonUrl().trim()).append("\n\n")
-                .append("■ ").append(plain(c.reportTitle(), who)).append("\n").append(plain(c.reportBody(), who)).append("\n\n")
-                .append("■ ").append(plain(c.worksTitle(), who)).append("\n").append(plain(c.worksBody(), who)).append("\n\n");
+                .append(plain(c.buttonLabel(), who)).append(": ").append(c.buttonUrl().trim()).append("\n\n");
+        extraText(t, c.blockAfterLibrary(), who);
+        t.append("■ ").append(plain(c.reportTitle(), who)).append("\n").append(plain(c.reportBody(), who)).append("\n\n");
+        extraText(t, c.blockAfterReport(), who);
+        t.append("■ ").append(plain(c.worksTitle(), who)).append("\n").append(plain(c.worksBody(), who)).append("\n\n");
+        extraText(t, c.blockAfterWorks(), who);
         if (marketing) t.append(EventBlockRenderer.text(slot.event().block(), slot.phase(), who));
         t.append(plain(c.closingTitle(), who)).append("\n").append(plain(c.closingBody(), who)).append("\n\n");
         if (!c.signOff().isBlank()) t.append(plain(c.signOff(), who)).append("\n");
-        t.append(plain(c.signature(), who)).append("\n\n----\n")
+        t.append(plain(c.signature(), who)).append("\n\n");
+        extraText(t, c.blockAfterClosing(), who);
+        t.append("----\n")
                 .append(marketing ? "광고성 이메일 수신에 동의한 회원에게 보내드려요.\n" + plain(c.businessInfo(), who)
                         + "\n수신 거부: " + c.unsubscribeUrl().trim() + " (로그인 후 마이페이지 > 알림 설정에서 마케팅 알림 끄기)"
                         : "Q-Story 회원께 보내드리는 서비스 안내 메일이에요.")
@@ -167,8 +180,20 @@ public final class WelcomeMailRenderer {
         return t.toString();
     }
 
+    /** 글자 본문의 추가 칸. 사진만 있으면 남는 글이 없어 건너뛴다. */
+    private static void extraText(StringBuilder t, String text, String who) {
+        String p = plain(text, who);
+        if (!p.isBlank()) t.append(p).append("\n\n");
+    }
+
     private static void row(StringBuilder h, String padding, String attrs, String inner) {
         h.append("<tr><td ").append(attrs).append(" style=\"").append(padding).append("\">").append(inner).append("</td></tr>");
+    }
+
+    /** 섹션 사이 추가 칸. 비어 있으면 줄을 만들지 않는다. */
+    private static void extra(StringBuilder h, String text, String who, String padding) {
+        if (text.isBlank()) return;
+        row(h, padding, "", paras(text, who));
     }
 
     private static void divider(StringBuilder h) {

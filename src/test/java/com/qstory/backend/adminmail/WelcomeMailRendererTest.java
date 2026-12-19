@@ -150,4 +150,29 @@ class WelcomeMailRendererTest {
         assertThat(html).contains("role=\"presentation\"").doesNotContain("<style").doesNotContain("<script")
                 .doesNotContain("display:flex").doesNotContain("display:grid");
     }
+
+    @Test
+    void extraBlocksGoBetweenSectionsOnlyWhenFilled() {
+        var empty = WelcomeMailRenderer.render(WelcomeContent.DEFAULTS, null, "지우");
+        var c = WelcomeContent.fill(Map.of(
+                "blockTop", "[사진:aaaa1111 50%]",
+                "blockAfterReport", "리포트 다음 글\n\n[사진:bbbb2222 왼쪽]",
+                "blockAfterClosing", "추신 {이름}님"));
+        c.validate();
+        var mail = WelcomeMailRenderer.render(c, null, "지우");
+        assertThat(mail.html()).containsSubsequence("cid:photo-aaaa1111", c.greetingTitle().substring(0, 3),
+                c.reportTitle().substring(0, 3), "리포트 다음 글", "cid:photo-bbbb2222", c.worksTitle().substring(0, 3),
+                c.signature().substring(0, 5), "추신 지우님");
+        assertThat(mail.photoKeys()).containsExactly("aaaa1111", "bbbb2222");
+        assertThat(mail.html().length()).isGreaterThan(empty.html().length());
+        assertThat(mail.text()).contains("리포트 다음 글").contains("추신 지우님").doesNotContain("사진:");
+    }
+
+    @Test
+    void extraBlocksAreCheckedLikeBodies() {
+        var c = WelcomeContent.fill(Map.of("blockAfterWorks", "[사진:abc]"));
+        org.assertj.core.api.Assertions.assertThatThrownBy(c::validate)
+                .isInstanceOf(com.qstory.backend.common.error.ApiException.class)
+                .hasMessageContaining("작품 섹션 아래 추가 칸");
+    }
 }
