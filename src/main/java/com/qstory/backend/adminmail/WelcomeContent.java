@@ -6,7 +6,12 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 /**
- * 디자인된 가입 안내 메일에서 운영자가 고칠 수 있는 문구. 레이아웃과 이미지는 WelcomeMailRenderer에 고정돼 있다.
+ * 디자인된 가입 안내 메일에서 운영자가 고칠 수 있는 문구와 사진. 레이아웃은 WelcomeMailRenderer에 고정돼 있다.
+ *
+ * <p>사진 자리 다섯 곳(배너, 리포트, 작품 1~3)은 기본 사진, 빼기(none), 올린 사진 키 중 하나다. 본문 칸에는 [사진:키]로 사진을 더 넣을 수 있다(MailHtml).
+ *
+ * <p>block*은 섹션 사이에 끼우는 추가 칸이다(배너 아래, 인사·동화·리포트·작품 섹션 아래, 서명 아래). 비우면 아무것도 안 나오고,
+ * 글과 [사진:키]를 쓰면 그 자리에 본문처럼 나온다. 정해진 그림 자리 밖에도 사진을 두려고 만들었다.
  *
  * <p>본문 칸은 빈 줄로 문단을 나누고, **굵게**로 감싼 부분은 보라색 굵은 글씨가 된다. 모든 칸에서 {이름}은 받는 사람 이름이 된다.
  * 이벤트 안내(예: Winter 1기)는 여기 없다. mail_event(MailEvent)에 두고, 마케팅 수신 동의자에게 갈 때만 진행 중인 이벤트 블록을 넣는다.
@@ -38,7 +43,21 @@ public record WelcomeContent(
         String signature,
         String replyTo,
         String unsubscribeUrl,
-        String businessInfo) {
+        String businessInfo,
+        String heroImage,
+        String reportImage,
+        String workImage1,
+        String workImage2,
+        String workImage3,
+        String blockTop,
+        String blockAfterGreeting,
+        String blockAfterLibrary,
+        String blockAfterReport,
+        String blockAfterWorks,
+        String blockAfterClosing) {
+
+    /** 사진 자리 값. 빈 값이면 시안 기본 사진, none이면 사진을 빼고, 그 밖에는 올린 사진 키(MailImageRepository). */
+    static final String IMAGE_NONE = "none";
 
     static final int MAX_LINE = 120;
     static final int MAX_BODY = 2_000;
@@ -80,7 +99,9 @@ public record WelcomeContent(
             "Q-Story 대표 강지명 드림",
             "qstoryai@gmail.com",
             "https://demo.qstory.ai.kr/login?next=/mypage",
-            "큐스토리 | qstoryai@gmail.com");
+            "큐스토리 | qstoryai@gmail.com",
+            "", "", "", "", "",
+            "", "", "", "", "", "");
 
     /** 저장된 JSON에 빠진 칸이 있으면(나중에 칸이 늘어난 경우) 기본 문구로 채운다. */
     public static WelcomeContent fill(Map<String, Object> saved) {
@@ -100,6 +121,10 @@ public record WelcomeContent(
         m.put("closingTitle", closingTitle); m.put("closingBody", closingBody);
         m.put("signOff", signOff); m.put("signature", signature); m.put("replyTo", replyTo);
         m.put("unsubscribeUrl", unsubscribeUrl); m.put("businessInfo", businessInfo);
+        m.put("heroImage", heroImage); m.put("reportImage", reportImage); m.put("workImage1", workImage1);
+        m.put("workImage2", workImage2); m.put("workImage3", workImage3);
+        m.put("blockTop", blockTop); m.put("blockAfterGreeting", blockAfterGreeting); m.put("blockAfterLibrary", blockAfterLibrary);
+        m.put("blockAfterReport", blockAfterReport); m.put("blockAfterWorks", blockAfterWorks); m.put("blockAfterClosing", blockAfterClosing);
         return m;
     }
 
@@ -109,7 +134,10 @@ public record WelcomeContent(
                 s(m, "reportBody"), s(m, "reportTip"), s(m, "reportCaption"), s(m, "worksTitle"), s(m, "worksBody"),
                 s(m, "workLabel1"), s(m, "workLabel2"), s(m, "workLabel3"), s(m, "worksCaption"),
                 s(m, "closingTitle"), s(m, "closingBody"), s(m, "signOff"), s(m, "signature"),
-                s(m, "replyTo"), s(m, "unsubscribeUrl"), s(m, "businessInfo"));
+                s(m, "replyTo"), s(m, "unsubscribeUrl"), s(m, "businessInfo"), s(m, "heroImage").trim(),
+                s(m, "reportImage").trim(), s(m, "workImage1").trim(), s(m, "workImage2").trim(), s(m, "workImage3").trim(),
+                s(m, "blockTop"), s(m, "blockAfterGreeting"), s(m, "blockAfterLibrary"), s(m, "blockAfterReport"),
+                s(m, "blockAfterWorks"), s(m, "blockAfterClosing"));
     }
 
     private static String s(Map<String, Object> m, String key) {
@@ -147,6 +175,28 @@ public record WelcomeContent(
         }
         url("수신 거부 링크", unsubscribeUrl);
         body("사업자 정보", businessInfo, true);
+        image("배너 사진", heroImage);
+        image("리포트 사진", reportImage);
+        image("작품 사진 1", workImage1);
+        image("작품 사진 2", workImage2);
+        image("작품 사진 3", workImage3);
+        body("배너 아래 추가 칸", blockTop, false);
+        body("인사 아래 추가 칸", blockAfterGreeting, false);
+        body("동화 섹션 아래 추가 칸", blockAfterLibrary, false);
+        body("리포트 섹션 아래 추가 칸", blockAfterReport, false);
+        body("작품 섹션 아래 추가 칸", blockAfterWorks, false);
+        body("서명 아래 추가 칸", blockAfterClosing, false);
+    }
+
+    /** 사진 자리에 고른 올린 사진 키들. 기본·빼기는 빠진다. */
+    public java.util.List<String> chosenImageKeys() {
+        return java.util.stream.Stream.of(heroImage, reportImage, workImage1, workImage2, workImage3)
+                .filter(v -> !v.isEmpty() && !IMAGE_NONE.equals(v)).distinct().toList();
+    }
+
+    static void image(String label, String value) {
+        if (value.isEmpty() || IMAGE_NONE.equals(value)) return;
+        if (!value.matches("[a-z0-9]{8}")) throw invalid(label + " 값을 알아볼 수 없어요. 사진을 다시 골라 주세요.");
     }
 
     static void line(String label, String value, boolean required) {
@@ -157,13 +207,14 @@ public record WelcomeContent(
     static void body(String label, String value, boolean required) {
         if (required && value.isBlank()) throw invalid(label + " 칸을 채워 주세요.");
         if (value.length() > MAX_BODY) throw invalid(label + "은(는) " + MAX_BODY + "자까지 쓸 수 있어요.");
+        MailHtml.requirePhotoMarks(label, value);
     }
 
     static void url(String label, String value) {
         if (!value.trim().matches("https://[^\\s<>\"']+")) throw invalid(label + "는 https://로 시작하는 주소로 써 주세요.");
     }
 
-    private static ApiException invalid(String message) {
+    static ApiException invalid(String message) {
         return ApiException.contractError(ErrorCode.VALIDATION_FAILED, message);
     }
 }

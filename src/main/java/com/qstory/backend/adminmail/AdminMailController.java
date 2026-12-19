@@ -3,6 +3,9 @@ package com.qstory.backend.adminmail;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -95,6 +98,29 @@ public class AdminMailController {
     @PostMapping("/v1/admin/mail/templates/welcome/test")
     public AdminMailService.TestResult testWelcome(@RequestBody WelcomeTestRequest request) {
         return service.sendWelcomeTest(request.content(), request.eventId(), request.phase(), request.marketing(), request.target());
+    }
+
+    /** 메일 본문에 넣을 사진 목록(최근 것부터). */
+    @GetMapping("/v1/admin/mail/photos")
+    public List<MailImageRepository.Info> photos() {
+        return service.photos();
+    }
+
+    /** 사진 올리기. 돌려준 key를 본문에 [사진:key]로 쓰거나 가입 안내 메일 사진 자리에 고른다. */
+    @PostMapping("/v1/admin/mail/photos")
+    public MailImageRepository.Info uploadPhoto(@RequestPart("file") MultipartFile file,
+            @RequestParam(required = false) String name) {
+        return service.uploadPhoto(file, name);
+    }
+
+    /** 관리자 화면에서 사진을 보여 줄 파일. 사진은 바뀌지 않아서 브라우저가 오래 들고 있어도 된다. */
+    @GetMapping("/v1/admin/mail/photos/{key}")
+    public ResponseEntity<byte[]> photo(@PathVariable String key) {
+        AdminMailSender.Image file = service.photoFile(key);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(file.contentType()))
+                .cacheControl(CacheControl.maxAge(java.time.Duration.ofDays(30)).cachePrivate())
+                .body(file.bytes());
     }
 
     /** 메일 이벤트(예: Winter 1기). 시작이 늦은 것부터. */
