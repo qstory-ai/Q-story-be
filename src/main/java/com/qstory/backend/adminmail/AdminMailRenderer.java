@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
  * 관리자 화면에서 쓴 제목·본문을 실제 메일 한 통(제목, 글자 본문, HTML 본문)으로 바꾼다. 외부 상태 없이 입력만으로 결과가 정해진다.
  *
  * <p>본문은 운영자가 쓴 그대로의 글이다. HTML로 해석하지 않고 모두 이스케이프한 뒤 줄바꿈만 살리고 http(s) 주소는 링크로 바꾼다.
- * {이름}은 받는 사람 이름으로 바꾼다. 마케팅 수신 동의자에게 보내는 메일(MARKETING)은 정보통신망법에 맞춰 제목 앞에 (광고)를 붙이고
+ * {이름}은 받는 사람 이름으로 바꾼다. [사진:키]는 그 자리에 올린 사진을 넣는다. 마케팅 수신 동의자에게 보내는 메일(MARKETING)은 정보통신망법에 맞춰 제목 앞에 (광고)를 붙이고
  * 아래에 수신 동의 사실, 수신 거부 방법, 보낸 곳을 적는다.
  */
 public final class AdminMailRenderer {
@@ -33,7 +33,7 @@ public final class AdminMailRenderer {
         if (audience == MailAudience.MARKETING && !finalSubject.startsWith("(광고)")) finalSubject = AD_PREFIX + finalSubject;
         String finalBody = body.replace("\r\n", "\n").replace(NAME_TOKEN, who).strip();
         String footer = (audience == MailAudience.MARKETING ? MARKETING_FOOTER : SERVICE_FOOTER) + "\n" + SENDER_LINE;
-        String text = finalBody + "\n\n----\n" + footer + "\n";
+        String text = MailHtml.withoutPhotos(finalBody) + "\n\n----\n" + footer + "\n";
         StringBuilder html = new StringBuilder()
                 .append("<!doctype html><html><body style=\"margin:0;padding:0;background:#f6f4ef\">")
                 .append("<div style=\"max-width:560px;margin:0 auto;padding:24px 20px;background:#ffffff;")
@@ -53,9 +53,22 @@ public final class AdminMailRenderer {
         StringBuilder out = new StringBuilder();
         for (String block : body.split("\n{2,}")) {
             if (block.isBlank()) continue;
-            out.append("<p style=\"margin:0 0 14px\">").append(lines(block)).append("</p>");
+            // [사진:키] 자리에 올린 사진을 넣고 앞뒤 글은 문단으로 나눈다.
+            Matcher m = MailHtml.PHOTO.matcher(block);
+            int at = 0;
+            while (m.find()) {
+                paragraph(out, block.substring(at, m.start()));
+                out.append(MailHtml.photo(m.group(1), m.group(2)));
+                at = m.end();
+            }
+            paragraph(out, block.substring(at));
         }
         return out.toString();
+    }
+
+    private static void paragraph(StringBuilder out, String text) {
+        String t = text.strip();
+        if (!t.isEmpty()) out.append("<p style=\"margin:0 0 14px\">").append(lines(t)).append("</p>");
     }
 
     private static String lines(String text) {

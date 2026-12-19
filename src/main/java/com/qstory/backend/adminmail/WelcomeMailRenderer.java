@@ -12,14 +12,16 @@ import static com.qstory.backend.adminmail.MailHtml.lines;
 import static com.qstory.backend.adminmail.MailHtml.paras;
 import static com.qstory.backend.adminmail.MailHtml.plain;
 
-import java.util.ArrayList;
 import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 디자인된 가입 안내 메일 한 통(제목, 글자 본문, HTML 본문)을 만든다. 입력만으로 결과가 정해진다.
  *
  * <p>HTML은 메일 앱(Gmail, 네이버, 아웃룩, iOS 메일)에서 깨지지 않게 표 레이아웃과 인라인 스타일만 쓴다. 폭은 600px이고
- * 좁은 화면에서는 이미지가 줄어든다. 이미지는 cid:welcome-*로 가리키고, 보낼 때 WelcomeMailImages의 파일을 함께 붙인다.
+ * 좁은 화면에서는 이미지가 줄어든다. 시안 기본 그림은 cid:welcome-*(WelcomeMailImages), 관리자가 올린 사진은 cid:photo-키
+ * (MailImageRepository)로 가리키고 보낼 때 함께 붙인다. imageIds는 HTML에 실제로 들어간 기본 그림만 담는다.
  * 운영자 문구는 모두 이스케이프한 뒤 문단·줄바꿈·**굵게**·https 링크만 살린다(MailHtml).
  *
  * <p>이벤트(slot)를 주면 광고판이다. 제목 앞에 (광고)를 붙이고 작품 섹션 뒤에 이벤트 블록(EventBlockRenderer)을,
@@ -29,8 +31,14 @@ import java.util.List;
 public final class WelcomeMailRenderer {
 
     static final String AD_PREFIX = "(광고) ";
+    private static final Pattern WELCOME_CID = Pattern.compile("cid:welcome-([a-z0-9-]+)");
 
     public record Rendered(String subject, String text, String html, List<String> imageIds) {
+        /** 올린 사진 키들. */
+        java.util.Set<String> photoKeys() {
+            return MailHtml.photoKeys(html);
+        }
+
         AdminMailRenderer.Rendered plain() {
             return new AdminMailRenderer.Rendered(subject, text, html);
         }
@@ -44,9 +52,6 @@ public final class WelcomeMailRenderer {
         boolean marketing = slot != null;
         String subject = c.subject().trim().replace(AdminMailRenderer.NAME_TOKEN, who);
         if (marketing && !subject.startsWith("(광고)")) subject = AD_PREFIX + subject;
-        List<String> images = new ArrayList<>(List.of("logo", "hero", "icon-books", "icon-talk", "report", "icon-palette",
-                "thumb-robot", "thumb-reporter", "thumb-author"));
-        if (marketing) images.addAll(EventBlockRenderer.imageIds(slot.event().block()));
 
         StringBuilder h = new StringBuilder(24_000);
         h.append("<!doctype html><html lang=\"ko\"><head><meta charset=\"utf-8\">")
@@ -63,7 +68,8 @@ public final class WelcomeMailRenderer {
         // 로고, 배너
         row(h, "padding:28px 24px 18px", "align=\"center\"",
                 img("logo", "Q-Story", 115, 46));
-        row(h, "padding:0 16px", "", img("hero", "Q-Story에 오신 걸 환영해요!", 568, 207));
+        String hero = slotImg(c.heroImage(), "hero", "Q-Story에 오신 걸 환영해요!", 568, 207);
+        if (!hero.isEmpty()) row(h, "padding:0 16px", "", hero);
 
         // 인사
         row(h, "padding:32px 32px 0", "",
@@ -82,9 +88,9 @@ public final class WelcomeMailRenderer {
         StringBuilder report = new StringBuilder()
                 .append(iconTitle("icon-talk", c.reportTitle(), who)).append(paras(c.reportBody(), who))
                 .append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"")
-                .append(" style=\"border:1px solid #e6e3ef;border-radius:14px;margin:4px 0 0\"><tr><td style=\"padding:14px 14px 4px\">")
-                .append(img("report", "아이의 독서 여정 리포트 화면 예시", 506, 110))
-                .append("</td></tr>");
+                .append(" style=\"border:1px solid #e6e3ef;border-radius:14px;margin:4px 0 0\">");
+        String reportImg = slotImg(c.reportImage(), "report", "아이의 독서 여정 리포트 화면 예시", 506, 110);
+        if (!reportImg.isEmpty()) report.append("<tr><td style=\"padding:14px 14px 4px\">").append(reportImg).append("</td></tr>");
         if (!c.reportTip().isBlank()) {
             report.append("<tr><td style=\"padding:6px 20px 18px;font-size:15px;line-height:1.7;color:").append(INK).append("\">")
                     .append(lines(c.reportTip(), who)).append("</td></tr>");
@@ -96,9 +102,9 @@ public final class WelcomeMailRenderer {
         StringBuilder works = new StringBuilder()
                 .append(iconTitle("icon-palette", c.worksTitle(), who)).append(paras(c.worksBody(), who))
                 .append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>")
-                .append(work("thumb-robot", c.workLabel1(), who, "padding-right:6px"))
-                .append(work("thumb-reporter", c.workLabel2(), who, "padding:0 3px"))
-                .append(work("thumb-author", c.workLabel3(), who, "padding-left:6px"))
+                .append(work(c.workImage1(), "thumb-robot", c.workLabel1(), who, "padding-right:6px"))
+                .append(work(c.workImage2(), "thumb-reporter", c.workLabel2(), who, "padding:0 3px"))
+                .append(work(c.workImage3(), "thumb-author", c.workLabel3(), who, "padding-left:6px"))
                 .append("</tr></table>").append(caption(c.worksCaption(), who));
         row(h, "padding:28px 32px 0", "", works.toString());
 
@@ -136,7 +142,8 @@ public final class WelcomeMailRenderer {
                 .append(foot).append("</td></tr>");
 
         h.append("</table></td></tr></table></body></html>");
-        return new Rendered(subject, text(c, slot, who), h.toString(), List.copyOf(images));
+        String html = h.toString();
+        return new Rendered(subject, text(c, slot, who), html, welcomeIds(html));
     }
 
     /** HTML을 못 보는 메일 앱용 글자 본문. */
@@ -181,11 +188,30 @@ public final class WelcomeMailRenderer {
                 + inline(title, who) + "</td></tr></table>";
     }
 
-    private static String work(String id, String label, String who, String padding) {
+    private static String work(String choice, String id, String label, String who, String padding) {
+        String src = choice.isEmpty() ? "welcome-" + id : WelcomeContent.IMAGE_NONE.equals(choice) ? null : "photo-" + choice;
+        String img = src == null ? "" : "<img src=\"cid:" + src + "\" alt=\"" + esc(plain(label, who)) + "\" width=\"172\""
+                + " style=\"display:block;width:100%;max-width:172px;height:auto;border:0;border-radius:10px\">";
         return "<td width=\"33%\" valign=\"top\" align=\"center\" style=\"" + padding + "\">"
-                + "<img src=\"cid:welcome-" + id + "\" alt=\"" + esc(plain(label, who)) + "\" width=\"172\""
-                + " style=\"display:block;width:100%;max-width:172px;height:auto;border:0;border-radius:10px\">"
+                + img
                 + "<div style=\"padding:8px 0 0;font-size:14px;font-weight:700;color:" + INK + "\">" + inline(label, who) + "</div></td>";
+    }
+
+    /** 사진 자리 하나. 빈 값이면 시안 기본 사진, none이면 빈 글자, 키면 올린 사진을 같은 폭으로. */
+    private static String slotImg(String choice, String id, String alt, int width, int height) {
+        if (choice.isEmpty()) return img(id, alt, width, height);
+        if (WelcomeContent.IMAGE_NONE.equals(choice)) return "";
+        return "<img src=\"cid:photo-" + choice + "\" alt=\"" + esc(alt) + "\" width=\"" + width + "\""
+                + " style=\"display:block;width:100%;max-width:" + width + "px;height:auto;border:0;outline:none;text-decoration:none;"
+                + "margin:0 auto;border-radius:10px\">";
+    }
+
+    /** HTML이 쓰는 시안 기본 그림(cid:welcome-*). */
+    private static List<String> welcomeIds(String html) {
+        Matcher m = WELCOME_CID.matcher(html);
+        java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
+        while (m.find()) ids.add(m.group(1));
+        return List.copyOf(ids);
     }
 
     private static String caption(String text, String who) {

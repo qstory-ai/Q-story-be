@@ -28,6 +28,7 @@ class AdminMailServiceTest {
     private final AdminMailRepository repository = mock(AdminMailRepository.class);
     private final MailEventRepository events = mock(MailEventRepository.class);
     private final AdminMailSender sender = mock(AdminMailSender.class);
+    private final MailImageRepository photos = mock(MailImageRepository.class);
     private final Executor executor = Runnable::run;
     /** Winter 1기 시드. 기본 서비스는 사전 신청 예고 단계(12-27 12:00 서울)에 있다. */
     private final MailEvent winter = MailEventFixtures.winter();
@@ -41,7 +42,7 @@ class AdminMailServiceTest {
     }
 
     private AdminMailService at(Instant now, String team) {
-        return new AdminMailService(access, repository, events, sender, executor, new ObjectMapper(), team,
+        return new AdminMailService(access, repository, events, photos, sender, executor, new ObjectMapper(), team,
                 Clock.fixed(now, ZoneOffset.UTC));
     }
     private final AppUser manager = AppUser.builder().id(UUID.randomUUID()).role(Role.STAFF).displayName("운영").email("ops@example.com").build();
@@ -73,12 +74,12 @@ class AdminMailServiceTest {
         when(sender.available()).thenReturn(true);
         when(repository.recipients(MailAudience.MARKETING)).thenReturn(TWO);
         when(repository.createCampaign(any(), any(), any(), anyBoolean(), anyInt(), any())).thenReturn(id);
-        doThrow(new RuntimeException("smtp")).when(sender).send(eq("b@example.com"), any(), any());
+        doThrow(new RuntimeException("smtp")).when(sender).send(eq("b@example.com"), any(), anyMap(), any());
 
         var started = service.startCampaign("소식", "{이름}님", MailAudience.MARKETING, null, 2);
 
         assertThat(started.recipientCount()).isEqualTo(2);
-        verify(sender).send(eq("a@example.com"), argThat(m -> m.subject().equals("(광고) 소식") && m.text().startsWith("가님")), isNull());
+        verify(sender).send(eq("a@example.com"), argThat(m -> m.subject().equals("(광고) 소식") && m.text().startsWith("가님")), anyMap(), isNull());
         verify(repository).finish(id, 1, 1);
     }
 
@@ -283,7 +284,7 @@ class AdminMailServiceTest {
         when(access.requireManager()).thenReturn(manager);
         when(sender.available()).thenReturn(true);
         var result = service.sendTest("제목", "본문", MailAudience.ALL, null, null);
-        verify(sender).send(eq("ops@example.com"), any(), isNull());
+        verify(sender).send(eq("ops@example.com"), any(), eq(Map.of()), isNull());
         assertThat(result.sentTo()).isEqualTo("o**@example.com");
     }
 
@@ -293,8 +294,7 @@ class AdminMailServiceTest {
         when(sender.available()).thenReturn(true);
         var campaign = service.sendTest("제목", "본문", MailAudience.ALL, null, TestTarget.TEAM);
         var welcome = service.sendWelcomeTest(Map.of(), null, null, false, TestTarget.TEAM);
-        verify(sender).send(eq("team@example.com"), any(), isNull());
-        verify(sender).send(eq("team@example.com"), any(), anyMap(), any());
+        verify(sender, times(2)).send(eq("team@example.com"), any(), anyMap(), any());
         assertThat(campaign.sentTo()).isEqualTo("team@example.com");
         assertThat(welcome.sentTo()).isEqualTo("team@example.com");
     }
@@ -361,5 +361,120 @@ class AdminMailServiceTest {
     @Test
     void maskHidesLocalPart() {
         assertThat(AdminMailService.mask("ops@example.com")).isEqualTo("o**@example.com");
+    }
+
+    // ---- 올린 사진 ----
+
+    private static final String KEY = "abcd2345";
+    private static final AdminMailSender.Image PNG = new AdminMailSender.Image(new byte[] {1, 2, 3}, "image/png");
+
+    @Test
+    void campaignAttachesPhotosWrittenInBody() throws Exception {
+        when(access.requireManager()).thenReturn(manager);
+        when(sender.available()).thenReturn(true);
+        when(photos.files(any())).thenReturn(Map.of(KEY, PNG));
+
+        service.sendTest("제목", "위 글\n[사진:" + KEY + " https://qstory.ai.kr]\n아래 글", MailAudience.ALL, null, null);
+
+        verify(sender).send(eq("ops@example.com"),
+                argThat(m -> m.html().contains("cid:photo-" + KEY) && m.html().contains("href=\"https://qstory.ai.kr\"")
+                        && !m.text().contains("[사진")),
+                argThat(inline -> inline.size() == 1 && inline.get("photo-" + KEY) == PNG), isNull());
+    }
+
+    @Test
+    void campaignWithUnknownPhotoStopsBeforeSending() throws Exception {
+        when(access.requireManager()).thenReturn(manager);
+        when(sender.available()).thenReturn(true);
+        when(photos.files(any())).thenReturn(Map.of());
+        when(repository.recipients(MailAudience.ALL)).thenReturn(TWO);
+
+        assertThatThrownBy(() -> service.startCampaign("제목", "[사진:" + KEY + "]", MailAudience.ALL, null, 2))
+                .isInstanceOf(ApiException.class).hasMessageContaining("없는 사진");
+        verify(repository, never()).createCampaign(any(), any(), any(), anyBoolean(), anyInt(), any());
+        verify(sender, never()).send(any(), any(), anyMap(), any());
+    }
+
+    @Test
+    void malformedPhotoMarkIsRefused() {
+        when(access.requireManager()).thenReturn(manager);
+        when(sender.available()).thenReturn(true);
+        assertThatThrownBy(() -> service.sendTest("제목", "[사진:abc]", MailAudience.ALL, null, null))
+                .isInstanceOf(ApiException.class).hasMessageContaining("모양이 틀렸어요");
+        assertThatThrownBy(() -> service.saveWelcome(Map.of("intro", "[사진:" + KEY + " http://x.kr]"), false))
+                .isInstanceOf(ApiException.class).hasMessageContaining("모양이 틀렸어요");
+    }
+
+    @Test
+    void tooManyPhotoBytesRefused() {
+        when(access.requireManager()).thenReturn(manager);
+        when(sender.available()).thenReturn(true);
+        byte[] big = new byte[(int) AdminMailService.MAX_PHOTOS_PER_MAIL + 1];
+        when(photos.files(any())).thenReturn(Map.of(KEY, new AdminMailSender.Image(big, "image/jpeg")));
+        assertThatThrownBy(() -> service.sendTest("제목", "[사진:" + KEY + "]", MailAudience.ALL, null, null))
+                .isInstanceOf(ApiException.class).hasMessageContaining("6MB");
+    }
+
+    @Test
+    void welcomeSlotsCanSwapOrHideDefaultPictures() throws Exception {
+        when(access.requireManager()).thenReturn(manager);
+        when(sender.available()).thenReturn(true);
+        when(photos.files(any())).thenReturn(Map.of(KEY, PNG));
+
+        var preview = service.previewWelcome(Map.of("heroImage", KEY, "reportImage", "none", "workImage2", "none"), null, null, false);
+        assertThat(preview.html()).doesNotContain("cid:").contains("data:image/png;base64,AQID");
+
+        service.sendWelcomeTest(Map.of("heroImage", KEY, "reportImage", "none"), null, null, false, TestTarget.TEAM);
+        verify(sender).send(eq("team@example.com"), argThat(m -> m.html().contains("cid:photo-" + KEY)
+                        && !m.html().contains("cid:welcome-hero") && !m.html().contains("cid:welcome-report")),
+                argThat(inline -> inline.containsKey("photo-" + KEY) && !inline.containsKey("welcome-hero")
+                        && !inline.containsKey("welcome-report") && inline.containsKey("welcome-logo")), any());
+    }
+
+    @Test
+    void welcomeSlotMustBeDefaultNoneOrKey() {
+        when(access.requireManager()).thenReturn(manager);
+        assertThatThrownBy(() -> service.saveWelcome(Map.of("heroImage", "https://x.kr/a.png"), false))
+                .isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    void uploadPhotoChecksTypeAndReadsSize() throws Exception {
+        when(access.requireManager()).thenReturn(manager);
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(30, 20, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(img, "png", out);
+        when(photos.info(any())).thenAnswer(a -> Optional.of(
+                new MailImageRepository.Info(a.getArgument(0), "포스터", "image/png", out.size(), 30, 20, Instant.now())));
+
+        var info = service.uploadPhoto(new MockMultipartFile("file", "a.png", "image/png", out.toByteArray()), " 포스터 ");
+
+        assertThat(info.key()).matches("[a-z0-9]{8}");
+        verify(photos).insert(eq(info.key()), eq("포스터"), argThat(i -> i.contentType().equals("image/png")), eq(30), eq(20),
+                eq(manager.getId()));
+        assertThatThrownBy(() -> service.uploadPhoto(new MockMultipartFile("file", "a.webp", "image/webp", new byte[] {1}), null))
+                .hasMessageContaining("WEBP");
+        assertThatThrownBy(() -> service.uploadPhoto(new MockMultipartFile("file", "a.png", "image/png", new byte[] {1, 2}), null))
+                .hasMessageContaining("깨져");
+    }
+
+    @Test
+    void photoFileOnlyForManagersAndKnownKeys() {
+        when(access.requireManager()).thenReturn(manager);
+        when(photos.files(List.of(KEY))).thenReturn(Map.of(KEY, PNG));
+        assertThat(service.photoFile(KEY)).isSameAs(PNG);
+        assertThatThrownBy(() -> service.photoFile("zzzz9999")).isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> service.photoFile("../etc")).isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    void eventIconCanBeUploadedPhoto() {
+        MailEvent.Block b = winter.block();
+        MailEvent withPhoto = new MailEvent(null, "photo-icon", winter.name(), true, winter.startsAt(), winter.endsAt(),
+                new MailEvent.Block(b.eyebrow(), b.title(), b.intro(), b.schedule(), b.outro(), KEY), winter.phases(), null, null);
+        withPhoto.validate();
+        String html = EventBlockRenderer.html(withPhoto.block(), withPhoto.phases().get(0), "가");
+        assertThat(html).contains("cid:photo-" + KEY).doesNotContain("cid:welcome-snow");
+        assertThat(EventBlockRenderer.imageIds(withPhoto.block())).isEmpty();
     }
 }

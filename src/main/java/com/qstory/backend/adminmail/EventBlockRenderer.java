@@ -22,7 +22,7 @@ public final class EventBlockRenderer {
 
     private EventBlockRenderer() {}
 
-    /** 블록이 쓰는 cid 그림. 지금은 제목 옆 눈송이 하나. */
+    /** 블록이 쓰는 시안 기본 그림(cid:welcome-*). 눈송이를 골랐을 때만. 올린 사진은 HTML의 cid:photo-*로 따로 찾는다. */
     public static List<String> imageIds(MailEvent.Block block) {
         return MailEvent.ICON_SNOW.equals(block.icon()) ? List.of("snow") : List.of();
     }
@@ -42,6 +42,10 @@ public final class EventBlockRenderer {
                 .append(lines(b.title(), who)).append("</div></td>");
         if (MailEvent.ICON_SNOW.equals(b.icon())) {
             box.append("<td width=\"44\" valign=\"top\" align=\"right\">").append(img("snow", "", 36, 37)).append("</td>");
+        } else if (!b.icon().isEmpty()) {
+            // 올린 사진을 그림으로 고르면 눈송이보다 조금 넓은 칸에 맞춘다.
+            box.append("<td width=\"64\" valign=\"top\" align=\"right\"><img src=\"cid:photo-").append(b.icon())
+                    .append("\" alt=\"\" width=\"56\" style=\"display:block;width:56px;max-width:56px;height:auto;border:0;outline:none\"></td>");
         }
         box.append("</tr></table>").append(paras(b.intro(), who, BLUE));
         if (!b.schedule().isEmpty()) {
