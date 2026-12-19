@@ -153,6 +153,18 @@ class TrialSessionIntegrationTest {
         assertThat(jdbc.queryForObject("select trial_id from launch_notification_requests where id=?",UUID.class,application)).isEqualTo(id);
         service.claim(id,token,null,parent()); verifyNoInteractions(completions);
     }); }
+    @Test void linksSurveyOnlyWithTheTrialTokenAndNeverThrows() { rollback(() -> {
+        open(); user(); UUID survey=UUID.randomUUID();
+        jdbc.update("insert into completion_surveys(id) values (?)",survey);
+        assertThat(service.linkSurvey(survey,id,"d".repeat(64))).isFalse();
+        assertThat(service.linkSurvey(survey,UUID.randomUUID(),token)).isFalse();
+        assertThat(service.linkSurvey(survey,id,"short")).isFalse();
+        assertThat(service.linkSurvey(survey,id,null)).isFalse();
+        assertThat(jdbc.queryForObject("select trial_id from completion_surveys where id=?",UUID.class,survey)).isNull();
+        service.claim(id,token,null,parent());
+        assertThat(service.linkSurvey(survey,id,token)).isTrue();
+        assertThat(jdbc.queryForObject("select trial_id from completion_surveys where id=?",UUID.class,survey)).isEqualTo(id);
+    }); }
     @Test void retentionRemovesActivityRecordsBeforeTheirCapabilityMapping() { rollback(() -> {
         open(); UUID robot=activity("ROBOT"); UUID application=UUID.randomUUID();
         jdbc.update("insert into launch_notification_requests(id,trial_id) values (?,?)",application,id);

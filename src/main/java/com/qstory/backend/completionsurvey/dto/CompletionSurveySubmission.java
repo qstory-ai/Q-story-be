@@ -33,4 +33,7 @@ public record CompletionSurveySubmission(
         /** 문항 묶음. "SHORT_V1"은 웹사이트 개편 시안(객관식 5문항) 양식이다. 없으면 예전 양식이다. */
         String surveySchema,
         /** SHORT_V1 1번 "아이는 얼마나 즐겁게 이용했나요?" 답. */
-        String childEnjoyment) {}
+        String childEnjoyment,
+        /** 체험 화면에서 낸 후기면 그 체험 번호와 토큰(134). 가입하며 체험을 가져가면 후기도 그 계정과 이어진다. 없으면 익명 그대로다. */
+        java.util.UUID trialId,
+        String trialToken) {}

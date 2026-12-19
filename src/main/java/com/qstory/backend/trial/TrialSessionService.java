@@ -126,6 +126,17 @@ public class TrialSessionService {
         jdbc.update("update launch_notification_requests set trial_id=? where id=?", trialId, registration);
     }
 
+    /**
+     * 1분 후기를 체험에 잇는다(170). 후기는 익명 제출이라 체험을 못 찾거나 토큰이 틀려도 예외 없이 false만 돌려준다.
+     * 예외를 던지면 후기 저장 트랜잭션까지 롤백되기 때문이다. 이미 가입하며 가져간 체험도 토큰이 맞으면 잇는다.
+     */
+    public boolean linkSurvey(UUID survey, UUID trialId, String token) {
+        if (survey == null || trialId == null || token == null || !token.matches("[A-Za-z0-9_-]{40,128}")) return false;
+        Trial trial = find(trialId, false);
+        if (trial == null || !MessageDigest.isEqual(trial.hash().getBytes(StandardCharsets.US_ASCII), tokenHash(token).getBytes(StandardCharsets.US_ASCII))) return false;
+        return jdbc.update("update completion_surveys set trial_id=? where id=?", trialId, survey) == 1;
+    }
+
     @Transactional(readOnly = true)
     public List<Map<String, Object>> forCompletion(UUID completionId, CurrentUser caller) {
         List<UUID> ids = jdbc.queryForList("select t.id from trial_session t join story_completion c on c.session_id=t.id where c.id=? and c.user_id=? and t.user_id=?", UUID.class, completionId, caller.userId(), caller.userId());
