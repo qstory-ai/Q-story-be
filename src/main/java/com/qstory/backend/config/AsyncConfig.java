@@ -130,4 +130,21 @@ public class AsyncConfig {
         executor.initialize();
         return executor;
     }
+
+    /**
+     * 관리자 화면 앱 알림 한 번에 보내기 전용 풀(AdminNoticeService). 한 사람씩 0.05초 간격으로 돌아서 회원 메일 풀과 나눈다.
+     * 한 번에 하나만 돈다(서비스가 보내는 중이면 새로 시작하지 않는다).
+     */
+    @Bean
+    public Executor adminNoticeExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(1);
+        executor.setMaxPoolSize(1);
+        executor.setQueueCapacity(5);
+        executor.setThreadNamePrefix("admin-notice-");
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(30);
+        executor.initialize();
+        return executor;
+    }
 }
