@@ -6,15 +6,21 @@ import com.qstory.backend.common.error.ApiException;
 import com.qstory.backend.common.error.ErrorCode;
 import com.qstory.backend.identity.entity.AppUser;
 import com.qstory.backend.identity.service.QaAccessService;
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import javax.imageio.ImageIO;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +47,13 @@ public class AdminMailService {
     static final int MAX_BODY = 10_000;
     static final long MAX_IMAGE_BYTES = 2L * 1024 * 1024;
     static final Set<String> IMAGE_TYPES = Set.of("image/png", "image/jpeg", "image/gif", "image/webp");
+    /** 본문에 넣는 사진. 메일 앱 대부분이 webp를 못 보여 줘서 뺐다. */
+    static final Set<String> PHOTO_TYPES = Set.of("image/png", "image/jpeg", "image/gif");
+    /** 메일 한 통에 붙는 올린 사진 합계. SES 한 통 한도(10MB)는 base64로 1.37배 커지는 것까지 센다. */
+    static final long MAX_PHOTOS_PER_MAIL = 6L * 1024 * 1024;
+    static final int MAX_PHOTO_NAME = 60;
+    private static final String KEY_CHARS = "abcdefghijkmnpqrstuvwxyz23456789";
+    private static final SecureRandom RANDOM = new SecureRandom();
     private static final long SEND_INTERVAL_MS = 100;
     private static final Logger log = LoggerFactory.getLogger(AdminMailService.class);
 
@@ -69,6 +82,7 @@ public class AdminMailService {
     private final QaAccessService access;
     private final AdminMailRepository repository;
     private final MailEventRepository events;
+    private final MailImageRepository photos;
     private final AdminMailSender sender;
     private final Executor executor;
     private final ObjectMapper json;
@@ -77,17 +91,18 @@ public class AdminMailService {
 
     @Autowired
     public AdminMailService(QaAccessService access, AdminMailRepository repository, MailEventRepository events,
-            AdminMailSender sender, @Qualifier("adminMailExecutor") Executor executor, ObjectMapper json,
+            MailImageRepository photos, AdminMailSender sender, @Qualifier("adminMailExecutor") Executor executor, ObjectMapper json,
             @Value("${ADMIN_MAIL_TEAM_ADDRESS:qstoryai@gmail.com}") String teamAddress) {
-        this(access, repository, events, sender, executor, json, teamAddress, Clock.systemUTC());
+        this(access, repository, events, photos, sender, executor, json, teamAddress, Clock.systemUTC());
     }
 
     /** clock: 진행 중인 이벤트와 단계를 고를 지금 시각. 테스트는 고정 시계를 넣는다. */
-    AdminMailService(QaAccessService access, AdminMailRepository repository, MailEventRepository events, AdminMailSender sender,
-            Executor executor, ObjectMapper json, String teamAddress, Clock clock) {
+    AdminMailService(QaAccessService access, AdminMailRepository repository, MailEventRepository events, MailImageRepository photos,
+            AdminMailSender sender, Executor executor, ObjectMapper json, String teamAddress, Clock clock) {
         this.access = access;
         this.repository = repository;
         this.events = events;
+        this.photos = photos;
         this.sender = sender;
         this.executor = executor;
         this.json = json;
@@ -108,9 +123,11 @@ public class AdminMailService {
         validate(subject, body);
         String to = testRecipient(manager, target);
         AdminMailSender.Image attached = image(image);
+        AdminMailRenderer.Rendered mail = AdminMailRenderer.render(audience == null ? MailAudience.ALL : audience, subject, body,
+                manager.getDisplayName(), attached != null);
+        Map<String, AdminMailSender.Image> inline = campaignInline(attached, photoFiles(mail.html()));
         try {
-            sender.send(to, AdminMailRenderer.render(audience == null ? MailAudience.ALL : audience, subject, body,
-                    manager.getDisplayName(), attached != null), attached);
+            sender.send(to, mail, inline, null);
         } catch (Exception e) {
             log.warn("admin-mail.test-failed error={}", e.getClass().getSimpleName());
             throw ApiException.contractError(ErrorCode.INTERNAL_ERROR, "메일을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.", 502);
@@ -124,6 +141,9 @@ public class AdminMailService {
         validate(subject, body);
         if (audience == null) throw invalid("받는 사람을 골라 주세요.");
         AdminMailSender.Image attached = image(image);
+        // 사진은 보내기 전에 한 번만 읽는다. 없는 사진이면 여기서 멈춘다.
+        Map<String, AdminMailSender.Image> photoFiles =
+                photoFiles(AdminMailRenderer.render(audience, subject, body, null, attached != null).html());
         if (repository.sendingInProgress()) throw conflict("보내는 중인 메일이 있어요. 끝난 뒤 다시 보내 주세요.");
         List<AdminMailRepository.Recipient> recipients = repository.recipients(audience);
         if (recipients.isEmpty()) throw invalid("받을 사람이 없어요.");
@@ -132,7 +152,7 @@ public class AdminMailService {
         }
         UUID id = repository.createCampaign(audience, subject.trim(), body, attached != null, recipients.size(), manager.getId());
         try {
-            executor.execute(() -> sendAll(id, audience, subject, body, attached, recipients));
+            executor.execute(() -> sendAll(id, audience, subject, body, attached, photoFiles, recipients));
         } catch (RejectedExecutionException e) {
             repository.finish(id, 0, recipients.size());
             throw conflict("지금은 보낼 수 없어요. 잠시 뒤 다시 시도해 주세요.");
@@ -142,12 +162,13 @@ public class AdminMailService {
     }
 
     void sendAll(UUID id, MailAudience audience, String subject, String body, AdminMailSender.Image image,
-            List<AdminMailRepository.Recipient> recipients) {
+            Map<String, AdminMailSender.Image> photoFiles, List<AdminMailRepository.Recipient> recipients) {
+        Map<String, AdminMailSender.Image> inline = campaignInline(image, photoFiles);
         int sent = 0;
         int failed = 0;
         for (AdminMailRepository.Recipient r : recipients) {
             try {
-                sender.send(r.email(), AdminMailRenderer.render(audience, subject, body, r.name(), image != null), image);
+                sender.send(r.email(), AdminMailRenderer.render(audience, subject, body, r.name(), image != null), inline, null);
                 sent++;
             } catch (Exception e) {
                 failed++;
@@ -233,7 +254,8 @@ public class AdminMailService {
         c.validate();
         MailEvent.Slot slot = slot(eventId, phase, marketing);
         WelcomeMailRenderer.Rendered mail = WelcomeMailRenderer.render(c, slot, manager.getDisplayName());
-        return new WelcomePreview(mail.subject(), WelcomeMailImages.withDataUrls(mail.html(), mail.imageIds()), EventRef.of(slot));
+        String html = WelcomeMailImages.withDataUrls(mail.html(), mail.imageIds());
+        return new WelcomePreview(mail.subject(), withDataUrls(html, photoFiles(html)), EventRef.of(slot));
     }
 
     /** 저장 전 문구로 만든 가입 안내 메일을 관리자 본인이나 팀 메일로 한 통 보낸다. 판 고르기는 미리보기와 같다. */
@@ -337,7 +359,109 @@ public class AdminMailService {
 
     private void sendDesigned(String to, WelcomeContent c, MailEvent.Slot slot, String name) throws Exception {
         WelcomeMailRenderer.Rendered mail = WelcomeMailRenderer.render(c, slot, name);
-        sender.send(to, mail.plain(), WelcomeMailImages.inline(mail.imageIds()), c.replyTo());
+        Map<String, AdminMailSender.Image> inline = new LinkedHashMap<>(WelcomeMailImages.inline(mail.imageIds()));
+        photoFiles(mail.html()).forEach((key, file) -> inline.put("photo-" + key, file));
+        sender.send(to, mail.plain(), inline, c.replyTo());
+    }
+
+    /** 올린 사진 목록(최근 100장). 파일은 빼고 이름·크기만. */
+    public List<MailImageRepository.Info> photos() {
+        access.requireManager();
+        return photos.recent(100);
+    }
+
+    /**
+     * 메일 본문에 넣을 사진을 올린다. PNG·JPG·GIF, 2MB까지. 돌려준 키를 [사진:키]로 본문에 쓴다.
+     * 키는 헷갈리는 글자(l, o, 0, 1)를 뺀 8자다. 사진은 지우지 않는다. 이미 보낸 메일이 같은 키를 가리킬 수 있어서다.
+     */
+    public MailImageRepository.Info uploadPhoto(MultipartFile file, String name) {
+        AppUser manager = access.requireManager();
+        if (file == null || file.isEmpty()) throw invalid("사진 파일을 골라 주세요.");
+        if (file.getSize() > MAX_IMAGE_BYTES) throw invalid("사진은 2MB까지 올릴 수 있어요.");
+        String type = file.getContentType() == null ? "" : file.getContentType().toLowerCase();
+        if ("image/jpg".equals(type)) type = "image/jpeg";
+        if (!PHOTO_TYPES.contains(type)) throw invalid("PNG, JPG, GIF 사진만 올릴 수 있어요. WEBP는 메일 앱에서 안 보일 수 있어요.");
+        byte[] bytes;
+        try {
+            bytes = file.getBytes();
+        } catch (IOException e) {
+            throw invalid("사진을 읽지 못했어요. 다시 올려 주세요.");
+        }
+        BufferedImage read;
+        try {
+            read = ImageIO.read(new ByteArrayInputStream(bytes));
+        } catch (IOException e) {
+            read = null;
+        }
+        if (read == null) throw invalid("사진 파일이 아니거나 깨져 있어요.");
+        String n = name == null || name.isBlank() ? file.getOriginalFilename() : name;
+        n = n == null ? "" : n.strip();
+        if (n.length() > MAX_PHOTO_NAME) n = n.substring(0, MAX_PHOTO_NAME);
+        for (int i = 0; i < 5; i++) {
+            String key = newKey();
+            if (photos.keyTaken(key)) continue;
+            try {
+                photos.insert(key, n, new AdminMailSender.Image(bytes, type), read.getWidth(), read.getHeight(), manager.getId());
+            } catch (DuplicateKeyException e) {
+                continue;
+            }
+            log.info("admin-mail.photo-uploaded key={} bytes={}", key, bytes.length);
+            return photos.info(key).orElseThrow();
+        }
+        throw conflict("사진을 저장하지 못했어요. 다시 올려 주세요.");
+    }
+
+    /** 관리자 화면 미리보기용 사진 파일. */
+    public AdminMailSender.Image photoFile(String key) {
+        access.requireManager();
+        if (key == null || !key.matches("[a-z0-9]{8}")) throw photoNotFound(key);
+        AdminMailSender.Image file = photos.files(List.of(key)).get(key);
+        if (file == null) throw photoNotFound(key);
+        return file;
+    }
+
+    /** HTML이 가리키는 올린 사진(키 → 파일). 없는 사진이 있거나 합계가 너무 크면 보내기 전에 멈춘다. */
+    Map<String, AdminMailSender.Image> photoFiles(String html) {
+        Set<String> keys = MailHtml.photoKeys(html);
+        if (keys.isEmpty()) return Map.of();
+        Map<String, AdminMailSender.Image> files = photos.files(keys);
+        for (String key : keys) {
+            if (!files.containsKey(key)) throw photoNotFound(key);
+        }
+        long total = files.values().stream().mapToLong(f -> f.bytes().length).sum();
+        if (total > MAX_PHOTOS_PER_MAIL) {
+            throw invalid("메일 한 통에 넣은 사진이 모두 " + (total / 1024 / 1024 + 1) + "MB예요. 6MB 아래로 줄여 주세요.");
+        }
+        return files;
+    }
+
+    private static Map<String, AdminMailSender.Image> campaignInline(AdminMailSender.Image image,
+            Map<String, AdminMailSender.Image> photoFiles) {
+        Map<String, AdminMailSender.Image> inline = new LinkedHashMap<>();
+        if (image != null) inline.put(AdminMailRenderer.IMAGE_CID, image);
+        photoFiles.forEach((key, file) -> inline.put("photo-" + key, file));
+        return inline;
+    }
+
+    private static String withDataUrls(String html, Map<String, AdminMailSender.Image> photoFiles) {
+        String out = html;
+        for (Map.Entry<String, AdminMailSender.Image> e : photoFiles.entrySet()) {
+            AdminMailSender.Image img = e.getValue();
+            out = out.replace("cid:photo-" + e.getKey(),
+                    "data:" + img.contentType() + ";base64," + Base64.getEncoder().encodeToString(img.bytes()));
+        }
+        return out;
+    }
+
+    private static String newKey() {
+        StringBuilder k = new StringBuilder(8);
+        for (int i = 0; i < 8; i++) k.append(KEY_CHARS.charAt(RANDOM.nextInt(KEY_CHARS.length())));
+        return k.toString();
+    }
+
+    private static ApiException photoNotFound(String key) {
+        return ApiException.contractError(ErrorCode.VALIDATION_FAILED,
+                "없는 사진이에요: [사진:" + key + "]. 사진 목록에서 다시 넣어 주세요.", 404);
     }
 
     @SuppressWarnings("unchecked")
@@ -382,6 +506,7 @@ public class AdminMailService {
         if (subject.contains("\n") || subject.contains("\r")) throw invalid("제목은 한 줄로 써 주세요.");
         if (body == null || body.isBlank()) throw invalid("본문을 써 주세요.");
         if (body.length() > MAX_BODY) throw invalid("본문은 " + MAX_BODY + "자까지 쓸 수 있어요.");
+        MailHtml.requirePhotoMarks("본문", body);
     }
 
     static AdminMailSender.Image image(MultipartFile file) {

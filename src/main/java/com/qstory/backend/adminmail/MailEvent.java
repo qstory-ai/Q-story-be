@@ -27,7 +27,7 @@ public record MailEvent(UUID id, String code, String name, boolean enabled, Inst
     /**
      * 모든 단계가 같이 쓰는 안내 블록. 본문 칸은 빈 줄로 문단을 나누고 **굵게**를 쓸 수 있다.
      * schedule은 요일·주차 같은 짧은 목록(예: 월 / 큐돌이와 새 그림책을 읽어요.), intro와 outro 사이에 들어간다.
-     * icon은 제목 오른쪽 그림. "snow"(눈송이) 또는 빈 값.
+     * icon은 제목 오른쪽 그림. "snow"(눈송이), 올린 사진 키(8자), 빈 값 중 하나.
      */
     public record Block(String eyebrow, String title, String intro, List<ScheduleItem> schedule, String outro, String icon) {
         public Block {
@@ -125,7 +125,9 @@ public record MailEvent(UUID id, String code, String name, boolean enabled, Inst
             if (item.label().length() > 10) throw invalid("목록 이름은 10자까지 쓸 수 있어요.");
             WelcomeContent.line("목록 내용", item.text(), true);
         }
-        if (!block.icon().isEmpty() && !ICON_SNOW.equals(block.icon())) throw invalid("그림은 눈송이(snow)나 없음만 고를 수 있어요.");
+        if (!block.icon().isEmpty() && !ICON_SNOW.equals(block.icon()) && !block.icon().matches("[a-z0-9]{8}")) {
+            throw invalid("그림은 눈송이(snow), 올린 사진, 없음 중에서 골라 주세요.");
+        }
         if (phases.isEmpty()) throw invalid("단계를 하나 이상 넣어 주세요.");
         if (phases.size() > MAX_PHASES) throw invalid("단계는 " + MAX_PHASES + "개까지 넣을 수 있어요.");
         Instant prev = null;
