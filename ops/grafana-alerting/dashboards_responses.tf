@@ -76,12 +76,13 @@ locals {
     }
     k5_surveys = {
       title       = "1분 후기 답 · 인터뷰 신청"
-      description = "최근 후기 순. 즐거움은 지금 양식의 답, 예전 양식은 몰입 점수(5점). 전화는 인터뷰를 신청할 때 남긴 번호(예전 양식은 체험단 안내 연락처). 인터뷰 연락은 '신청'한 번호로만 한다."
+      description = "최근 후기 순. 즐거움은 지금 양식의 답, 예전 양식은 몰입 점수(5점). 전화는 인터뷰를 신청할 때 남긴 번호(예전 양식은 체험단 안내 연락처). 인터뷰 연락은 '신청'한 번호로만 한다. 회원 연결: 후기를 낸 체험을 그 보호자가 가입하며 가져가면 '가입'과 계정이 보인다. 체험 화면에서 냈지만 아직 가입 전이면 '체험(미가입)', 12-19 이전 후기는 '-'."
       type        = "table"
       sql         = <<-SQL
         select to_char(created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD HH24:MI') as "시각", interview as "인터뷰", phone as "전화", email as "이메일",
                experienced_by as "누가", child_age_band as "아이 나이", enjoyment as "즐거움", help_needed as "도움", best_aspect as "가장 좋았던 점",
-               disruptions as "불편", top_priority as "개선 의견", retry_interest as "다음 이용", one_line_review as "한 문장 소개", review_usage_consent as "소개 공개"
+               disruptions as "불편", top_priority as "개선 의견", retry_interest as "다음 이용", one_line_review as "한 문장 소개", review_usage_consent as "소개 공개",
+               case when user_id is not null then '가입' when from_trial then '체험(미가입)' else '-' end as "회원 연결", account_name as "가입 이름", account_email as "가입 이메일"
         from grafana.survey_contacts where $__timeFilter(created_at) and ${local.real_only} and ${local.contact_ok_survey}
         order by created_at desc
       SQL
@@ -93,14 +94,14 @@ locals {
     }
     k6_trial_signups = {
       title       = "체험 신청자 → 가입"
-      description = "무료 체험 전에 남긴 신청서가 어느 가입 계정인지. 연결 근거: 같은 기기 체험(신청한 체험을 가입하며 가져감), 인증된 이메일(같은 이메일을 인증한 보호자). 이름은 동명이인이 있어 잇지 않는다. '이름만 같음'과 '이메일만 같음(미인증)'은 후보라 계정 칸이 비어 있고, 사람이 확인한다. 탈퇴하면 연결이 사라진다."
+      description = "무료 체험 전에 남긴 신청서가 어느 가입 계정인지. 연결 근거: 같은 기기 체험(신청한 체험을 가입하며 가져감), 인증된 이메일(같은 이메일을 인증한 보호자). 이름은 동명이인이 있어 잇지 않는다. '이름만 같음'과 '이메일만 같음(미인증)'은 후보라 계정 칸이 비어 있고, 사람이 확인한다. 탈퇴하면 연결이 사라진다. 1분 후기는 같은 체험에서 낸 후기 수(가입 전이어도 센다)."
       type        = "table"
       sql         = <<-SQL
         select to_char(created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD') as "신청일", parent_name as "신청 이름", email as "신청 이메일", phone as "전화",
                case when tried_demo then '함' else '-' end as "체험", link as "연결",
                account_name as "가입 이름", account_email as "가입 이메일", to_char(signed_up_at at time zone 'Asia/Seoul', 'YYYY-MM-DD') as "가입일",
                case when user_id is not null then children end as "아이", case when user_id is not null then completions end as "완독",
-               to_char(last_completed_at at time zone 'Asia/Seoul', 'YYYY-MM-DD') as "마지막 완독", same_name_parents as "같은 이름 보호자"
+               to_char(last_completed_at at time zone 'Asia/Seoul', 'YYYY-MM-DD') as "마지막 완독", surveys as "1분 후기", same_name_parents as "같은 이름 보호자"
         from grafana.trial_signups
         where $__timeFilter(created_at) and ${local.real_only} and (wants_contact or user_id is not null or '$contact' = 'all')
         order by user_id is null, created_at desc

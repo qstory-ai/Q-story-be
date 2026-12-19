@@ -93,6 +93,9 @@ create table credential_issue(id uuid primary key,session_id uuid,user_id uuid);
 
 create table launch_notification_requests(id uuid primary key);
 
+-- 1분 후기는 체험 번호만 받는다(170). 운영의 외래 키는 134 뒤에 붙어서 여기서는 칸만 둔다.
+create table completion_surveys(id uuid primary key,trial_id uuid);
+
 create table story_completion(id uuid primary key,user_id uuid,session_id uuid);
 
 -- Reading recovery also projects ready attempt artwork through PlaySessionService.
