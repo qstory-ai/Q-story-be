@@ -197,6 +197,21 @@ class ActivityWorkTest {
                 null, "장갑을 끼우면 좋겠어", null)))
                 .containsEntry("summary", "").containsEntry("summarized", false);
     }
+    /** 파일럿 12-16: 생각 대신 옆 어른에게 한 부탁이면 모델이 빈 글을 준다. 화면이 다시 묻도록 offTopic을 켠다. */
+    @Test void thoughtThatIsNotAThoughtIsMarkedOffTopic() {
+        var ai = mock(OpenRouterClient.class);
+        when(ai.summarizeReporterText(eq(OpenRouterClient.ReporterSummaryKind.THOUGHT), anyString(), anyString(), any(),
+                eq("아까. 로봇이 되는 방법 알려주라고 말했어. 아니, 그거 말고."), any())).thenReturn("");
+        when(ai.summarizeReporterText(eq(OpenRouterClient.ReporterSummaryKind.THOUGHT), anyString(), anyString(), any(),
+                eq("두두도 잠이 필요해"), any())).thenReturn("아까 두두도 잠이 필요하다고 했지?");
+        var controller = summaryController(ai);
+        assertThat(controller.summaries("SLEEP", new ActivityWorkController.SummaryRequest("REPORTER", "SLEEP-SPK-DUDU", "THOUGHT",
+                null, "아까. 로봇이 되는 방법 알려주라고 말했어. 아니, 그거 말고.", null)))
+                .containsEntry("summary", "").containsEntry("summarized", true).containsEntry("offTopic", true);
+        assertThat(controller.summaries("SLEEP", new ActivityWorkController.SummaryRequest("REPORTER", "SLEEP-SPK-DUDU", "THOUGHT",
+                null, "두두도 잠이 필요해", null)))
+                .containsEntry("summary", "아까 두두도 잠이 필요하다고 했지?").containsEntry("offTopic", false);
+    }
     @Test void malformedSummaryInputNeverReachesTheProvider() {
         var ai = mock(OpenRouterClient.class);
         var controller = summaryController(ai);
