@@ -31,4 +31,13 @@ class ReporterThoughtPolishTest {
         assertThat(OpenRouterClient.polishedThought(null, "기자님은 지어낸 생각을 했어요.")).isEmpty();
         assertThat(OpenRouterClient.polishedThought(" ", "기자님은 지어낸 생각을 했어요.")).isEmpty();
     }
+
+    /** 파일럿 12-16: 아이가 옆 선생님에게 한 말이 생각 칸에 실렸다. 모델이 생각이 아니라고 하면 칸을 비운다. */
+    @Test
+    void emptyWhenTheWordsWereNotAThought() {
+        assertThat(OpenRouterClient.polishedThought("아까. 로봇이 되는 방법 알려주라고 말했어. 아니, 그거 말고.", "", false)).isEmpty();
+        assertThat(OpenRouterClient.polishedThought("두두도 잠이 필요해", "기자님은 두두도 잠이 필요하다고 했어요.", false)).isEmpty();
+        assertThat(OpenRouterClient.polishedThought("두두도 잠이 필요해", "기자님은 두두도 잠이 필요하다고 했어요.", true))
+                .isEqualTo("기자님은 두두도 잠이 필요하다고 했어요.");
+    }
 }
