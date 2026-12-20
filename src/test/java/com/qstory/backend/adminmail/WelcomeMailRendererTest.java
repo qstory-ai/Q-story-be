@@ -175,4 +175,36 @@ class WelcomeMailRendererTest {
                 .isInstanceOf(com.qstory.backend.common.error.ApiException.class)
                 .hasMessageContaining("작품 섹션 아래 추가 칸");
     }
+
+    @Test
+    void newBlocksSitNearTitlesAndSignature() {
+        var c = WelcomeContent.fill(Map.of(
+                "blockAfterLogo", "로고 아래 글",
+                "blockAfterBenefitsTitle", "혜택 제목 아래 글",
+                "blockAfterEvent", "이벤트 아래 글",
+                "blockBeforeClosing", "마무리 위 글",
+                "blockBeforeSignature", "[사진:aaaa1111 왼쪽 30%]"));
+        c.validate();
+        var basic = WelcomeMailRenderer.render(c, null, "지우");
+        assertThat(basic.html()).containsSubsequence("로고 아래 글", "cid:welcome-hero", "혜택 제목 아래 글", c.libraryTitle().substring(0, 4),
+                "마무리 위 글", c.closingTitle().substring(0, 4), "cid:photo-aaaa1111", c.signature().substring(0, 5))
+                .doesNotContain("이벤트 아래 글");
+        assertThat(basic.text()).containsSubsequence("로고 아래 글", "혜택 제목 아래 글", "마무리 위 글").doesNotContain("이벤트 아래 글");
+        var ad = WelcomeMailRenderer.render(c, MailEventFixtures.presale(), "지우");
+        assertThat(ad.html()).containsSubsequence(PROGRAM_BUTTON, "이벤트 아래 글", "마무리 위 글");
+        assertThat(ad.text()).containsSubsequence("이벤트 아래 글", "마무리 위 글");
+    }
+
+    @Test
+    void previewMarksEveryBodyAndEmptyBlockButSentMailHasNone() {
+        var preview = WelcomeMailRenderer.render(WelcomeContent.DEFAULTS, null, "지우", true);
+        assertThat(preview.html()).containsSubsequence("data-qs-gap=\"blockAfterLogo:0\"", "data-qs-gap=\"blockTop:0\"",
+                "data-qs-gap=\"intro:0\"", "data-qs-gap=\"blockAfterGreeting:0\"", "data-qs-gap=\"blockAfterBenefitsTitle:0\"",
+                "data-qs-gap=\"libraryBody:0\"", "data-qs-gap=\"reportBody:0\"", "data-qs-gap=\"worksBody:0\"",
+                "data-qs-gap=\"blockBeforeClosing:0\"", "data-qs-gap=\"closingBody:0\"", "data-qs-gap=\"blockBeforeSignature:0\"",
+                "data-qs-gap=\"blockAfterClosing:0\"").doesNotContain("blockAfterEvent");
+        assertThat(WelcomeMailRenderer.render(WelcomeContent.DEFAULTS, MailEventFixtures.presale(), "지우", true).html())
+                .contains("data-qs-gap=\"blockAfterEvent:0\"");
+        for (Edition e : Edition.values()) assertThat(render(e).html()).doesNotContain("data-qs");
+    }
 }
