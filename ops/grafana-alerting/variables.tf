@@ -26,7 +26,7 @@ variable "discord_webhook_url" {
 }
 
 variable "app_env" {
-  description = "Loki 로그 label env 값. logback-spring.xml이 spring.profiles.active를 그대로 쓰므로 Railway의 SPRING_PROFILES_ACTIVE(prod)와 같아야 한다 - 다르면 모든 규칙이 로그를 못 찾는다."
+  description = "Loki 로그 label env 값. logback-spring.xml이 spring.profiles.active를 그대로 쓰므로 서버의 SPRING_PROFILES_ACTIVE(prod)와 같아야 한다 - 다르면 모든 규칙이 로그를 못 찾는다."
   type        = string
   default     = "prod"
 }
@@ -80,7 +80,7 @@ variable "retention_failure_threshold" {
 }
 
 variable "slow_request_p95_ms" {
-  description = "API 응답 시간 p95(실시간 분기 생성 제외)가 5분 창에서 이 값(ms)을 넘으면 알림. 그레텔 답은 AI 답 + 음성 생성이라 수 초가 정상이므로 넉넉하게 시작."
+  description = "API 응답 시간 p95(실시간 분기 생성 제외)가 5분 창에서 이 값(ms)을 넘으면 알림. 큐돌이 답은 AI 답 + 음성 생성이라 수 초가 정상이므로 넉넉하게 시작."
   type        = number
   default     = 8000
 }
@@ -101,12 +101,6 @@ variable "rate_limit_blocked_threshold" {
   description = "5분 창 안에서 요청 상한에 걸린 요청(rate-limit.blocked)이 이 건수를 넘으면 알림. 정상 이용자는 거의 걸리지 않는 값으로 잡았다."
   type        = number
   default     = 50
-}
-
-variable "tts_daily_limit" {
-  description = "Gemini TTS 하루 호출 한도. 대시보드의 '오늘 TTS 사용량' 기준선으로만 쓴다(무료 등급 100회/일). 등급을 올리면 같이 바꾼다."
-  type        = number
-  default     = 100
 }
 
 # ── 대화 품질 대시보드(Postgres) ─────────────────────────────────────────────

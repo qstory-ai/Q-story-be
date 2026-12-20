@@ -133,7 +133,7 @@ locals {
           select '1 방문 세션' as step, (select sum(sessions) from grafana.ga_daily_traffic where ${local.ga_days}) as n
           union all select '2 랜딩 CTA 클릭', sum(event_count) from grafana.ga_daily_events where event_name = 'cta_click' and ${local.ga_days}
           union all select '3 이야기 시작', sum(event_count) from grafana.ga_daily_events where event_name = 'story_start' and ${local.ga_days}
-          union all select '4 그레텔 대화 열기', sum(event_count) from grafana.ga_daily_events where event_name = 'gretel_open' and ${local.ga_days}
+          union all select '4 큐돌이 대화 열기', sum(event_count) from grafana.ga_daily_events where event_name = 'gretel_open' and ${local.ga_days}
           union all select '5 완주', sum(event_count) from grafana.ga_daily_events where event_name = 'story_complete' and ${local.ga_days}
           union all select '6 리포트 열기', sum(event_count) from grafana.ga_daily_events where event_name = 'report_open' and ${local.ga_days}
           union all select '7 가입', sum(event_count) from grafana.ga_daily_events where event_name = 'sign_up' and ${local.ga_days})
@@ -153,7 +153,7 @@ locals {
                 when event_name = 'LANDING_VIEW' then '1 랜딩 방문'
                 when event_name = 'LANDING_CTA_CLICK' then '2 랜딩 CTA'
                 when event_name = 'STORY_STARTED' then '3 데모 시작'
-                when event_name = 'DIALOGUE_STEP' then '4 그레텔 대화'
+                when event_name = 'DIALOGUE_STEP' then '4 큐돌이 대화'
                 when event_name = 'STORY_COMPLETED' then '5 완주'
                 when event_name in ('PARENT_REPORT_OPENED', 'REPORT_VIEWED') then '6 리포트 열기'
                 when event_name = 'SIGNUP_COMPLETED' then '7 가입'
@@ -210,7 +210,7 @@ locals {
       description = "GA4 하루 건수."
       type        = "timeseries"
       format      = "time_series"
-      sql         = "select ${local.ga_time} as time, case event_name when 'cta_click' then 'CTA 클릭' when 'story_start' then '이야기 시작' when 'gretel_open' then '그레텔 대화' when 'story_complete' then '완주' when 'report_open' then '리포트 열기' when 'sign_up' then '가입' when 'launch_notify_submit' then '출시 알림' end as metric, sum(event_count) as value from grafana.ga_daily_events where event_name in ('cta_click', 'story_start', 'gretel_open', 'story_complete', 'report_open', 'sign_up', 'launch_notify_submit') and ${local.ga_days} group by 1, 2 order by 1"
+      sql         = "select ${local.ga_time} as time, case event_name when 'cta_click' then 'CTA 클릭' when 'story_start' then '이야기 시작' when 'gretel_open' then '큐돌이 대화' when 'story_complete' then '완주' when 'report_open' then '리포트 열기' when 'sign_up' then '가입' when 'launch_notify_submit' then '출시 알림' end as metric, sum(event_count) as value from grafana.ga_daily_events where event_name in ('cta_click', 'story_start', 'gretel_open', 'story_complete', 'report_open', 'sign_up', 'launch_notify_submit') and ${local.ga_days} group by 1, 2 order by 1"
       pos         = { x = 12, y = 62, w = 12, h = 8 }
     }
     t1_daily_traffic = {
@@ -280,7 +280,7 @@ locals {
                count(distinct session_id) filter (where event_name = 'LANDING_VIEW') as "랜딩 방문",
                count(distinct session_id) filter (where event_name = 'LANDING_CTA_CLICK') as "CTA",
                count(distinct session_id) filter (where event_name = 'STORY_STARTED') as "데모 시작",
-               count(distinct session_id) filter (where event_name = 'DIALOGUE_STEP') as "그레텔 대화",
+               count(distinct session_id) filter (where event_name = 'DIALOGUE_STEP') as "큐돌이 대화",
                count(distinct session_id) filter (where event_name = 'STORY_COMPLETED') as "완주",
                count(distinct session_id) filter (where event_name in ('PARENT_REPORT_OPENED', 'REPORT_VIEWED')) as "리포트 열기"
         from grafana.funnel_events

@@ -1,14 +1,14 @@
 # 알림 말고 한눈에 보는 화면. 알림 규칙과 같은 로그 태그·같은 폴더를 쓴다. 유입 → 전환은 dashboards_growth.tf.
 #
-#   백엔드 상태   - 운영 개요. Loki 로그로 요청량·5xx 비율·응답 시간·외부 AI/음성 실패·TTS 사용량·브라우저 에러·
+#   백엔드 상태   - 운영 개요. Loki 로그로 요청량·5xx 비율·응답 시간·외부 AI/음성 실패·브라우저 에러·
 #                   heartbeat·요청 상한 차단·주요 API 상태, 운영 DB로 오늘 이용(Postgres 연결이 있을 때)
-#   대화 품질     - 운영 DB의 grafana 스키마 뷰로 그레텔 대화(Q-31)와 이야기 진행 지표. Postgres 연결이 있을 때만.
+#   대화 품질     - 운영 DB의 grafana 스키마 뷰로 큐돌이 대화(Q-31)와 이야기 진행 지표. Postgres 연결이 있을 때만.
 
 locals {
   loki   = { type = "loki", uid = var.loki_datasource_uid }
   logsel = "{app=\"qstory-backend\", env=\"${var.app_env}\"}"
 
-  # 이용자 흐름에 꼭 필요한 API만 따로 본다: 로그인 → 이야기 목록·내용 → 재생 기록 → 그레텔 대화·음성 → 완주.
+  # 이용자 흐름에 꼭 필요한 API만 따로 본다: 로그인 → 이야기 목록·내용 → 재생 기록 → 큐돌이 대화·음성 → 완주.
   # 정규식에 안 걸린 요청 줄은 route가 비므로 route != ""로 거른다.
   main_api_routes = join("|", [
     "companion-chat/[^ ]+",
@@ -101,36 +101,6 @@ locals {
     }],
     [
       {
-        id          = 20
-        type        = "stat"
-        title       = "최근 24시간 Gemini TTS 호출 (하루 한도 ${var.tts_daily_limit}회)"
-        description = "GeminiTtsClient 로그로 센 실제 호출 수 - 성공(gemini-tts.ok)과 한도를 쓴 실패(빈 오디오·스트림 끊김·HTTP 실패, 429 제외). 한도는 태평양 시간 자정(한국 16~17시)에 풀리므로 최근 24시간으로 근사한다. 같은 키를 데모 실시간 음성과 함께 쓴다 - 대량 생성에 쓰지 말 것. 한도에 가까우면 등급 상향 또는 키 분리. Vertex AI로 부른 호출(backend=vertex)은 하루 한도가 없어 빼고 센다."
-        datasource  = local.loki
-        gridPos     = { x = 0, y = 24, w = 8, h = 6 }
-        fieldConfig = {
-          defaults = {
-            unit    = "short"
-            noValue = "0"
-            thresholds = {
-              mode = "absolute"
-              steps = [
-                { color = "green", value = null },
-                { color = "orange", value = floor(var.tts_daily_limit * 0.7) },
-                { color = "red", value = var.tts_daily_limit },
-              ]
-            }
-          }
-          overrides = []
-        }
-        options = { reduceOptions = { calcs = ["lastNotNull"], fields = "", values = false }, colorMode = "background" }
-        targets = [{
-          refId      = "A"
-          datasource = local.loki
-          expr       = "sum(count_over_time(${local.logsel} |~ \"gemini-tts[.](ok|empty-audio|stream-failed)|gemini-http[.]failed\" !~ \"status=429\" !~ \"backend=vertex\" [24h]))"
-          queryType  = "instant"
-        }]
-      },
-      {
         id          = 21
         type        = "logs"
         title       = "최근 에러 로그"
@@ -151,7 +121,7 @@ locals {
         title       = "최근 15분 heartbeat"
         description = "app.heartbeat는 요청이 없어도 5분마다 찍힌다(health/service/HeartbeatLogger). 0이면 서버가 멈췄거나 로그 전송이 끊긴 것 - backend-silent 알림과 같은 기준."
         datasource  = local.loki
-        gridPos     = { x = 0, y = 30, w = 8, h = 6 }
+        gridPos     = { x = 0, y = 24, w = 8, h = 12 }
         fieldConfig = {
           defaults = {
             unit    = "short"
@@ -226,7 +196,7 @@ locals {
         id          = 26
         type        = "timeseries"
         title       = "백엔드 처리 시간 duration_ms (프록시 elapsedMs와 비교용)"
-        description = "http.request의 duration_ms - 백엔드 안에서 걸린 시간(DB 왕복 포함, 바깥 네트워크 제외). 웹 프록시(Vercel 서울)의 elapsedMs는 Vercel 로그([qstory-proxy])에만 있어 여기 없다 - 같은 x-qstory-request-id로 맞춰 보면 elapsedMs - duration_ms가 Vercel ↔ Railway 왕복이다. /health는 요청 로그를 남기지 않는다."
+        description = "http.request의 duration_ms - 백엔드 안에서 걸린 시간(DB 왕복 포함, 바깥 네트워크 제외). 웹 프록시(Vercel 서울)의 elapsedMs는 Vercel 로그([qstory-proxy])에만 있어 여기 없다 - 같은 x-qstory-request-id로 맞춰 보면 elapsedMs - duration_ms가 Vercel ↔ 백엔드 서버 왕복이다. /health는 요청 로그를 남기지 않는다."
         datasource  = local.loki
         gridPos     = { x = 12, y = 44, w = 12, h = 8 }
         fieldConfig = {
@@ -262,7 +232,7 @@ locals {
         id          = 27
         type        = "table"
         title       = "주요 API 상태 (선택한 기간)"
-        description = "이용자 흐름에 꼭 필요한 API만 모았다(main_api_routes). 실패 = 5xx(서버 잘못), 4xx는 대개 입력·권한 문제라 따로 센다. 호출이 0인 API는 줄이 없다. 그레텔 대화·음성은 외부 AI를 거쳐 p95가 수 초다."
+        description = "이용자 흐름에 꼭 필요한 API만 모았다(main_api_routes). 실패 = 5xx(서버 잘못), 4xx는 대개 입력·권한 문제라 따로 센다. 호출이 0인 API는 줄이 없다. 큐돌이 대화·음성은 외부 AI를 거쳐 p95가 수 초다."
         datasource  = local.loki
         gridPos     = { x = 0, y = 52, w = 14, h = 10 }
         fieldConfig = {
@@ -329,7 +299,7 @@ locals {
       id          = 24
       type        = "stat"
       title       = "오늘 이용 (한국 시간, BETA)"
-      description = "운영 DB 베타 이벤트 기준 오늘 0시부터. 방문 세션 = 이벤트가 하나라도 있는 세션, 그레텔 대화 = 대화가 열린 횟수(turn_kind=OPEN)."
+      description = "운영 DB 베타 이벤트 기준 오늘 0시부터. 방문 세션 = 이벤트가 하나라도 있는 세션, 큐돌이 대화 = 대화가 열린 횟수(turn_kind=OPEN)."
       datasource  = local.pg
       gridPos     = { x = 12, y = 36, w = 12, h = 8 }
       fieldConfig = { defaults = { unit = "short", noValue = "0" }, overrides = [] }
@@ -345,7 +315,7 @@ locals {
                  count(distinct session_id) filter (where event_name = 'STORY_COMPLETED') as "완주",
                  (select count(*) from grafana.dialogue_steps
                    where turn_kind = 'OPEN' and traffic_type = 'BETA'
-                     and occurred_at >= date_trunc('day', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul') as "그레텔 대화"
+                     and occurred_at >= date_trunc('day', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul') as "큐돌이 대화"
           from grafana.story_events
           where traffic_type = 'BETA' and occurred_at >= date_trunc('day', now() at time zone 'Asia/Seoul') at time zone 'Asia/Seoul'
         SQL
@@ -370,7 +340,7 @@ resource "grafana_dashboard" "backend_overview" {
 
 # ── 대화 품질 (Postgres) ─────────────────────────────────────────────────────
 # 운영·영업 PM과 기획이 보는 화면. 이야기 흐름(시작 → 질문 → 대화 → 완주 → 리포트), 장면별 이탈, 질문 지점별 반응,
-# 그레텔 답과 대기 시간, 재생 조작을 본다. 원문(아이 말·답 문장)은 없다 - 원문은 UT 회차(개발 폴더)에서만.
+# 큐돌이 답과 대기 시간, 재생 조작을 본다. 원문(아이 말·답 문장)은 없다 - 원문은 관리자 화면 "기록 열람 > 체험 회차"에서만 본다.
 # 상단 `트래픽` 변수 기본은 실제 이용자(BETA). 차트 꾸밈(stat·막대·도넛)은 dashboards_responses.tf의 locals를 같이 쓴다.
 
 locals {
@@ -378,7 +348,7 @@ locals {
 
   # $traffic_type은 대시보드 변수(BETA/QA/DEV, DB에 대문자로 저장됨).
   in_range = "traffic_type = '$traffic_type' and $__timeFilter(occurred_at)"
-  # 아이 말(CHILD_TURN) 바로 다음 그레텔 답(REPLY)까지 걸린 초 - 같은 세션 안에서 다음 단계를 본다.
+  # 아이 말(CHILD_TURN) 바로 다음 큐돌이 답(REPLY)까지 걸린 초 - 같은 세션 안에서 다음 단계를 본다.
   reply_waits = <<-SQL
     select occurred_at, extract(epoch from next_at - occurred_at) as wait_s from (
       select occurred_at, turn_kind,
@@ -392,8 +362,9 @@ locals {
     r1 = { title = "한눈에", y = 0 }
     r2 = { title = "이야기 흐름 - 어디까지 듣고, 어디서 멈추나", y = 6 }
     r3 = { title = "질문 지점별 반응", y = 24 }
-    r4 = { title = "그레텔 답", y = 42 }
+    r4 = { title = "큐돌이 답", y = 42 }
     r5 = { title = "재생 조작", y = 51 }
+    r6 = { title = "가입·연결 · 리포트 이후", y = 61 }
   }
 
   dialogue_queries = {
@@ -416,7 +387,7 @@ locals {
     }
     k3_talk_rate = {
       title       = "대화 참여율"
-      description = "이야기를 시작한 세션 중 아이가 그레텔에게 한 번이라도 말한 비율."
+      description = "이야기를 시작한 세션 중 아이가 큐돌이에게 한 번이라도 말한 비율."
       type        = "stat"
       sql         = <<-SQL
         select round(100.0 * t.n / nullif(s.n, 0), 0) as "참여율", t.n as "말한 세션"
@@ -429,7 +400,7 @@ locals {
     }
     k4_spontaneous = {
       title       = "아이가 먼저 건 대화"
-      description = "질문 초대 없이 아이가 스스로 그레텔을 불러 대화를 연 횟수와 그런 세션 수. 아이의 자발적 참여 지표."
+      description = "질문 초대 없이 아이가 스스로 큐돌이를 불러 대화를 연 횟수와 그런 세션 수. 아이의 자발적 참여 지표."
       type        = "stat"
       sql         = "select count(*) as \"횟수\", count(distinct session_id) as \"세션\" from grafana.dialogue_steps where turn_kind = 'OPEN' and entry_mode = 'SPONTANEOUS' and ${local.in_range}"
       options     = local.this_vs_prev
@@ -437,7 +408,7 @@ locals {
     }
     k5_turns = {
       title       = "대화당 평균 왕복"
-      description = "대화 한 번에 아이와 그레텔이 주고받은 평균 횟수."
+      description = "대화 한 번에 아이와 큐돌이가 주고받은 평균 횟수."
       type        = "stat"
       sql         = "select round(avg(turn_number)::numeric, 1) as \"왕복\" from grafana.dialogue_steps where turn_kind = 'CLOSE' and ${local.in_range}"
       options     = local.this_vs_prev
@@ -446,7 +417,7 @@ locals {
     }
     k6_wait = {
       title       = "답 기다린 시간"
-      description = "아이가 말한 뒤 그레텔 답이 나오기까지 걸린 시간(중앙값과 느린 쪽 10%)."
+      description = "아이가 말한 뒤 큐돌이 답이 나오기까지 걸린 시간(중앙값과 느린 쪽 10%)."
       type        = "stat"
       sql         = "select round(percentile_cont(0.5) within group (order by wait_s)::numeric, 1) as \"중앙값\", round(percentile_cont(0.9) within group (order by wait_s)::numeric, 1) as \"느린 10%\" from (${local.reply_waits}) w"
       options     = local.this_vs_prev
@@ -549,7 +520,7 @@ locals {
       pos         = { x = 12, y = 32, w = 12, h = 10 }
     }
     a1_reply_kinds = {
-      title       = "그레텔 답 종류"
+      title       = "큐돌이 답 종류"
       description = "답변 / 공감 / 이야기로 돌림(주제를 벗어났을 때) / 마무리 / 행동 시도 실패."
       type        = "piechart"
       sql         = "select case reply_kind when 'ANSWER' then '답변' when 'REDIRECT' then '이야기로 돌림' when 'CLOSE' then '마무리' when 'TRY_FAIL' then '행동 시도 실패' when 'EMPATHY' then '공감' else coalesce(reply_kind, '-') end as \"답 종류\", count(*) as \"답\" from grafana.dialogue_steps where turn_kind = 'REPLY' and ${local.in_range} group by 1 order by 2 desc"
@@ -558,15 +529,15 @@ locals {
     }
     a2_close = {
       title       = "대화가 끝난 방식"
-      description = "이야기로 돌아감(그레텔이 마무리) / 아이가 직접 끝냄 등."
+      description = "이야기로 돌아감(큐돌이가 마무리) / 아이가 직접 끝냄 등."
       type        = "piechart"
-      sql         = "select case reply_kind when 'CONTINUE' then '이야기로 돌아감' when 'CHILD_ENDED' then '아이가 끝냄' when 'CLOSED_BY_REPLY' then '그레텔 답으로 끝남' else coalesce(reply_kind, '-') end as \"끝난 방식\", count(*) as \"대화\" from grafana.dialogue_steps where turn_kind = 'CLOSE' and ${local.in_range} group by 1 order by 2 desc"
+      sql         = "select case reply_kind when 'CONTINUE' then '이야기로 돌아감' when 'CHILD_ENDED' then '아이가 끝냄' when 'CLOSED_BY_REPLY' then '큐돌이 답으로 끝남' else coalesce(reply_kind, '-') end as \"끝난 방식\", count(*) as \"대화\" from grafana.dialogue_steps where turn_kind = 'CLOSE' and ${local.in_range} group by 1 order by 2 desc"
       options     = local.pie
       pos         = { x = 8, y = 43, w = 8, h = 8 }
     }
     a3_wait_daily = {
       title       = "하루 답 기다린 시간"
-      description = "아이 말 → 그레텔 답까지 걸린 초(하루 중앙값과 느린 쪽 10%)."
+      description = "아이 말 → 큐돌이 답까지 걸린 초(하루 중앙값과 느린 쪽 10%)."
       type        = "timeseries"
       format      = "time_series"
       sql         = <<-SQL
@@ -594,6 +565,21 @@ locals {
       options     = merge(local.bars_horizontal, { orientation = "auto", stacking = "none" })
       pos         = { x = 8, y = 52, w = 16, h = 9 }
     }
+    u1_funnel = {
+      title       = "가입·연결·사용 퍼널 (계정)"
+      description = "기간 안 이벤트를 단계별로 센다. 계정 = 로그인한 계정 수, 이벤트 = 전체 횟수(비로그인 포함). UT 회차 대시보드에서 옮겨 왔다."
+      type        = "barchart"
+      sql         = "select step as \"단계\", count(distinct user_id) as \"계정\", count(*) as \"이벤트\" from (select case event_name when 'APP_ENTRY' then '1 앱 진입' when 'SIGNUP_STARTED' then '2 가입 시작' when 'SIGNUP_COMPLETED' then '3 가입 완료' when 'CHILD_REGISTERED' then '4 아이 등록' when 'CLASS_JOIN' then '5 반 연결' when 'STORY_STARTED' then '6 이야기 시작' when 'STORY_COMPLETED' then '7 완주' when 'REPORT_VIEWED' then '8 리포트 열람' end as step, user_id from grafana.ut_events where ${local.in_range}) f where step is not null group by step order by step"
+      options     = merge(local.bars_horizontal, { orientation = "auto", stacking = "none" })
+      pos         = { x = 0, y = 62, w = 12, h = 9 }
+    }
+    u2_after_report = {
+      title       = "리포트 이후 (다시 읽기·펼쳐 보기)"
+      description = "리포트 화면에서 누른 것. UT 회차 대시보드에서 옮겨 왔다."
+      type        = "table"
+      sql         = "select metadata ->> 'action' as \"리포트에서 한 것\", metadata ->> 'kind' as \"리포트 종류\", count(*) as \"횟수\" from grafana.ut_events where event_name = 'REPORT_ACTION' and ${local.in_range} group by 1, 2 order by 3 desc"
+      pos         = { x = 12, y = 62, w = 12, h = 9 }
+    }
   }
 }
 
@@ -603,7 +589,7 @@ resource "grafana_dashboard" "dialogue_quality" {
   config_json = jsonencode({
     uid           = "qstory-dialogue-quality"
     title         = "Q-Story 대화 품질"
-    description   = "이야기 흐름·장면별 이탈·질문 지점별 반응·그레텔 답과 대기 시간·재생 조작(원문 없음)."
+    description   = "이야기 흐름·장면별 이탈·질문 지점별 반응·큐돌이 답과 대기 시간·재생 조작(원문 없음)."
     tags          = ["qstory", "dialogue"]
     timezone      = "Asia/Seoul"
     schemaVersion = 39
@@ -656,85 +642,5 @@ resource "grafana_dashboard" "dialogue_quality" {
   })
 }
 
-# ── UT 회차 (Q-40) ───────────────────────────────────────────────────────────
-# 현장 관찰·인터뷰를 앱 기록에 잇는 화면. 관찰자가 플레이어 홈 메뉴·리포트 맨 아래의 "회차 코드"(회차 id 앞 6자)를
-# 적어 오면, 위 칸에 넣어 그 회차의 대화 한 줄 한 줄과 그 참여자의 방문·가입·리포트 흐름을 본다.
-# 원문이 보이므로 팀 내부 분석용(db/schema/070-ut-data-collection.sql 참고).
-
-locals {
-  ut_queries = {
-    sessions = {
-      title = "최근 회차"
-      type  = "table"
-      sql   = "select session_code as \"회차 코드\", started_at as \"시작\", user_role as \"역할\", child_age_years as \"아이 나이\", kind as \"구분\", play_setting as \"진행 형태\", entry_source as \"진입\", device_platform as \"기기\", read_from_scene_id || ' → ' || coalesce(read_through_scene_id, '-') as \"읽은 범위\", coalesce(end_status, '진행 중') as \"종료\", child_turns as \"아이 말\", help_steps as \"도움\", actions as \"행동 실행\", actions_from_example as \"예시 선택\", failures as \"실패\", avg_reply_ms as \"답 평균 ms\", report_views as \"리포트 열람\" from grafana.ut_sessions where $__timeFilter(started_at) order by started_at desc limit 200"
-      pos   = { x = 0, y = 0, w = 24, h = 9 }
-    }
-    turns = {
-      title = "회차 대화 ($session_code)"
-      type  = "table"
-      sql   = "select seq as \"순서\", occurred_at as \"시각\", scene_id as \"장면\", anchor_id as \"질문 지점\", entry_mode as \"진입\", role as \"누가\", speaker as \"입력 주체\", text_length as \"글자 수\", input_mode as \"음성/글\", transcript_edited as \"고쳐 씀\", help_step as \"도움 단계\", reply_kind as \"답 종류\", latency_ms as \"답 ms\", event as \"이벤트\", family_id as \"행동\", via_suggestion as \"예시\", error_code as \"오류\" from grafana.ut_turns where session_code = upper('$session_code') order by seq"
-      pos   = { x = 0, y = 9, w = 24, h = 12 }
-    }
-    journey = {
-      title = "이 참여자의 흐름 (방문·가입·연결·플레이·리포트)"
-      type  = "table"
-      sql   = "select e.occurred_at as \"시각\", e.event_name as \"이벤트\", e.metadata::text as \"내용\" from grafana.ut_events e where e.user_id = (select user_id from grafana.ut_sessions where session_code = upper('$session_code') limit 1) order by e.occurred_at"
-      pos   = { x = 0, y = 21, w = 24, h = 10 }
-    }
-    funnel = {
-      title = "가입·연결·사용 퍼널 (기간 안, 실제 이용자)"
-      type  = "barchart"
-      sql   = "select step as \"단계\", count(distinct coalesce(user_id::text, '')) filter (where user_id is not null) as \"계정\", count(*) as \"이벤트\" from (select case event_name when 'APP_ENTRY' then '1 앱 진입' when 'SIGNUP_STARTED' then '2 가입 시작' when 'SIGNUP_COMPLETED' then '3 가입 완료' when 'CHILD_REGISTERED' then '4 아이 등록' when 'CLASS_JOIN' then '5 반 연결 ' || coalesce(metadata ->> 'step', '') when 'STORY_STARTED' then '6 이야기 시작' when 'STORY_COMPLETED' then '7 완주' when 'REPORT_VIEWED' then '8 리포트 열람' end as step, user_id from grafana.ut_events where traffic_type = 'BETA' and $__timeFilter(occurred_at)) f where step is not null group by step order by step"
-      pos   = { x = 0, y = 31, w = 12, h = 9 }
-    }
-    controls = {
-      title = "재생 조작 (장면별)"
-      type  = "table"
-      sql   = "select metadata ->> 'scene_id' as \"장면\", metadata ->> 'action' as \"조작\", count(*) as \"횟수\" from grafana.ut_events where event_name = 'PLAYBACK_CONTROL' and traffic_type = 'BETA' and $__timeFilter(occurred_at) group by 1, 2 order by 1, 3 desc"
-      pos   = { x = 12, y = 31, w = 12, h = 9 }
-    }
-    after_report = {
-      title = "리포트 이후 (다시 읽기·펼쳐 보기)"
-      type  = "table"
-      sql   = "select metadata ->> 'action' as \"리포트에서 한 것\", metadata ->> 'kind' as \"리포트 종류\", count(*) as \"횟수\" from grafana.ut_events where event_name = 'REPORT_ACTION' and traffic_type = 'BETA' and $__timeFilter(occurred_at) group by 1, 2 order by 3 desc"
-      pos   = { x = 0, y = 40, w = 24, h = 7 }
-    }
-  }
-}
-
-resource "grafana_dashboard" "ut_sessions" {
-  count  = local.postgres_enabled ? 1 : 0
-  folder = grafana_folder.alerting.uid
-  config_json = jsonencode({
-    uid           = "qstory-ut-sessions"
-    title         = "Q-Story UT 회차"
-    tags          = ["qstory", "ut"]
-    timezone      = "Asia/Seoul"
-    schemaVersion = 39
-    time          = { from = "now-14d", to = "now" }
-    templating = {
-      list = [{
-        name    = "session_code"
-        label   = "회차 코드"
-        type    = "textbox"
-        query   = ""
-        current = { text = "", value = "" }
-      }]
-    }
-    panels = [for index, key in keys(local.ut_queries) : {
-      id         = index + 1
-      type       = local.ut_queries[key].type
-      title      = local.ut_queries[key].title
-      datasource = local.pg
-      gridPos    = local.ut_queries[key].pos
-      targets = [{
-        refId      = "A"
-        datasource = local.pg
-        rawQuery   = true
-        editorMode = "code"
-        format     = "table"
-        rawSql     = local.ut_queries[key].sql
-      }]
-    }]
-  })
-}
+# UT 회차 대시보드(회차 코드로 대화 원문·참여자 흐름 보기)는 관리자 화면 "기록 열람 > 체험 회차"로 옮겼다(BE adminrecords).
+# 통계 칸(가입·연결·사용 퍼널, 리포트 이후)은 위 대화 품질 대시보드의 마지막 줄로 옮겼다.

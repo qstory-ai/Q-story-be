@@ -1,6 +1,7 @@
 # ── 비용 (FinOps) ────────────────────────────────────────────────────────────
 # 운영 DB의 grafana 뷰(db/schema/098)를 읽는다. OpenRouter는 백엔드가 1시간마다 찍는 사용액(provider_cost_snapshot),
-# Gemini TTS는 하루 호출 수와 음성 길이 × 단가표(finops_unit_price, 추정이면 source에 표시)로 본다.
+# 구글(큐돌이 음성)은 BigQuery 청구액을 쓰고, 청구가 없는 날은 음성 길이 × 단가표(finops_unit_price)로 채운다.
+# 운영 음성은 Vertex로 바뀌어 호출 수를 세지 않는다(tts_calls_daily는 12-02에 멈춤). Railway도 11월에 가비아로 옮겨 뺐다.
 # 기간 필터는 한국 날짜, OpenRouter "오늘 사용액"은 UTC 날짜 기준(API가 UTC 자정에 0으로 돌린다).
 
 locals {
@@ -29,7 +30,7 @@ locals {
       pos         = { x = 4, y = 0, w = 6, h = 5 }
     }
     c_tts_month = {
-      title       = "구글(그레텔 음성) 이번 달"
+      title       = "구글(큐돌이 음성) 이번 달"
       description = "구글 클라우드 실제 청구액(BigQuery 내보내기, 크레딧 뺀 순비용). 청구가 아직 안 들어온 날은 음성 길이 × 단가 추정으로 채운다."
       type        = "stat"
       sql         = <<-SQL
@@ -39,15 +40,7 @@ locals {
       SQL
       overrides   = [{ matcher = { id = "byName", options = "비용" }, properties = [{ id = "unit", value = "currencyUSD" }, { id = "decimals", value = 2 }] }]
       options     = local.this_vs_prev
-      pos         = { x = 10, y = 0, w = 6, h = 5 }
-    }
-    d_tts_today = {
-      title       = "오늘 그레텔 음성 호출"
-      description = "Gemini TTS 하루 호출 수(미국 태평양 날짜, 한국 16~17시 초기화) / 하루 한도 10,000."
-      type        = "gauge"
-      sql         = "select coalesce((select calls from grafana.tts_calls_daily where usage_day = (now() at time zone 'America/Los_Angeles')::date), 0) as \"호출\""
-      defaults    = { min = 0, max = 10000, noValue = "0", thresholds = { mode = "absolute", steps = [{ color = "green", value = null }, { color = "orange", value = 8000 }, { color = "red", value = 9500 }] } }
-      pos         = { x = 16, y = 0, w = 4, h = 5 }
+      pos         = { x = 10, y = 0, w = 10, h = 5 }
     }
     e_cost_per_play = {
       title       = "체험 1회당 AI 비용"
@@ -88,15 +81,12 @@ locals {
       pos         = { x = 0, y = 5, w = 14, h = 9 }
     }
     g_tts_daily = {
-      title       = "그레텔 음성 하루 호출·길이"
-      description = "호출 수(한도 기준 날짜)와 실제로 들려준 음성 길이(분, 한국 날짜)."
+      title       = "큐돌이 음성 하루 길이"
+      description = "실제로 들려준 음성 길이(분, 한국 날짜)."
       type        = "timeseries"
       format      = "time_series"
       sql         = <<-SQL
-        select (usage_day::timestamp at time zone 'America/Los_Angeles') as time, '호출 수' as metric, calls as value
-        from grafana.tts_calls_daily where $__timeFilter(usage_day::timestamp at time zone 'America/Los_Angeles')
-        union all
-        select (usage_date::timestamp at time zone 'Asia/Seoul'), '음성 길이(분)', round(audio_seconds / 60.0, 1)
+        select (usage_date::timestamp at time zone 'Asia/Seoul') as time, '음성 길이(분)' as metric, round(audio_seconds / 60.0, 1) as value
         from grafana.tts_audio_daily where $__timeFilter(usage_date::timestamp at time zone 'Asia/Seoul')
         order by 1
       SQL
@@ -125,25 +115,16 @@ locals {
     }
     j_month_total = {
       title       = "이번 달 전체 (지금까지)"
-      description = "OpenRouter(UTC 달) + 구글(실제, 없는 날은 추정) + Higgsfield 삽화(추정) + Railway(이번 결제 기간) + 고정 월 요금(입력한 것만)."
+      description = "OpenRouter(UTC 달) + 구글(실제, 없는 날은 추정) + Higgsfield 삽화(추정) + 고정 월 요금(입력한 것만)."
       type        = "stat"
       sql         = <<-SQL
         select round(coalesce((select usage_monthly_usd from grafana.openrouter_latest), 0)
              + coalesce((select sum(cost_usd) from grafana.google_cost_daily where usage_date >= date_trunc('month', now() at time zone 'Asia/Seoul')::date), 0)
              + coalesce((select sum(est_cost_usd) from grafana.higgsfield_cost_daily where usage_date >= date_trunc('month', now() at time zone 'Asia/Seoul')::date), 0)
-             + coalesce((select period_usd from grafana.railway_latest), 0)
              + coalesce((select sum(usd_per_month) from grafana.finops_fixed_monthly), 0), 2) as "이번 달"
       SQL
       defaults    = { unit = "currencyUSD", decimals = 2, noValue = "-" }
       pos         = { x = 0, y = 21, w = 6, h = 5 }
-    }
-    k_railway = {
-      title       = "Railway 서버 (이번 결제 기간)"
-      description = "백엔드 서버 사용액(CPU·메모리·전송, Railway 공개 단가). 결제 기간은 매달 21일 기준. 기간 끝 예상은 Railway가 낸 값."
-      type        = "stat"
-      sql         = "select period_usd as \"지금까지\", projected_usd as \"기간 끝 예상\" from grafana.railway_latest"
-      defaults    = { unit = "currencyUSD", decimals = 2, noValue = "-" }
-      pos         = { x = 6, y = 21, w = 6, h = 5 }
     }
     l_higgsfield = {
       title       = "Higgsfield 실시간 삽화 이번 달 (추정)"
@@ -151,14 +132,14 @@ locals {
       type        = "stat"
       sql         = "select coalesce(sum(images), 0) as \"그림\", round(coalesce(sum(est_cost_usd), 0), 2) as \"추정 비용\" from grafana.higgsfield_cost_daily where usage_date >= date_trunc('month', now() at time zone 'Asia/Seoul')::date"
       overrides   = [{ matcher = { id = "byName", options = "추정 비용" }, properties = [{ id = "unit", value = "currencyUSD" }, { id = "decimals", value = 2 }] }]
-      pos         = { x = 12, y = 21, w = 6, h = 5 }
+      pos         = { x = 6, y = 21, w = 9, h = 5 }
     }
     m_fixed = {
       title       = "고정 월 요금 (직접 입력)"
       description = "플랜 요금처럼 매달 같은 돈. 운영 DB finops_fixed_monthly에서 고친다 - 비어 있으면 '입력 필요'."
       type        = "table"
       sql         = "select provider as \"서비스\", coalesce(usd_per_month::text, '입력 필요') as \"달러/월\", note as \"메모\" from grafana.finops_fixed_monthly order by 1"
-      pos         = { x = 18, y = 21, w = 6, h = 5 }
+      pos         = { x = 15, y = 21, w = 9, h = 5 }
     }
   }
 }
@@ -169,7 +150,7 @@ resource "grafana_dashboard" "finops" {
   config_json = jsonencode({
     uid           = "qstory-finops"
     title         = "Q-Story 비용"
-    description   = "AI 서비스 비용 - OpenRouter 잔액·이번 달·월말 예상, 그레텔 음성 호출과 추정 비용, 체험 1회당 비용."
+    description   = "AI 서비스 비용 - OpenRouter 잔액·이번 달·월말 예상, 구글(큐돌이 음성) 청구액과 음성 길이, 체험 1회당 비용."
     tags          = ["qstory", "finops", "cost"]
     timezone      = "Asia/Seoul"
     schemaVersion = 39
