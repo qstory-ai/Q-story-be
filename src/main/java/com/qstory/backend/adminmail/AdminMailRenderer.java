@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
  * 관리자 화면에서 쓴 제목·본문을 실제 메일 한 통(제목, 글자 본문, HTML 본문)으로 바꾼다. 외부 상태 없이 입력만으로 결과가 정해진다.
  *
  * <p>본문은 운영자가 쓴 그대로의 글이다. HTML로 해석하지 않고 모두 이스케이프한 뒤 줄바꿈만 살리고 http(s) 주소는 링크로 바꾼다.
- * {이름}은 받는 사람 이름으로 바꾼다. [사진:키]는 그 자리에 올린 사진을 넣는다. 마케팅 수신 동의자에게 보내는 메일(MARKETING)은 정보통신망법에 맞춰 제목 앞에 (광고)를 붙이고
+ * {이름}은 받는 사람 이름으로 바꾼다. [사진:키 옵션]은 그 자리에 올린 사진을 넣는다(MailHtml.layout). 마케팅 수신 동의자에게 보내는 메일(MARKETING)은 정보통신망법에 맞춰 제목 앞에 (광고)를 붙이고
  * 아래에 수신 동의 사실, 수신 거부 방법, 보낸 곳을 적는다.
  */
 public final class AdminMailRenderer {
@@ -49,26 +49,13 @@ public final class AdminMailRenderer {
         return new Rendered(finalSubject, text, html.toString());
     }
 
-    private static String paragraphs(String body) {
-        StringBuilder out = new StringBuilder();
-        for (String block : body.split("\n{2,}")) {
-            if (block.isBlank()) continue;
-            // [사진:키 옵션] 자리에 올린 사진을 넣고 앞뒤 글은 문단으로 나눈다.
-            Matcher m = MailHtml.PHOTO.matcher(block);
-            int at = 0;
-            while (m.find()) {
-                paragraph(out, block.substring(at, m.start()));
-                out.append(MailHtml.photo(m));
-                at = m.end();
-            }
-            paragraph(out, block.substring(at));
-        }
-        return out.toString();
-    }
+    /** 본문 안쪽 폭. 560px 상자에서 좌우 20px씩을 뺀다. */
+    static final int WIDTH = 520;
 
-    private static void paragraph(StringBuilder out, String text) {
-        String t = text.strip();
-        if (!t.isEmpty()) out.append("<p style=\"margin:0 0 14px\">").append(lines(t)).append("</p>");
+    /** [사진:키 옵션] 자리에 올린 사진을 넣고 앞뒤 글은 문단으로 나눈다. 한 줄 사진, 글 옆 사진은 MailHtml.layout이 그린다. */
+    private static String paragraphs(String body) {
+        return MailHtml.layout(body, t -> "<p style=\"margin:0 0 14px\">" + lines(t) + "</p>", WIDTH, null,
+                "font-size:15px;line-height:1.7;color:#222");
     }
 
     private static String lines(String text) {
