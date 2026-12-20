@@ -19,6 +19,8 @@ import java.util.List;
 public final class EventBlockRenderer {
 
     private static final String BLUE = "#2a4cb4";
+    /** 블록 안쪽 폭. 가입 안내 메일 본문 칸(536px)에서 상자 안 여백 26px씩을 뺀다. */
+    static final int WIDTH = MailHtml.WELCOME_WIDTH - 52;
 
     private EventBlockRenderer() {}
 
@@ -47,7 +49,7 @@ public final class EventBlockRenderer {
             box.append("<td width=\"64\" valign=\"top\" align=\"right\"><img src=\"cid:photo-").append(b.icon())
                     .append("\" alt=\"\" width=\"56\" style=\"display:block;width:56px;max-width:56px;height:auto;border:0;outline:none\"></td>");
         }
-        box.append("</tr></table>").append(paras(b.intro(), who, BLUE));
+        box.append("</tr></table>").append(paras(b.intro(), who, BLUE, WIDTH));
         if (!b.schedule().isEmpty()) {
             box.append("<p style=\"margin:0 0 12px;font-size:15px;line-height:1.75;color:").append(MailHtml.TEXT).append("\">");
             for (int i = 0; i < b.schedule().size(); i++) {
@@ -58,10 +60,10 @@ public final class EventBlockRenderer {
             }
             box.append("</p>");
         }
-        box.append(paras(b.outro(), who, BLUE));
+        box.append(paras(b.outro(), who, BLUE, WIDTH));
         if (!phase.notice().isBlank() || phase.hasButton()) {
             box.append("<div style=\"border-top:1px solid #d5e0f8;margin:6px 0 16px;font-size:0;line-height:0\">&nbsp;</div>")
-                    .append(paras(phase.notice(), who, BLUE));
+                    .append(paras(phase.notice(), who, BLUE, WIDTH));
         }
         if (phase.hasButton()) {
             box.append("<div style=\"padding:4px 0 12px\">").append(button(phase.buttonLabel(), phase.buttonUrl(), who)).append("</div>");

@@ -10,7 +10,8 @@ import java.util.Map;
  *
  * <p>사진 자리 다섯 곳(배너, 리포트, 작품 1~3)은 기본 사진, 빼기(none), 올린 사진 키 중 하나다. 본문 칸에는 [사진:키]로 사진을 더 넣을 수 있다(MailHtml).
  *
- * <p>block*은 섹션 사이에 끼우는 추가 칸이다(배너 아래, 인사·동화·리포트·작품 섹션 아래, 서명 아래). 비우면 아무것도 안 나오고,
+ * <p>block*은 섹션 사이에 끼우는 추가 칸이다(로고·배너 아래, 인사 아래, 혜택 소개 제목 아래, 동화·리포트·작품 섹션 아래,
+ * 이벤트 안내 아래(광고판만), 마무리 제목 위, 서명 위·아래). 비우면 아무것도 안 나오고,
  * 글과 [사진:키]를 쓰면 그 자리에 본문처럼 나온다. 정해진 그림 자리 밖에도 사진을 두려고 만들었다.
  *
  * <p>본문 칸은 빈 줄로 문단을 나누고, **굵게**로 감싼 부분은 보라색 굵은 글씨가 된다. 모든 칸에서 {이름}은 받는 사람 이름이 된다.
@@ -54,7 +55,12 @@ public record WelcomeContent(
         String blockAfterLibrary,
         String blockAfterReport,
         String blockAfterWorks,
-        String blockAfterClosing) {
+        String blockAfterClosing,
+        String blockAfterLogo,
+        String blockAfterBenefitsTitle,
+        String blockAfterEvent,
+        String blockBeforeClosing,
+        String blockBeforeSignature) {
 
     /** 사진 자리 값. 빈 값이면 시안 기본 사진, none이면 사진을 빼고, 그 밖에는 올린 사진 키(MailImageRepository). */
     static final String IMAGE_NONE = "none";
@@ -101,7 +107,8 @@ public record WelcomeContent(
             "https://demo.qstory.ai.kr/login?next=/mypage",
             "큐스토리 | qstoryai@gmail.com",
             "", "", "", "", "",
-            "", "", "", "", "", "");
+            "", "", "", "", "", "",
+            "", "", "", "", "");
 
     /** 저장된 JSON에 빠진 칸이 있으면(나중에 칸이 늘어난 경우) 기본 문구로 채운다. */
     public static WelcomeContent fill(Map<String, Object> saved) {
@@ -125,6 +132,9 @@ public record WelcomeContent(
         m.put("workImage2", workImage2); m.put("workImage3", workImage3);
         m.put("blockTop", blockTop); m.put("blockAfterGreeting", blockAfterGreeting); m.put("blockAfterLibrary", blockAfterLibrary);
         m.put("blockAfterReport", blockAfterReport); m.put("blockAfterWorks", blockAfterWorks); m.put("blockAfterClosing", blockAfterClosing);
+        m.put("blockAfterLogo", blockAfterLogo); m.put("blockAfterBenefitsTitle", blockAfterBenefitsTitle);
+        m.put("blockAfterEvent", blockAfterEvent); m.put("blockBeforeClosing", blockBeforeClosing);
+        m.put("blockBeforeSignature", blockBeforeSignature);
         return m;
     }
 
@@ -137,7 +147,8 @@ public record WelcomeContent(
                 s(m, "replyTo"), s(m, "unsubscribeUrl"), s(m, "businessInfo"), s(m, "heroImage").trim(),
                 s(m, "reportImage").trim(), s(m, "workImage1").trim(), s(m, "workImage2").trim(), s(m, "workImage3").trim(),
                 s(m, "blockTop"), s(m, "blockAfterGreeting"), s(m, "blockAfterLibrary"), s(m, "blockAfterReport"),
-                s(m, "blockAfterWorks"), s(m, "blockAfterClosing"));
+                s(m, "blockAfterWorks"), s(m, "blockAfterClosing"), s(m, "blockAfterLogo"), s(m, "blockAfterBenefitsTitle"),
+                s(m, "blockAfterEvent"), s(m, "blockBeforeClosing"), s(m, "blockBeforeSignature"));
     }
 
     private static String s(Map<String, Object> m, String key) {
@@ -186,6 +197,11 @@ public record WelcomeContent(
         body("리포트 섹션 아래 추가 칸", blockAfterReport, false);
         body("작품 섹션 아래 추가 칸", blockAfterWorks, false);
         body("서명 아래 추가 칸", blockAfterClosing, false);
+        body("로고 아래 추가 칸", blockAfterLogo, false);
+        body("혜택 소개 제목 아래 추가 칸", blockAfterBenefitsTitle, false);
+        body("이벤트 안내 아래 추가 칸", blockAfterEvent, false);
+        body("마무리 제목 위 추가 칸", blockBeforeClosing, false);
+        body("서명 위 추가 칸", blockBeforeSignature, false);
     }
 
     /** 사진 자리에 고른 올린 사진 키들. 기본·빼기는 빠진다. */

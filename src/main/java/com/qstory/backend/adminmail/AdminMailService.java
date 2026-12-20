@@ -253,7 +253,7 @@ public class AdminMailService {
         WelcomeContent c = WelcomeContent.fill(content);
         c.validate();
         MailEvent.Slot slot = slot(eventId, phase, marketing);
-        WelcomeMailRenderer.Rendered mail = WelcomeMailRenderer.render(c, slot, manager.getDisplayName());
+        WelcomeMailRenderer.Rendered mail = WelcomeMailRenderer.render(c, slot, manager.getDisplayName(), true);
         String html = WelcomeMailImages.withDataUrls(mail.html(), mail.imageIds());
         return new WelcomePreview(mail.subject(), withDataUrls(html, photoFiles(html)), EventRef.of(slot));
     }
