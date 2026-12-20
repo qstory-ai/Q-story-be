@@ -2,14 +2,14 @@
 # 운영·영업 PM용. 운영 DB의 grafana 뷰(db/schema/091~093)를 읽는다. 상단 `데이터` 변수 기본은 "실제만" - 팀 QA·자동화
 # 테스트 입력(grafana.looks_like_test, 093)을 뺀다. 지금까지 쌓인 응답의 절반 넘게가 테스트라 꼭 빼고 본다.
 # 이 대시보드에는 이름·이메일·전화를 읽는 칸을 두지 않는다. 조직 Viewer도 보는 ops 폴더에 있기 때문이다.
-# 연락처가 나오는 칸(연락할 사람, 영업용 목록, 전체 최근 응답)은 dashboards_contacts.tf의 관리자 전용 대시보드에 있다.
+# 한 사람씩 보는 칸(연락할 사람, 영업용 목록, 전체 최근 응답, 한 줄 후기 원문)은 관리자 화면 "기록 열람"(BE adminrecords)에 있다.
 
 locals {
-  # 맨 위 안내 칸(연락처 대시보드로 가는 링크) 높이. 아래 기존 칸들은 이만큼 내려 그린다.
+  # 맨 위 안내 칸(관리자 화면 기록 열람 안내) 높이. 아래 기존 칸들은 이만큼 내려 그린다.
   contact_offset = 3
-  # 연락처 칸을 옮긴 자리에 남기는 안내. 링크는 조직 Admin만 열린다(folder.tf ops_contacts).
-  contacts_notice = "연락할 사람(가입자·1분 후기 인터뷰·체험 신청자), 영업용 연락처 목록, 전체 최근 응답은 [Q-Story 연락처](/d/qstory-contacts) 대시보드로 옮겼다. 이름·이메일·전화가 나와서 조직 Admin만 열 수 있다."
-  # 사용자 응답·연락처 대시보드가 같이 쓰는 `데이터` 변수.
+  # 연락처 칸을 옮긴 자리에 남기는 안내.
+  contacts_notice = "이름·이메일·전화와 후기 원문(가입자·1분 후기 인터뷰·체험 신청자·출시 알림·협업 문의·최근 응답·한 줄 후기)은 Q-Story 관리자 화면 **기록 열람**(/admin/records)에서 본다. 이 대시보드는 통계와 지표만 보여 준다."
+  # `데이터` 변수(실제만 / 테스트 포함).
   data_variable = {
     name    = "data"
     label   = "데이터"
@@ -259,19 +259,7 @@ locals {
         select '다음 이야기 안내', wants_next_stories, count(*) from grafana.survey_answers where $__timeFilter(created_at) and ${local.real_only} group by 1, 2
         order by 1, 3 desc
       SQL
-      pos         = { x = 0, y = 52, w = 8, h = 8 }
-    }
-    e8_reviews = {
-      title       = "한 줄 후기"
-      description = "공개 동의 칸이 '익명으로 공개해도 괜찮아요'인 후기만 홍보에 쓸 수 있다."
-      type        = "table"
-      sql         = <<-SQL
-        select to_char(created_at at time zone 'Asia/Seoul', 'YYYY-MM-DD') as "날짜", child_age_band as "나이", child_engagement as "몰입",
-               report_helpfulness as "리포트", one_line_review as "한 줄 후기", review_usage_consent as "공개 동의"
-        from grafana.survey_answers where coalesce(one_line_review, '') <> '' and $__timeFilter(created_at) and ${local.real_only}
-        order by created_at desc
-      SQL
-      pos         = { x = 8, y = 52, w = 16, h = 8 }
+      pos         = { x = 0, y = 52, w = 24, h = 8 }
     }
     e9_ages = {
       title       = "후기 남긴 아이 나이"

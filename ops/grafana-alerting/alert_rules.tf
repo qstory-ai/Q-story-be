@@ -114,10 +114,10 @@ locals {
     }
     gemini-tts-quota = {
       severity    = "critical"
-      summary     = "Gemini TTS 한도 초과(429) 또는 크레딧 소진(402)이 났어요."
+      summary     = "큐돌이 음성(Gemini TTS) 쿼터 초과(429) 또는 결제 문제(402)가 났어요."
       description = <<-EOT
-        한도가 풀릴 때까지(하루 한도는 다음 날) 모든 실시간 음성 - 그레텔 답, 고정 음성이 없는 대사 - 이
-        실패하고 기기 음성으로 대체됨. 429면 한도 상향 또는 다른 키, 402면 결제 크레딧 충전.
+        운영 음성은 Vertex AI(backend=vertex)로 나간다. 쿼터가 풀릴 때까지 실시간 음성(큐돌이 답, 고정 음성이 없는 대사)이
+        실패하고 기기 음성으로 대체됨. 429면 GCP 콘솔 Vertex AI 쿼터(분당 요청) 상향, 402면 결제 계정 확인.
       EOT
       logql       = "sum(count_over_time({app=\"qstory-backend\", env=\"${var.app_env}\"} |= \"gemini-http.failed\" |~ \"status=(429|402)\" [5m]))"
       threshold   = 0
@@ -186,11 +186,11 @@ locals {
       logql       = "sum(count_over_time({app=\"qstory-backend\", env=\"${var.app_env}\"} |= \"client.error\" [5m]))"
       threshold   = var.client_error_threshold
     }
-    # OpenRouter 키 거부·잔액 부족 - 한 건만 나와도 울린다. 10/22~24에 키가 막혀(401 "User not found") 2일 반 동안 그레텔이
+    # OpenRouter 키 거부·잔액 부족 - 한 건만 나와도 울린다. 10/22~24에 키가 막혀(401 "User not found") 2일 반 동안 큐돌이가
     # 답을 못 했는데, 한산해서 5분에 몇 건씩만 나와 openrouter-provider-failure(건수 기준)가 울리지 않았다.
     openrouter-auth-failure = {
       severity    = "critical"
-      summary     = "OpenRouter가 키를 거부하거나 잔액이 없다고 해요(401·402·403) - 그레텔이 답을 못 하고 있어요."
+      summary     = "OpenRouter가 키를 거부하거나 잔액이 없다고 해요(401·402·403) - 큐돌이가 답을 못 하고 있어요."
       description = <<-EOT
         OpenRouter 대시보드에서 키가 켜져 있는지, 잔액이 남았는지 본다. 키를 새로 만들었으면 서버 환경 변수 OPENROUTER_API_KEY를 바꾼다.
       EOT
@@ -210,13 +210,13 @@ locals {
       logql       = "sum(count_over_time({app=\"qstory-backend\", env=\"${var.app_env}\"} |= \"http.request\" [5m])) / (sum(count_over_time({app=\"qstory-backend\", env=\"${var.app_env}\"} |= \"http.request\" [1h])) / 12 + 30)"
       threshold   = var.request_spike_ratio
     }
-    # 그레텔 대화 요청 급증 - LLM·음성 비용이 바로 늘어나는 경로라 따로 본다(10분 평균 기준, 한산할 때 오탐을 막는 상수 5).
+    # 큐돌이 대화 요청 급증 - LLM·음성 비용이 바로 늘어나는 경로라 따로 본다(10분 평균 기준, 한산할 때 오탐을 막는 상수 5).
     ai-request-spike = {
       severity      = "warning"
-      summary       = "그레텔 대화 요청이 갑자기 늘었어요 - 최근 10분이 지난 2시간 평균의 ${var.request_spike_ratio}배를 넘었어요."
+      summary       = "큐돌이 대화 요청이 갑자기 늘었어요 - 최근 10분이 지난 2시간 평균의 ${var.request_spike_ratio}배를 넘었어요."
       description   = <<-EOT
         /v1/companion-chat/messages 기준. 요청마다 OpenRouter(LLM)와 Gemini 음성 비용이 든다. 그라파나 'Q-Story 비용'에서
-        오늘 사용액·음성 호출을 보고, 실제 이용자 몰림인지 반복 호출인지 회차 코드·IP로 가른다.
+        오늘 사용액·구글 비용·음성 길이를 보고, 실제 이용자 몰림인지 반복 호출인지 회차 코드·IP로 가른다.
       EOT
       logql         = "sum(count_over_time({app=\"qstory-backend\", env=\"${var.app_env}\"} |= \"route=/v1/companion-chat/messages\" [10m])) / (sum(count_over_time({app=\"qstory-backend\", env=\"${var.app_env}\"} |= \"route=/v1/companion-chat/messages\" [2h])) / 12 + 5)"
       threshold     = var.request_spike_ratio
@@ -231,7 +231,7 @@ locals {
       severity    = "critical"
       summary     = "주요 API {{ $labels.route }}가 5분 안에 5xx로 {{ $values.B }}번 실패했어요."
       description = <<-EOT
-        로그인·이야기·재생 기록·그레텔 대화·음성·완주 중 하나가 서버 오류를 냈다. 그라파나 '백엔드 상태'의 주요 API 상태 표와
+        로그인·이야기·재생 기록·큐돌이 대화·음성·완주 중 하나가 서버 오류를 냈다. 그라파나 '백엔드 상태'의 주요 API 상태 표와
         최근 에러 로그에서 같은 시간대를 본다. 외부 AI·음성 규칙이 같이 울리면 의존 서비스 쪽, 아니면 uncaught-5xx·배포를 먼저 본다.
       EOT
       logql       = "sum by (route) (count_over_time(${local.main_api_sel} | status=~\"5..\" [5m]))"
