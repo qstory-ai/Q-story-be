@@ -60,4 +60,60 @@ class MailHtmlPhotoTest {
             assertThatThrownBy(() -> MailHtml.requirePhotoMarks("본문", bad)).as(bad).isInstanceOf(ApiException.class);
         }
     }
+
+    @Test
+    void photosOnOneLineMakeARowAndOthersStack() {
+        var units = MailHtml.units("앞\n[사진:aaaa1111] [사진:bbbb2222]\n[사진:cccc3333]");
+        assertThat(units).hasSize(3);
+        assertThat(units.get(0)).isEqualTo(new MailHtml.Text("앞"));
+        assertThat(((MailHtml.Photos) units.get(1)).marks()).extracting(MailHtml.PhotoMark::key).containsExactly("aaaa1111", "bbbb2222");
+        assertThat(((MailHtml.Photos) units.get(2)).marks()).extracting(MailHtml.PhotoMark::key).containsExactly("cccc3333");
+
+        String html = MailHtml.paras("[사진:aaaa1111] [사진:bbbb2222 https://a.kr]", "가");
+        assertThat(html).contains("max-width:268px").contains("<!--[if mso]>").contains("<a href=\"https://a.kr\"")
+                .doesNotContain("display:flex");
+        assertThat(html.split("max-width:268px", -1)).hasSize(3);
+    }
+
+    @Test
+    void manyPhotosOnOneLineWrapAfterFour() {
+        String html = MailHtml.paras("[사진:aaaa1111] [사진:bbbb2222] [사진:cccc3333] [사진:dddd4444] [사진:eeee5555]", "가");
+        assertThat(html.split("max-width:134px", -1)).hasSize(5);
+        assertThat(html).contains("cid:photo-eeee5555");
+    }
+
+    @Test
+    void sidePhotoSitsNextToTheTextRightAfterIt() {
+        var units = MailHtml.units("[사진:aaaa1111 글옆 오른쪽]\n옆 글\n\n다음 문단");
+        assertThat(units.get(0)).isInstanceOf(MailHtml.Side.class);
+        assertThat(((MailHtml.Side) units.get(0)).text()).isEqualTo("옆 글");
+        assertThat(units.get(1)).isEqualTo(new MailHtml.Text("다음 문단"));
+
+        String right = MailHtml.paras("[사진:aaaa1111 글옆 오른쪽]\n옆 글", "가");
+        assertThat(right).contains("dir=\"rtl\"").contains("max-width:214px").contains("max-width:322px")
+                .containsSubsequence("cid:photo-aaaa1111", "옆 글</p>");
+        String left = MailHtml.paras("[사진:aaaa1111 글옆 50%]\n옆 글", "가");
+        assertThat(left).contains("dir=\"ltr\"").contains("max-width:268px").doesNotContain("dir=\"rtl\"");
+        // 뒤에 글이 없으면 보통 사진처럼 그린다.
+        assertThat(MailHtml.units("앞 글\n[사진:aaaa1111 글옆]").get(1)).isInstanceOf(MailHtml.Photos.class);
+        MailHtml.requirePhotoMarks("본문", "[사진:aaaa1111 글옆 왼쪽 30%]");
+        assertThatThrownBy(() -> MailHtml.requirePhotoMarks("본문", "[사진:aaaa1111 글옆 글옆]")).isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    void previewMarksNumberGapsAndPhotosInOrder() {
+        String html = MailHtml.paras("가\n\n[사진:aaaa1111] [사진:bbbb2222]\n\n[사진:cccc3333 글옆]\n나", "x", MailHtml.PURPLE, 536, "intro");
+        assertThat(html).containsSubsequence("data-qs-gap=\"intro:0\"", "가</p>", "data-qs-gap=\"intro:1\"",
+                "data-qs-photo=\"intro:0\"", "data-qs-photo=\"intro:1\"", "data-qs-gap=\"intro:2\"",
+                "data-qs-photo=\"intro:2\"", "나</p>", "data-qs-gap=\"intro:3\"");
+        assertThat(MailHtml.paras("", "x", MailHtml.PURPLE, 536, "blockTop")).isEqualTo("<div data-qs-gap=\"blockTop:0\"></div>");
+        assertThat(MailHtml.paras("가\n\n[사진:aaaa1111]", "x")).doesNotContain("data-qs");
+    }
+
+    @Test
+    void campaignBodyUsesTheSameLayout() {
+        var mail = AdminMailRenderer.render(MailAudience.ALL, "제목", "[사진:aaaa1111] [사진:bbbb2222]\n\n[사진:cccc3333 글옆]\n옆 글", "가", false);
+        assertThat(mail.html()).contains("max-width:260px").contains("max-width:208px").contains("옆 글</p>");
+        assertThat(mail.text()).contains("옆 글").doesNotContain("사진");
+    }
 }
