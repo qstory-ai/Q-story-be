@@ -1,17 +1,26 @@
 package com.qstory.backend.adminmail;
 
-import static com.qstory.backend.adminmail.MailHtml.FONT;
-import static com.qstory.backend.adminmail.MailHtml.INK;
-import static com.qstory.backend.adminmail.MailHtml.MUTED;
-import static com.qstory.backend.adminmail.MailHtml.PURPLE;
-import static com.qstory.backend.adminmail.MailHtml.button;
 import static com.qstory.backend.adminmail.MailHtml.esc;
 import static com.qstory.backend.adminmail.MailHtml.img;
 import static com.qstory.backend.adminmail.MailHtml.inline;
 import static com.qstory.backend.adminmail.MailHtml.lines;
-import static com.qstory.backend.adminmail.MailHtml.paras;
 import static com.qstory.backend.adminmail.MailHtml.plain;
+import static com.qstory.backend.adminmail.WelcomeStyle.ACTION;
+import static com.qstory.backend.adminmail.WelcomeStyle.BODY;
+import static com.qstory.backend.adminmail.WelcomeStyle.BRAND;
+import static com.qstory.backend.adminmail.WelcomeStyle.CARD_INNER;
+import static com.qstory.backend.adminmail.WelcomeStyle.FONT;
+import static com.qstory.backend.adminmail.WelcomeStyle.INK;
+import static com.qstory.backend.adminmail.WelcomeStyle.LETTER;
+import static com.qstory.backend.adminmail.WelcomeStyle.TEXT;
+import static com.qstory.backend.adminmail.WelcomeStyle.YELLOW;
+import static com.qstory.backend.adminmail.WelcomeStyle.bleed;
+import static com.qstory.backend.adminmail.WelcomeStyle.multi;
+import static com.qstory.backend.adminmail.WelcomeStyle.p;
+import static com.qstory.backend.adminmail.WelcomeStyle.table;
+import static com.qstory.backend.adminmail.WelcomeStyle.title;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -19,19 +28,25 @@ import java.util.regex.Pattern;
 /**
  * 디자인된 가입 안내 메일 한 통(제목, 글자 본문, HTML 본문)을 만든다. 입력만으로 결과가 정해진다.
  *
+ * <p>모양은 피그마 MAIL-01 웰컴 메일(2854:1217)이다. 01 환영 인사(보라 머리 그림), 02 인사말(흰 바탕), 03 서재 이용 방법(노랑),
+ * 04 겨울방학 그림책 모험대(하늘색, 광고판만, EventBlockRenderer), 05 맺음말(편지 카드), 06 꼬리말(보라) 순서다.
+ * 메일은 겹치기, 회전, 그림자를 못 그려서 장식이 겹친 부분(머리, 물결, 펼친 책, 카드 윗부분의 큐돌이 등)은 시안에서 뽑은 그림이고,
+ * 운영자가 고치는 글은 모두 HTML 글자다.
+ *
  * <p>HTML은 메일 앱(Gmail, 네이버, 아웃룩, iOS 메일)에서 깨지지 않게 표 레이아웃과 인라인 스타일만 쓴다. 폭은 600px이고
  * 좁은 화면에서는 이미지가 줄어든다. 시안 기본 그림은 cid:welcome-*(WelcomeMailImages), 관리자가 올린 사진은 cid:photo-키
  * (MailImageRepository)로 가리키고 보낼 때 함께 붙인다. imageIds는 HTML에 실제로 들어간 기본 그림만 담는다.
  * 운영자 문구는 모두 이스케이프한 뒤 문단·줄바꿈·**굵게**·https 링크만 살린다(MailHtml).
  *
- * <p>이벤트(slot)를 주면 광고판이다. 제목 앞에 (광고)를 붙이고 작품 섹션 뒤에 이벤트 블록(EventBlockRenderer)을,
+ * <p>이벤트(slot)를 주면 광고판이다. 제목 앞에 (광고)를 붙이고 03 뒤에 이벤트 섹션을,
  * 꼬리말에 사업자 정보와 수신 거부 안내를 넣는다. slot이 null이면 기본판이다. 광고 문구가 한 줄도 없는 서비스 안내 메일이라
- * 이벤트 블록, (광고), 사업자 정보, 수신 거부 안내를 모두 뺀다. 정보통신망법 제50조에서는 광고가 한 줄이라도 있으면 메일 전체가 광고다.
+ * 이벤트 섹션, (광고), 사업자 정보, 수신 거부 안내를 모두 뺀다. 정보통신망법 제50조에서는 광고가 한 줄이라도 있으면 메일 전체가 광고다.
  */
 public final class WelcomeMailRenderer {
 
     static final String AD_PREFIX = "(광고) ";
     private static final Pattern WELCOME_CID = Pattern.compile("cid:welcome-([a-z0-9-]+)");
+    private static final String WHITE = "#ffffff";
 
     public record Rendered(String subject, String text, String html, List<String> imageIds) {
         /** 올린 사진 키들. */
@@ -62,7 +77,7 @@ public final class WelcomeMailRenderer {
         String subject = c.subject().trim().replace(AdminMailRenderer.NAME_TOKEN, who);
         if (marketing && !subject.startsWith("(광고)")) subject = AD_PREFIX + subject;
 
-        StringBuilder h = new StringBuilder(24_000);
+        StringBuilder h = new StringBuilder(32_000);
         h.append("<!doctype html><html lang=\"ko\"><head><meta charset=\"utf-8\">")
                 .append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
                 .append("<meta name=\"color-scheme\" content=\"light\"><title>").append(esc(subject)).append("</title></head>")
@@ -70,96 +85,106 @@ public final class WelcomeMailRenderer {
                 .append("<div style=\"display:none;max-height:0;overflow:hidden;opacity:0\">")
                 .append(esc(firstSentence(c.intro(), who))).append("</div>")
                 .append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#f3f1fa\">")
-                .append("<tr><td align=\"center\" style=\"padding:24px 12px\">")
+                .append("<tr><td align=\"center\" style=\"padding:24px 0\">")
                 .append("<table role=\"presentation\" width=\"600\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#ffffff\"")
-                .append(" style=\"width:100%;max-width:600px;background:#ffffff;border-radius:16px;font-family:").append(FONT).append("\">");
+                .append(" style=\"width:100%;max-width:600px;background:#ffffff;word-break:keep-all;font-family:").append(FONT).append("\">");
 
-        // 로고, 배너
-        row(h, "padding:28px 24px 18px", "align=\"center\"",
-                img("logo", "Q-Story", 115, 46));
-        x.extra(h, "blockAfterLogo", c.blockAfterLogo(), "padding:0 32px 16px");
-        String hero = slotImg(c.heroImage(), "hero", "Q-Story에 오신 걸 환영해요!", 568, 207);
-        if (!hero.isEmpty()) row(h, "padding:0 16px", "", hero);
-        x.extra(h, "blockTop", c.blockTop(), "padding:24px 32px 0");
+        // 01 환영 인사. 로고, 제목, 큐돌이, 아래 물결까지 한 장의 그림이다.
+        String hero = slotImg(c.heroImage(), "hero", "Q-Story에 오신 걸 환영해요!", 600, 645, "");
+        if (!hero.isEmpty()) cell(h, WHITE, "padding:0", "", bleed(hero));
+        x.extra(h, WHITE, "blockAfterLogo", c.blockAfterLogo(), "padding:24px 40px 0");
+        x.extra(h, WHITE, "blockTop", c.blockTop(), "padding:24px 40px 0");
 
-        // 인사
-        row(h, "padding:32px 32px 0", "",
-                heading(c.greetingTitle(), who, 18) + x.body("intro", c.intro()));
-        x.extra(h, "blockAfterGreeting", c.blockAfterGreeting(), "padding:12px 32px 0");
-        divider(h);
+        // 02 인사말. 가운데 정렬로 제목, 본문, 그림, 그림 아래 본문
+        cell(h, WHITE, "padding:40px 40px 0", "align=\"center\"",
+                "<div style=\"margin:0 0 24px;font-size:28px;line-height:38px;font-weight:800;color:" + INK
+                        + ";letter-spacing:-0.4px;text-align:center\">" + inline(c.greetingTitle(), who, BRAND) + "</div>"
+                        + x.greeting("intro", c.intro()));
+        String greeting = slotImg(c.greetingImage(), "greeting", "엄마는 쉬고 아이는 큐돌이와 그림책을 읽어요. 큐돌아, 로봇도 꿈을 꿔?", 520, 252, "border-radius:28px");
+        if (!greeting.isEmpty()) cell(h, WHITE, "padding:8px 40px 28px", "align=\"center\"", greeting);
+        if (!c.introAfter().isBlank() || marks) cell(h, WHITE, "padding:0 40px", "align=\"center\"", x.greeting("introAfter", c.introAfter()));
+        x.extra(h, WHITE, "blockAfterGreeting", c.blockAfterGreeting(), "padding:8px 40px 0");
+        cell(h, WHITE, "padding:24px 0 0", "", bleed(img("wave-yellow", "", 600, 23)));
 
-        // 혜택 소개
-        row(h, "padding:0 32px", "", "<div style=\"margin:0 0 20px;font-size:21px;line-height:1.4;font-weight:800;color:" + INK
-                + ";letter-spacing:-0.3px\">" + inline(c.benefitsTitle(), who) + "</div>");
-        x.extra(h, "blockAfterBenefitsTitle", c.blockAfterBenefitsTitle(), "padding:0 32px 8px");
+        // 03 서재 이용 방법
+        cell(h, YELLOW, "padding:36px 24px 0", "align=\"center\"", title(c.benefitsTitle(), who, 28, 38, "center"));
+        x.extra(h, YELLOW, "blockAfterBenefitsTitle", c.blockAfterBenefitsTitle(), "padding:20px 40px 0");
 
-        // 1. 동화
-        row(h, "padding:0 32px", "", iconTitle("icon-books", c.libraryTitle(), who) + x.body("libraryBody", c.libraryBody()));
-        row(h, "padding:6px 32px 8px", "", button(c.buttonLabel(), c.buttonUrl(), who));
-        x.extra(h, "blockAfterLibrary", c.blockAfterLibrary(), "padding:20px 32px 0");
+        StringBuilder library = new StringBuilder()
+                // 펼친 책은 카드 오른쪽 위로 튀어나오게 음수 여백을 준다. 음수 여백을 버리는 메일 앱(Gmail 등)에서는 카드 안 제목 옆에 놓인다.
+                // 칸 너비(카드 안쪽의 25%)에 대한 비율로 잡아 좁은 화면에서는 책도 같이 작아진다. 600px에서는 칸 138px, 책 215px.
+                .append(table("", "", "<tr><td valign=\"top\" style=\"padding:0 0 16px\">" + title(c.libraryTitle(), who, 23, 33, "left")
+                        + "</td><td width=\"25%\" valign=\"top\" align=\"right\" style=\"width:25%;font-size:0;line-height:0\">"
+                        + "<img src=\"cid:welcome-openbook\" alt=\"\" width=\"215\" style=\"display:block;width:156%;max-width:none;height:auto;border:0;"
+                        + "margin:-75% -38% 0 -18%\"></td></tr>"))
+                .append(x.card("libraryBody", c.libraryBody()))
+                .append("<div style=\"padding:4px 0 20px;font-size:0;line-height:0\">")
+                .append(img("library-books", "《나 대신 좀 자 줘!》와 《헨젤과 그레텔》 표지", CARD_INNER, 288)).append("</div>")
+                .append(WelcomeStyle.pill(c.buttonLabel(), c.buttonUrl(), who, ACTION, WHITE));
+        cell(h, YELLOW, "padding:96px 24px 0", "", card(library.toString()));
+        x.extra(h, YELLOW, "blockAfterLibrary", c.blockAfterLibrary(), "padding:24px 40px 0");
 
-        // 2. 리포트
         StringBuilder report = new StringBuilder()
-                .append(iconTitle("icon-talk", c.reportTitle(), who)).append(x.body("reportBody", c.reportBody()))
-                .append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"")
-                .append(" style=\"border:1px solid #e6e3ef;border-radius:14px;margin:4px 0 0\">");
-        String reportImg = slotImg(c.reportImage(), "report", "아이의 독서 여정 리포트 화면 예시", 506, 110);
-        if (!reportImg.isEmpty()) report.append("<tr><td style=\"padding:14px 14px 4px\">").append(reportImg).append("</td></tr>");
-        if (!c.reportTip().isBlank()) {
-            report.append("<tr><td style=\"padding:6px 20px 18px;font-size:15px;line-height:1.7;color:").append(INK).append("\">")
-                    .append(lines(c.reportTip(), who)).append("</td></tr>");
-        }
-        report.append("</table>").append(caption(c.reportCaption(), who));
-        row(h, "padding:28px 32px 0", "", report.toString());
-        x.extra(h, "blockAfterReport", c.blockAfterReport(), "padding:20px 32px 0");
+                .append("<div style=\"padding:0 0 16px\">").append(title(c.reportTitle(), who, 23, 33, "left")).append("</div>")
+                .append(x.card("reportBody", c.reportBody()));
+        String chat = slotImg(c.reportImage(), "report-chat", "큐돌이와 아이가 나눈 대화 예시", CARD_INNER, 228, "border-radius:24px");
+        if (!chat.isEmpty()) report.append("<div style=\"padding:4px 0 20px\">").append(chat).append("</div>");
+        report.append(tip(c.reportTip(), who)).append(caption(c.reportCaption(), who));
+        cell(h, YELLOW, "padding:48px 24px 0", "", card(report.toString()));
+        x.extra(h, YELLOW, "blockAfterReport", c.blockAfterReport(), "padding:24px 40px 0");
 
-        // 3. 작품
         StringBuilder works = new StringBuilder()
-                .append(iconTitle("icon-palette", c.worksTitle(), who)).append(x.body("worksBody", c.worksBody()))
-                .append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>")
-                .append(work(c.workImage1(), "thumb-robot", c.workLabel1(), who, "padding-right:6px"))
-                .append(work(c.workImage2(), "thumb-reporter", c.workLabel2(), who, "padding:0 3px"))
-                .append(work(c.workImage3(), "thumb-author", c.workLabel3(), who, "padding-left:6px"))
-                .append("</tr></table>").append(caption(c.worksCaption(), who));
-        row(h, "padding:28px 32px 0", "", works.toString());
-        x.extra(h, "blockAfterWorks", c.blockAfterWorks(), "padding:20px 32px 0");
+                .append("<div style=\"padding:0 0 16px\">").append(title(c.worksTitle(), who, 23, 33, "left")).append("</div>")
+                .append(x.card("worksBody", c.worksBody()))
+                .append(table("", "margin:4px 0 0", "<tr>"
+                        + work(c.workImage1(), "thumb-robot", c.workLabel1(), who, "#bfe4ff")
+                        + "<td width=\"12\" style=\"font-size:0\">&nbsp;</td>"
+                        + work(c.workImage2(), "thumb-reporter", c.workLabel2(), who, "#ffeea8")
+                        + "<td width=\"12\" style=\"font-size:0\">&nbsp;</td>"
+                        + work(c.workImage3(), "thumb-author", c.workLabel3(), who, "#d5c5f5") + "</tr>"))
+                .append(caption(c.worksCaption(), who));
+        cell(h, YELLOW, "padding:48px 24px 0", "", card(works.toString()));
+        x.extra(h, YELLOW, "blockAfterWorks", c.blockAfterWorks(), "padding:24px 40px 0");
+        cell(h, YELLOW, "padding:40px 0 0", "", bleed(img("playroom", "곰 인형이 책을 읽는 놀이방", 600, 257)));
 
-        // 이벤트 안내(광고판만)
+        // 04 이벤트 안내(광고판만)
         if (marketing) {
-            row(h, "padding:32px 32px 0", "", EventBlockRenderer.html(slot.event().block(), slot.phase(), who));
-            x.extra(h, "blockAfterEvent", c.blockAfterEvent(), "padding:20px 32px 0");
+            cell(h, WHITE, "padding:0", "", bleed(img("wave-sky", "", 600, 23)));
+            cell(h, WHITE, "padding:0", "", EventBlockRenderer.html(slot.event().block(), slot.phase(), who));
+            x.extra(h, WHITE, "blockAfterEvent", c.blockAfterEvent(), "padding:24px 40px 0");
+        } else {
+            cell(h, WHITE, "padding:0", "", bleed(img("wave-white", "", 600, 23)));
         }
 
-        // 마무리, 서명
-        divider(h);
-        x.extra(h, "blockBeforeClosing", c.blockBeforeClosing(), "padding:0 32px 12px");
+        // 05 맺음말. 편지 카드 윗부분(안경 쓴 큐돌이)은 그림이고 아래를 같은 색 카드로 잇는다.
+        x.extra(h, WHITE, "blockBeforeClosing", c.blockBeforeClosing(), "padding:24px 40px 0");
         StringBuilder closing = new StringBuilder()
-                .append(heading(c.closingTitle(), who, 20)).append(x.body("closingBody", c.closingBody()))
-                .append(x.body("blockBeforeSignature", c.blockBeforeSignature()));
-        if (!c.signOff().isBlank()) {
-            closing.append("<p style=\"margin:18px 0 4px;font-size:15px;line-height:1.7;color:").append(INK).append("\">")
-                    .append(lines(c.signOff(), who)).append("</p>");
-        }
-        closing.append("<p style=\"margin:0;font-size:17px;font-weight:800;color:").append(PURPLE).append("\">")
-                .append(inline(c.signature(), who)).append("</p>");
-        row(h, "padding:0 32px 36px", "", closing.toString());
-        x.extra(h, "blockAfterClosing", c.blockAfterClosing(), "padding:0 32px 28px");
+                .append("<div style=\"padding:0 0 16px\">").append(title(c.closingTitle(), who, 23, 33, "left")).append("</div>")
+                .append(x.card("closingBody", c.closingBody()))
+                .append(x.card("blockBeforeSignature", c.blockBeforeSignature()));
+        if (!c.signOff().isBlank()) closing.append(p(MailHtml.withoutPhotos(MailHtml.normalize(c.signOff(), who)), BODY, INK));
+        closing.append("<p style=\"margin:8px 0 0;font-size:18px;line-height:28px;font-weight:700;color:").append(BRAND).append("\">")
+                .append(inline(c.signature(), who, BRAND)).append("</p>");
+        cell(h, WHITE, "padding:40px 24px 56px", "",
+                "<div style=\"font-size:0;line-height:0\">" + img("closing-top", "", WelcomeStyle.CARD, 189) + "</div>"
+                        + table(" bgcolor=\"" + LETTER + "\"", "background:" + LETTER + ";border-radius:0 0 32px 32px",
+                                "<tr><td style=\"padding:28px 36px 36px\">" + closing + "</td></tr>"));
+        x.extra(h, WHITE, "blockAfterClosing", c.blockAfterClosing(), "padding:0 40px 40px");
 
-        // 꼬리말
+        // 06 꼬리말
+        String small = "font-size:13px;line-height:20px;color:#ffffff";
         StringBuilder foot = new StringBuilder()
-                .append("<div style=\"margin:0 0 6px\">Q-Story · 회원가입 안내 메일</div>")
-                .append("<div style=\"margin:0 0 6px\">")
-                .append(marketing ? "광고성 이메일 수신에 동의한 회원에게 보내드려요." : "Q-Story 회원께 보내드리는 서비스 안내 메일이에요.")
+                .append("<div style=\"padding:0 0 14px;font-size:0;line-height:0\">").append(img("footer-logo", "Q-Story", 140, 51)).append("</div>")
+                .append("<div style=\"").append(small).append("\">Q-Story · ")
+                .append(marketing ? "광고성 이메일 수신에 동의하신 보호자님께 보내드려요." : "Q-Story 회원께 보내드리는 서비스 안내 메일이에요.")
                 .append("</div>");
         if (marketing) {
-            foot.append("<div style=\"margin:0 0 10px\">").append(lines(c.businessInfo(), who)).append("</div>")
-                    .append("<div><a href=\"").append(esc(c.unsubscribeUrl().trim()))
-                    .append("\" style=\"color:").append(PURPLE).append(";font-weight:700;text-decoration:underline\">광고 메일 수신 거부</a></div>")
-                    .append("<div style=\"margin:6px 0 0\">로그인 후 마이페이지 &gt; 알림 설정에서 마케팅 알림을 꺼 주세요.</div>");
+            foot.append("<div style=\"padding:8px 0 0;font-size:12px;line-height:18px;color:#e5dcfb\">").append(lines(c.businessInfo(), who)).append("</div>")
+                    .append("<div style=\"padding:12px 0 0\"><a href=\"").append(esc(c.unsubscribeUrl().trim()))
+                    .append("\" style=\"").append(small).append(";font-weight:700;text-decoration:underline\">광고 메일 수신 거부 / Unsubscribe</a></div>")
+                    .append("<div style=\"padding:6px 0 0;font-size:12px;line-height:18px;color:#e5dcfb\">로그인 후 마이페이지 &gt; 알림 설정에서 마케팅 알림을 꺼 주세요.</div>");
         }
-        h.append("<tr><td align=\"center\" bgcolor=\"#f6f4fb\" style=\"padding:24px 24px 28px;background:#f6f4fb;")
-                .append("border-radius:0 0 16px 16px;font-size:12px;line-height:1.6;color:").append(MUTED).append("\">")
-                .append(foot).append("</td></tr>");
+        cell(h, ACTION, "padding:40px 24px", "align=\"center\"", foot.toString());
 
         h.append("</table></td></tr></table></body></html>");
         String html = h.toString();
@@ -173,32 +198,39 @@ public final class WelcomeMailRenderer {
         extraText(t, c.blockAfterLogo(), who);
         extraText(t, c.blockTop(), who);
         t.append(plain(c.greetingTitle(), who)).append("\n\n").append(plain(c.intro(), who)).append("\n\n");
+        extraText(t, c.introAfter(), who);
         extraText(t, c.blockAfterGreeting(), who);
-        t.append(plain(c.benefitsTitle(), who)).append("\n\n");
+        t.append(oneLine(c.benefitsTitle(), who)).append("\n\n");
         extraText(t, c.blockAfterBenefitsTitle(), who);
-        t                .append("■ ").append(plain(c.libraryTitle(), who)).append("\n").append(plain(c.libraryBody(), who)).append("\n")
+        t.append("■ ").append(oneLine(c.libraryTitle(), who)).append("\n").append(plain(c.libraryBody(), who)).append("\n")
                 .append(plain(c.buttonLabel(), who)).append(": ").append(c.buttonUrl().trim()).append("\n\n");
         extraText(t, c.blockAfterLibrary(), who);
-        t.append("■ ").append(plain(c.reportTitle(), who)).append("\n").append(plain(c.reportBody(), who)).append("\n\n");
+        t.append("■ ").append(oneLine(c.reportTitle(), who)).append("\n").append(plain(c.reportBody(), who)).append("\n\n");
+        extraText(t, c.reportTip(), who);
         extraText(t, c.blockAfterReport(), who);
-        t.append("■ ").append(plain(c.worksTitle(), who)).append("\n").append(plain(c.worksBody(), who)).append("\n\n");
+        t.append("■ ").append(oneLine(c.worksTitle(), who)).append("\n").append(plain(c.worksBody(), who)).append("\n\n");
         extraText(t, c.blockAfterWorks(), who);
         if (marketing) {
             t.append(EventBlockRenderer.text(slot.event().block(), slot.phase(), who));
             extraText(t, c.blockAfterEvent(), who);
         }
         extraText(t, c.blockBeforeClosing(), who);
-        t.append(plain(c.closingTitle(), who)).append("\n").append(plain(c.closingBody(), who)).append("\n\n");
+        t.append(oneLine(c.closingTitle(), who)).append("\n").append(plain(c.closingBody(), who)).append("\n\n");
         extraText(t, c.blockBeforeSignature(), who);
-        if (!c.signOff().isBlank()) t.append(plain(c.signOff(), who)).append("\n");
+        if (!c.signOff().isBlank()) t.append(oneLine(c.signOff(), who)).append("\n");
         t.append(plain(c.signature(), who)).append("\n\n");
         extraText(t, c.blockAfterClosing(), who);
         t.append("----\n")
-                .append(marketing ? "광고성 이메일 수신에 동의한 회원에게 보내드려요.\n" + plain(c.businessInfo(), who)
+                .append(marketing ? "광고성 이메일 수신에 동의하신 보호자님께 보내드려요.\n" + plain(c.businessInfo(), who)
                         + "\n수신 거부: " + c.unsubscribeUrl().trim() + " (로그인 후 마이페이지 > 알림 설정에서 마케팅 알림 끄기)"
                         : "Q-Story 회원께 보내드리는 서비스 안내 메일이에요.")
                 .append("\n");
         return t.toString();
+    }
+
+    /** 글자 본문에서는 시안용 줄바꿈을 띄어쓰기로 편다. */
+    private static String oneLine(String text, String who) {
+        return plain(text, who).replace("\n", " ");
     }
 
     /** 글자 본문의 추가 칸. 사진만 있으면 남는 글이 없어 건너뛴다. */
@@ -207,61 +239,92 @@ public final class WelcomeMailRenderer {
         if (!p.isBlank()) t.append(p).append("\n\n");
     }
 
-    private static void row(StringBuilder h, String padding, String attrs, String inner) {
-        h.append("<tr><td ").append(attrs).append(" style=\"").append(padding).append("\">").append(inner).append("</td></tr>");
+    /** 600px 표의 한 줄. 섹션 바탕색을 칸에 칠한다. */
+    private static void cell(StringBuilder h, String bg, String padding, String attrs, String inner) {
+        h.append("<tr><td ").append(attrs).append(attrs.isEmpty() ? "" : " ").append("bgcolor=\"").append(bg)
+                .append("\" style=\"background:").append(bg).append(";").append(padding).append("\">").append(inner).append("</td></tr>");
+    }
+
+    /** 노랑 섹션의 흰 카드. */
+    private static String card(String inner) {
+        return table(" bgcolor=\"#ffffff\"", "background:#ffffff;border-radius:32px",
+                "<tr><td style=\"padding:32px 28px 28px\">" + inner + "</td></tr>");
     }
 
     /** 본문 칸과 추가 칸 그리기. marks면 미리보기용 표시를 붙인다(render 참고). */
     private record Fields(String who, boolean marks) {
 
+        /** 섹션 사이 추가 칸. 예전 본문 모양(15px, 굵게는 보라) 그대로다. */
         String body(String field, String text) {
-            return paras(text, who, PURPLE, MailHtml.WELCOME_WIDTH, marks ? field : null);
+            return MailHtml.paras(text, who, BRAND, MailHtml.WELCOME_WIDTH, marks ? field : null);
+        }
+
+        /** 카드 안 본문. 16px 회색이고 **굵게**는 진한 글씨다. */
+        String card(String field, String text) {
+            return MailHtml.layout(MailHtml.normalize(text, who), t -> p(t, BODY, INK), CARD_INNER, marks ? field : null, BODY);
+        }
+
+        /** 인사 칸. 가운데 정렬이고, 줄마다 **굵게**로 감싼 문단은 보라색 큰 글씨, 문단 일부의 **굵게**는 진한 글씨다. */
+        String greeting(String field, String text) {
+            return MailHtml.layout(MailHtml.normalize(text, who), WelcomeMailRenderer::greetingPara, 520,
+                    marks ? field : null, BODY + ";text-align:center");
         }
 
         /** 섹션 사이 추가 칸. 비어 있으면 줄을 만들지 않는다. 미리보기에서는 비어도 놓을 자리만 있는 얇은 줄을 둔다. */
-        void extra(StringBuilder h, String field, String text, String padding) {
-            if (!text.isBlank()) row(h, padding, "", body(field, text));
-            else if (marks) row(h, "padding:0 32px", "", body(field, ""));
+        void extra(StringBuilder h, String bg, String field, String text, String padding) {
+            if (!text.isBlank()) cell(h, bg, padding, "", body(field, text));
+            else if (marks) cell(h, bg, "padding:0 40px", "", body(field, ""));
         }
     }
 
-    private static void divider(StringBuilder h) {
-        h.append("<tr><td style=\"padding:28px 32px\"><div style=\"border-top:1px solid #ebe8f2;font-size:0;line-height:0\">&nbsp;</div></td></tr>");
+    static String greetingPara(String text) {
+        if (WelcomeStyle.wholeBold(text)) {
+            return p(text.replace("**", ""), "font-size:18px;line-height:28px;font-weight:700;color:" + BRAND
+                    + ";text-align:center;letter-spacing:-0.3px", BRAND);
+        }
+        return p(text, BODY + ";text-align:center", INK);
     }
 
-    private static String heading(String text, String who, int size) {
-        return "<div style=\"margin:0 0 14px;font-size:" + size + "px;line-height:1.4;font-weight:800;color:" + INK
-                + ";letter-spacing:-0.3px\">" + inline(text, who) + "</div>";
+    /**
+     * 리포트 카드 아래 예시. 문단이 둘 이상이면 마지막 문단이 보호자 말풍선(보라)이 되고 앞 문단은 안내 글이다.
+     * 한 문단뿐이면 안내 글로만 나온다.
+     */
+    private static String tip(String text, String who) {
+        String s = MailHtml.withoutPhotos(MailHtml.normalize(text, who));
+        if (s.isBlank()) return "";
+        List<String> paras = Arrays.stream(s.split("\n{2,}")).map(String::strip).filter(x -> !x.isEmpty()).toList();
+        if (paras.size() == 1) return p(paras.get(0), BODY, INK);
+        StringBuilder out = new StringBuilder();
+        for (String para : paras.subList(0, paras.size() - 1)) out.append(p(para, BODY, INK));
+        return out.append(table("", "", "<tr><td width=\"79\" valign=\"bottom\" style=\"padding:0 12px 0 0;font-size:0;line-height:0\">"
+                + img("mom", "보호자", 79, 80) + "</td><td valign=\"bottom\">"
+                + table("", "", "<tr><td bgcolor=\"" + ACTION + "\" style=\"background:" + ACTION + ";border-radius:24px 24px 24px 4px;"
+                        + "padding:16px 22px;font-size:18px;line-height:28px;font-weight:700;color:#ffffff\">"
+                        + MailHtml.format(paras.get(paras.size() - 1), WelcomeStyle.HIGHLIGHT) + "</td></tr>")
+                + "</td></tr>")).toString();
     }
 
-    private static String iconTitle(String icon, String title, String who) {
-        return "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin:0 0 10px\"><tr>"
-                + "<td width=\"38\" valign=\"middle\" style=\"padding-right:10px\">"
-                + "<img src=\"cid:welcome-" + icon + "\" alt=\"\" width=\"38\" height=\"38\" style=\"display:block;border:0\"></td>"
-                + "<td valign=\"middle\" style=\"font-size:18px;line-height:1.4;font-weight:800;color:" + INK + ";letter-spacing:-0.3px\">"
-                + inline(title, who) + "</td></tr></table>";
-    }
-
-    private static String work(String choice, String id, String label, String who, String padding) {
+    private static String work(String choice, String id, String label, String who, String bg) {
         String src = choice.isEmpty() ? "welcome-" + id : WelcomeContent.IMAGE_NONE.equals(choice) ? null : "photo-" + choice;
-        String img = src == null ? "" : "<img src=\"cid:" + src + "\" alt=\"" + esc(plain(label, who)) + "\" width=\"172\""
-                + " style=\"display:block;width:100%;max-width:172px;height:auto;border:0;border-radius:10px\">";
-        return "<td width=\"33%\" valign=\"top\" align=\"center\" style=\"" + padding + "\">"
+        String img = src == null ? "" : "<img src=\"cid:" + src + "\" alt=\"" + esc(plain(label, who)) + "\" width=\"157\""
+                + " style=\"display:block;width:100%;max-width:157px;height:auto;border:0;border-radius:20px 20px 0 0\">";
+        return "<td width=\"157\" valign=\"top\" align=\"center\" bgcolor=\"" + bg + "\" style=\"background:" + bg + ";border-radius:20px\">"
                 + img
-                + "<div style=\"padding:8px 0 0;font-size:14px;font-weight:700;color:" + INK + "\">" + inline(label, who) + "</div></td>";
+                + "<div style=\"padding:" + (img.isEmpty() ? "14px" : "8px") + " 4px 14px;font-size:16px;line-height:22px;font-weight:700;color:" + INK + "\">"
+                + inline(label, who, INK) + "</div></td>";
     }
 
     /** 사진 자리 하나. 빈 값이면 시안 기본 사진, none이면 빈 글자, 키면 올린 사진을 같은 폭으로. */
-    private static String slotImg(String choice, String id, String alt, int width, int height) {
+    private static String slotImg(String choice, String id, String alt, int width, int height, String radius) {
         if (choice.isEmpty()) return img(id, alt, width, height);
         if (WelcomeContent.IMAGE_NONE.equals(choice)) return "";
         return "<img src=\"cid:photo-" + choice + "\" alt=\"" + esc(alt) + "\" width=\"" + width + "\""
                 + " style=\"display:block;width:100%;max-width:" + width + "px;height:auto;border:0;outline:none;text-decoration:none;"
-                + "margin:0 auto;border-radius:10px\">";
+                + "margin:0 auto;" + radius + "\">";
     }
 
     /** HTML이 쓰는 시안 기본 그림(cid:welcome-*). */
-    private static List<String> welcomeIds(String html) {
+    static List<String> welcomeIds(String html) {
         Matcher m = WELCOME_CID.matcher(html);
         java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
         while (m.find()) ids.add(m.group(1));
@@ -270,7 +333,7 @@ public final class WelcomeMailRenderer {
 
     private static String caption(String text, String who) {
         if (text.isBlank()) return "";
-        return "<div style=\"padding:10px 0 0;text-align:center;font-size:13px;color:" + MUTED + "\">" + inline(text, who) + "</div>";
+        return "<div style=\"padding:12px 0 0;text-align:center;font-size:14px;line-height:20px;color:" + TEXT + "\">" + inline(text, who, INK) + "</div>";
     }
 
     private static String firstSentence(String intro, String who) {

@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 class MailEventTest {
 
     @Test
-    void winterSeedIsValidAndReadsLikeTheNotionCopy() {
+    void winterSeedIsValidAndReadsLikeTheFigmaCopy() {
         MailEvent w = winter();
         w.validate();
         assertThat(w.block().eyebrow()).isEqualTo("겨울방학 그림책 모험대 1기 · 5~7세");
@@ -23,11 +23,37 @@ class MailEventTest {
         assertThat(w.phases().get(1).startsAt()).isEqualTo(PRESALE_OPENS);
         assertThat(w.phases().get(0).hasButton()).isFalse();
         assertThat(w.phases().get(1).hasButton()).isTrue();
-        // 노션 원문 문장을 그대로 둔다(신청자 혜택 안내).
+        // 피그마 MAIL-01 04 티켓 문구(177). 첫 문단이 티켓 제목, 둘째 문단이 점선 아래 안내다.
+        assertThat(w.phases().get(0).notice()).startsWith("**12월 28일**, 회원 홈에서\n사전 신청을 시작해요.\n\n");
         assertThat(w.phases()).allSatisfy(p -> assertThat(p.notice())
-                .contains("미리 신청하면 1월 4일부터 4주 이용권을 할인가로 구매할 수 있어요. 신청할 때는 결제하지 않아요."));
+                .endsWith("사전 신청 시, 1월 4일부터 4주 이용권을\n할인가로 구매할 수 있어요."));
+        assertThat(w.block().schedule().get(1).text()).isEqualTo("책 속 주인공과 대화를 나누며\n궁금했던 걸 직접 물어봐요.");
         // 시드 시작은 오늘(12-19) 이전이라 배포되면 바로 진행 중이다.
         assertThat(w.startsAt()).isBefore(kst("2026-12-19T00:00:00"));
+    }
+
+    /** 177은 174 원문 그대로인 행만 바꾼다. 조건 글자가 174 시드와 한 글자라도 다르면 운영 DB에서 아무것도 안 바뀐다. */
+    @Test
+    void figmaCopyMigrationMatchesTheSeedExactly() throws Exception {
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        List<String> seed = jsonLiterals(java.nio.file.Files.readString(SEED), "insert into public.mail_event");
+        List<String> copy = jsonLiterals(java.nio.file.Files.readString(FIGMA_COPY), "update public.mail_event");
+        assertThat(copy).hasSize(4);
+        assertThat(mapper.readTree(copy.get(1))).isEqualTo(mapper.readTree(seed.get(0)));
+        assertThat(mapper.readTree(copy.get(3))).isEqualTo(mapper.readTree(seed.get(1)));
+        // 바뀌는 칸은 문구뿐이다. 그림(snow), 단계 이름, 시각, 버튼은 그대로다.
+        var oldBlock = mapper.readTree(seed.get(0));
+        var newBlock = mapper.readTree(copy.get(0));
+        assertThat(newBlock.get("icon")).isEqualTo(oldBlock.get("icon"));
+        assertThat(newBlock.get("eyebrow")).isEqualTo(oldBlock.get("eyebrow"));
+        assertThat(newBlock.get("title")).isEqualTo(oldBlock.get("title"));
+        var oldPhases = mapper.readTree(seed.get(1));
+        var newPhases = mapper.readTree(copy.get(2));
+        for (int i = 0; i < oldPhases.size(); i++) {
+            for (String key : List.of("name", "startsAt", "endsAt", "buttonLabel", "buttonUrl")) {
+                assertThat(newPhases.get(i).get(key)).isEqualTo(oldPhases.get(i).get(key));
+            }
+        }
     }
 
     @Test
