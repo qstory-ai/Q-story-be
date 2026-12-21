@@ -95,6 +95,10 @@ public class CompletionSurvey {
     @Column(name = "interview_phone", length = 11)
     private String interviewPhone;
 
+    /** 전화 인터뷰를 신청한 보호자 성함(178). 신청하지 않았으면 null. */
+    @Column(name = "interview_name", length = 40)
+    private String interviewName;
+
     @Column(name = "interview_contact_consent")
     private Boolean interviewContactConsent;
 
