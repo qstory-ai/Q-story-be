@@ -9,15 +9,22 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 가입 안내 메일 이미지(src/main/resources/mail/welcome). 노션 시안에서 잘라 낸 파일이고, 메일에 cid:welcome-{이름}으로 붙는다.
- * 처음 쓸 때 한 번 읽어 메모리에 둔다(모두 합쳐 200KB 정도).
+ * 가입 안내 메일 이미지(src/main/resources/mail/welcome). 피그마 MAIL-01(2854:1217)에서 뽑은 파일이고, 메일에 cid:welcome-{이름}으로 붙는다.
+ * 겹친 장식(머리, 물결, 카드 윗부분 등)은 시안 좌표대로 다시 그려 화면 2배 크기로 캡처했다.
+ * 처음 쓸 때 한 번 읽어 메모리에 둔다(모두 합쳐 470KB 정도). 메일마다 실제로 쓴 그림만 붙는다.
  */
 public final class WelcomeMailImages {
 
-    private static final Map<String, String> FILES = Map.of(
-            "logo", "logo.png", "hero", "hero.jpg", "icon-books", "icon-books.png", "icon-talk", "icon-talk.png",
-            "icon-palette", "icon-palette.png", "report", "report.png", "thumb-robot", "thumb-robot.jpg",
-            "thumb-reporter", "thumb-reporter.jpg", "thumb-author", "thumb-author.jpg", "snow", "snow.png");
+    private static final Map<String, String> FILES = Map.ofEntries(
+            Map.entry("hero", "header.jpg"), Map.entry("greeting", "greeting.jpg"),
+            Map.entry("wave-yellow", "wave-yellow.png"), Map.entry("wave-sky", "wave-sky.png"), Map.entry("wave-white", "wave-white.png"),
+            Map.entry("openbook", "openbook.png"), Map.entry("library-books", "library-books.jpg"),
+            Map.entry("report-chat", "report-chat.jpg"), Map.entry("mom", "mom.png"),
+            Map.entry("thumb-robot", "thumb-robot.jpg"), Map.entry("thumb-reporter", "thumb-reporter.jpg"),
+            Map.entry("thumb-author", "thumb-author.jpg"), Map.entry("playroom", "playroom.jpg"),
+            Map.entry("winter-photo", "winter-photo.jpg"), Map.entry("week-top", "week-top.jpg"),
+            Map.entry("ticket-perf", "ticket-perf.png"), Map.entry("village", "village.jpg"),
+            Map.entry("closing-top", "closing-top.jpg"), Map.entry("footer-logo", "footer-logo.png"));
 
     private static volatile Map<String, AdminMailSender.Image> loaded;
 

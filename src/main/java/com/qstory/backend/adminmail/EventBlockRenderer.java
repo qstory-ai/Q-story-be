@@ -1,74 +1,187 @@
 package com.qstory.backend.adminmail;
 
-import static com.qstory.backend.adminmail.MailHtml.button;
 import static com.qstory.backend.adminmail.MailHtml.esc;
 import static com.qstory.backend.adminmail.MailHtml.img;
 import static com.qstory.backend.adminmail.MailHtml.inline;
-import static com.qstory.backend.adminmail.MailHtml.lines;
-import static com.qstory.backend.adminmail.MailHtml.paras;
 import static com.qstory.backend.adminmail.MailHtml.plain;
+import static com.qstory.backend.adminmail.WelcomeStyle.ACTION;
+import static com.qstory.backend.adminmail.WelcomeStyle.BODY;
+import static com.qstory.backend.adminmail.WelcomeStyle.BRAND;
+import static com.qstory.backend.adminmail.WelcomeStyle.HIGHLIGHT;
+import static com.qstory.backend.adminmail.WelcomeStyle.INK;
+import static com.qstory.backend.adminmail.WelcomeStyle.LINE;
+import static com.qstory.backend.adminmail.WelcomeStyle.SKY;
+import static com.qstory.backend.adminmail.WelcomeStyle.SKY_DEEP;
+import static com.qstory.backend.adminmail.WelcomeStyle.SKY_LINE;
+import static com.qstory.backend.adminmail.WelcomeStyle.TEXT;
+import static com.qstory.backend.adminmail.WelcomeStyle.multi;
+import static com.qstory.backend.adminmail.WelcomeStyle.p;
+import static com.qstory.backend.adminmail.WelcomeStyle.table;
 
+import java.util.Arrays;
 import java.util.List;
 
 /**
  * 이벤트 안내 블록 한 개(MailEvent.Block + 단계 문구·버튼)를 메일 HTML 조각과 글자 본문으로 만든다.
+ * 모양은 피그마 MAIL-01 04 겨울방학 그림책 모험대 섹션이다(하늘색 바탕).
+ *
+ * <p>블록 칸이 시안의 어느 자리로 가는지:
+ * <ul>
+ *   <li>eyebrow: 맨 위 남색 알약 라벨
+ *   <li>title: 줄마다 말풍선 하나. 왼쪽, 오른쪽을 번갈아 둔다.
+ *   <li>icon: snow면 시안의 겨울 사진(폴라로이드), 사진 키면 올린 사진을 흰 액자에, 빈 값이면 사진 없음
+ *   <li>intro: 가운데 정렬 문단. 문단 전체가 **굵게**면 남색 강조 문단
+ *   <li>schedule: 흰 카드 안 동그라미 요일 목록
+ *   <li>outro: 첫 문단은 카드 밖 안내, 나머지는 "4주 뒤" 카드(위쪽 장식은 그림 week-top). 둘째 문단이 카드 제목처럼 크게 나온다.
+ *   <li>phase.notice: 보라 티켓. 첫 문단이 큰 제목(**굵게**는 노란색), 나머지는 점선 아래 작은 글. 버튼은 흰 알약
+ * </ul>
  *
  * <p>가입 안내 메일(WelcomeMailRenderer)이 공통 본문 사이에 끼워 넣는다. 나중에 이벤트 안내 캠페인 메일도 같은 이벤트를 이 클래스로 그린다.
  * 블록은 광고다. 이 조각을 넣는 메일은 제목 (광고), 사업자 정보, 수신 거부 안내를 함께 넣어야 한다.
  */
 public final class EventBlockRenderer {
 
-    private static final String BLUE = "#2a4cb4";
-    /** 블록 안쪽 폭. 가입 안내 메일 본문 칸(536px)에서 상자 안 여백 26px씩을 뺀다. */
-    static final int WIDTH = MailHtml.WELCOME_WIDTH - 52;
+    /** 블록 안쪽 폭. 하늘색 섹션 좌우 여백 24px를 뺀 카드 폭. */
+    static final int WIDTH = WelcomeStyle.CARD;
+
+    /** 요일 동그라미 색(바탕, 글자). 목록 순서대로 돌려 쓴다. */
+    private static final String[][] DOTS = {{"#d5c5f5", "#40278a"}, {"#bfe4ff", "#184563"}, {"#ffc7a0", "#632806"}};
 
     private EventBlockRenderer() {}
 
-    /** 블록이 쓰는 시안 기본 그림(cid:welcome-*). 눈송이를 골랐을 때만. 올린 사진은 HTML의 cid:photo-*로 따로 찾는다. */
-    public static List<String> imageIds(MailEvent.Block block) {
-        return MailEvent.ICON_SNOW.equals(block.icon()) ? List.of("snow") : List.of();
+    /** 블록이 쓰는 시안 기본 그림(cid:welcome-*). 올린 사진은 HTML의 cid:photo-*로 따로 찾는다. */
+    public static List<String> imageIds(MailEvent.Block block, MailEvent.Phase phase) {
+        return WelcomeMailRenderer.welcomeIds(html(block, phase, ""));
     }
 
-    /** 표 하나로 된 블록. 바깥 칸(td) 안에 그대로 넣는다. 단계 버튼이 없으면 버튼 없이 그린다. */
+    /** 표 하나로 된 섹션. 600px 메일 폭 칸(td)에 여백 없이 넣는다. 하늘색 바탕 위에 블록을 그리고 맨 아래에 겨울 마을 그림을 둔다. */
     public static String html(MailEvent.Block b, MailEvent.Phase phase, String who) {
-        StringBuilder box = new StringBuilder()
-                .append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#eef3fd\"")
-                .append(" style=\"background:#eef3fd;border-radius:16px\"><tr>")
-                .append("<td style=\"padding:26px 26px 14px\">")
-                // 그림은 제목 줄 오른쪽에만 둔다. 본문까지 옆 칸을 차지하면 좁은 화면에서 글줄이 너무 짧아진다.
-                .append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td valign=\"top\">");
+        StringBuilder in = new StringBuilder();
         if (!b.eyebrow().isBlank()) {
-            box.append("<div style=\"font-size:14px;font-weight:700;color:#4669d1;margin:0 0 6px\">").append(inline(b.eyebrow(), who)).append("</div>");
+            in.append("<table role=\"presentation\" align=\"center\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin:0 auto 24px\"><tr>")
+                    .append("<td bgcolor=\"").append(SKY_DEEP).append("\" style=\"background:").append(SKY_DEEP)
+                    .append(";border-radius:999px;padding:8px 18px;font-size:15px;line-height:22px;font-weight:700;color:#ffffff\">")
+                    .append(inline(b.eyebrow(), who, "#ffffff")).append("</td></tr></table>");
         }
-        box.append("<div style=\"font-size:22px;line-height:1.45;font-weight:800;color:").append(BLUE).append(";margin:0 0 14px\">")
-                .append(lines(b.title(), who)).append("</div></td>");
-        if (MailEvent.ICON_SNOW.equals(b.icon())) {
-            box.append("<td width=\"44\" valign=\"top\" align=\"right\">").append(img("snow", "", 36, 37)).append("</td>");
-        } else if (!b.icon().isEmpty()) {
-            // 올린 사진을 그림으로 고르면 눈송이보다 조금 넓은 칸에 맞춘다.
-            box.append("<td width=\"64\" valign=\"top\" align=\"right\"><img src=\"cid:photo-").append(b.icon())
-                    .append("\" alt=\"\" width=\"56\" style=\"display:block;width:56px;max-width:56px;height:auto;border:0;outline:none\"></td>");
+        String[] bubbles = MailHtml.withoutPhotos(MailHtml.normalize(b.title(), who)).split("\n");
+        int n = 0;
+        for (String line : bubbles) {
+            if (line.isBlank()) continue;
+            boolean left = n++ % 2 == 0;
+            in.append(table("", "margin:0 0 12px", "<tr><td align=\"" + (left ? "left" : "right") + "\" style=\""
+                    + (left ? "padding:0 40px 0 8px" : "padding:0 8px 0 40px") + "\">"
+                    + "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td bgcolor=\"#ffffff\" style=\"background:#ffffff;"
+                    + "border-radius:" + (left ? "28px 28px 28px 4px" : "28px 28px 4px 28px") + ";padding:12px 24px;font-size:23px;line-height:34px;"
+                    + "font-weight:800;color:" + INK + ";letter-spacing:-0.4px\">" + MailHtml.format(line.strip(), BRAND)
+                    + "</td></tr></table></td></tr>"));
         }
-        box.append("</tr></table>").append(paras(b.intro(), who, BLUE, WIDTH));
-        if (!b.schedule().isEmpty()) {
-            box.append("<p style=\"margin:0 0 12px;font-size:15px;line-height:1.75;color:").append(MailHtml.TEXT).append("\">");
-            for (int i = 0; i < b.schedule().size(); i++) {
-                MailEvent.ScheduleItem item = b.schedule().get(i);
-                if (i > 0) box.append("<br>");
-                box.append("<strong style=\"color:").append(BLUE).append(";font-weight:800\">").append(esc(item.label().strip()))
-                        .append("</strong>　").append(inline(item.text(), who, BLUE));
-            }
-            box.append("</p>");
+        String photo = photo(b.icon());
+        if (!photo.isEmpty()) in.append("<div style=\"padding:20px 0 8px\">").append(photo).append("</div>");
+        in.append("<div style=\"height:20px;line-height:20px;font-size:0\">&nbsp;</div>");
+        for (String para : paragraphs(b.intro(), who)) in.append(centered(para));
+
+        if (!b.schedule().isEmpty()) in.append("<div style=\"padding:8px 0 28px\">").append(schedule(b.schedule(), who)).append("</div>");
+
+        List<String> outro = paragraphs(b.outro(), who);
+        if (!outro.isEmpty()) in.append(centered(outro.get(0)));
+        if (outro.size() > 1) in.append("<div style=\"padding:12px 0 28px\">").append(week(outro.subList(1, outro.size()))).append("</div>");
+        else in.append("<div style=\"height:12px;line-height:12px;font-size:0\">&nbsp;</div>");
+
+        if (!phase.notice().isBlank() || phase.hasButton()) in.append(ticket(phase, who));
+
+        return table(" bgcolor=\"" + SKY + "\"", "background:" + SKY,
+                "<tr><td style=\"padding:40px 24px 8px\">" + in + "</td></tr>"
+                        + "<tr><td style=\"font-size:0;line-height:0\">" + img("village", "눈 덮인 겨울 마을", 600, 258) + "</td></tr>");
+    }
+
+    /** icon 값대로 사진 자리. 시안 사진은 테이프 붙인 폴라로이드가 그림에 들어 있다. */
+    private static String photo(String icon) {
+        if (MailEvent.ICON_SNOW.equals(icon)) return img("winter-photo", "눈 덮인 산에서 그림책을 든 큐돌이", 480, 350);
+        if (icon.isEmpty()) return "";
+        return "<table role=\"presentation\" align=\"center\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#ffffff\""
+                + " style=\"margin:0 auto;background:#ffffff;border-radius:22px\"><tr><td style=\"padding:14px\">"
+                + "<img src=\"cid:photo-" + icon + "\" alt=\"\" width=\"420\" style=\"display:block;width:100%;max-width:420px;height:auto;"
+                + "border:0;outline:none;border-radius:16px\"></td></tr></table>";
+    }
+
+    /** 가운데 정렬 문단. 문단 전체가 **굵게**면 남색 강조, 아니면 본문 회색에 굵게는 진한 글씨. */
+    private static String centered(String para) {
+        if (WelcomeStyle.wholeBold(para)) {
+            return p(para.replace("**", ""), "font-size:18px;line-height:28px;font-weight:700;color:" + SKY_DEEP + ";text-align:center", SKY_DEEP);
         }
-        box.append(paras(b.outro(), who, BLUE, WIDTH));
-        if (!phase.notice().isBlank() || phase.hasButton()) {
-            box.append("<div style=\"border-top:1px solid #d5e0f8;margin:6px 0 16px;font-size:0;line-height:0\">&nbsp;</div>")
-                    .append(paras(phase.notice(), who, BLUE, WIDTH));
+        return p(para, BODY + ";text-align:center", INK);
+    }
+
+    private static String schedule(List<MailEvent.ScheduleItem> items, String who) {
+        StringBuilder rows = new StringBuilder();
+        for (int i = 0; i < items.size(); i++) {
+            MailEvent.ScheduleItem item = items.get(i);
+            String[] dot = DOTS[i % DOTS.length];
+            String border = i < items.size() - 1 ? "border-bottom:1px solid " + LINE + ";" : "";
+            rows.append("<tr><td width=\"56\" valign=\"middle\" style=\"").append(border).append("padding:16px 14px 16px 0\">")
+                    .append("<div style=\"width:56px;height:56px;line-height:56px;border-radius:28px;background:").append(dot[0])
+                    .append(";color:").append(dot[1]).append(";text-align:center;font-size:20px;font-weight:800\">")
+                    .append(esc(item.label().strip())).append("</div></td>")
+                    .append("<td valign=\"middle\" style=\"").append(border).append("padding:16px 0;font-size:17px;line-height:26px;font-weight:700;color:")
+                    .append(INK).append("\">").append(multi(item.text(), who, BRAND)).append("</td></tr>");
+        }
+        return framed(table("", "", rows.toString()), "8px 22px");
+    }
+
+    /** 하늘색 굵은 테두리 안에 점선 테두리가 한 겹 더 있는 흰 카드. */
+    private static String framed(String inner, String padding) {
+        return table(" bgcolor=\"#ffffff\"", "background:#ffffff;border:3px solid " + SKY_LINE + ";border-radius:32px",
+                "<tr><td style=\"padding:6px\">" + table("", "border:1.5px dashed " + SKY_LINE + ";border-radius:24px",
+                        "<tr><td style=\"padding:" + padding + "\">" + inner + "</td></tr>") + "</td></tr>");
+    }
+
+    /** "4주 뒤" 카드. 위쪽(눈사람, 책 읽는 큐돌이, 테두리 윗부분)은 그림이고 아래는 같은 테두리로 이어 그린다. */
+    private static String week(List<String> paras) {
+        StringBuilder body = new StringBuilder();
+        for (int i = 0; i < paras.size(); i++) {
+            body.append(i == 0
+                    ? p(paras.get(i), "font-size:18px;line-height:28px;color:" + INK + ";text-align:center", BRAND)
+                    : p(paras.get(i), "font-size:15px;line-height:24px;color:" + TEXT + ";text-align:center", INK));
+        }
+        // 시안 점선 상자는 왼쪽 9px, 오른쪽 14px 안쪽에 있다(그림 week-top과 이어지게 맞춘다).
+        return "<div style=\"font-size:0;line-height:0\">" + img("week-top", "", WIDTH, 215) + "</div>"
+                + table(" bgcolor=\"#ffffff\"", "background:#ffffff;border:3px solid " + SKY_LINE + ";border-top:0;border-radius:0 0 32px 32px",
+                        "<tr><td style=\"padding:0 11px 6px 6px\">" + table("", "border:1.5px dashed " + SKY_LINE + ";border-top:0;border-radius:0 0 24px 24px",
+                                "<tr><td align=\"center\" style=\"padding:0 20px 12px\">" + body + "</td></tr>") + "</td></tr>");
+    }
+
+    /** 보라 티켓. 첫 문단이 제목이고, 아래 글이나 버튼이 있으면 점선(그림 ticket-perf)으로 나눈다. */
+    private static String ticket(MailEvent.Phase phase, String who) {
+        List<String> paras = paragraphs(phase.notice(), who);
+        String head = paras.isEmpty() ? "" : paras.get(0);
+        StringBuilder rest = new StringBuilder();
+        for (String para : paras.subList(Math.min(1, paras.size()), paras.size())) {
+            rest.append(p(para, "font-size:16px;line-height:26px;color:#ffffff;text-align:center", HIGHLIGHT));
         }
         if (phase.hasButton()) {
-            box.append("<div style=\"padding:4px 0 12px\">").append(button(phase.buttonLabel(), phase.buttonUrl(), who)).append("</div>");
+            rest.append("<div style=\"padding:4px 0 0\">").append(WelcomeStyle.pill(phase.buttonLabel(), phase.buttonUrl(), who, "#ffffff", ACTION)).append("</div>");
         }
-        return box.append("</td></tr></table>").toString();
+        String purple = "bgcolor=\"" + ACTION + "\" align=\"center\" style=\"background:" + ACTION + ";";
+        String headCell = "font-size:24px;line-height:34px;font-weight:800;color:#ffffff;letter-spacing:-0.4px\">"
+                + MailHtml.format(head, HIGHLIGHT);
+        if (rest.isEmpty()) {
+            return table("", "", "<tr><td " + purple + "border-radius:32px;padding:32px 28px;" + headCell + "</td></tr>");
+        }
+        StringBuilder t = new StringBuilder();
+        if (!head.isEmpty()) {
+            t.append("<tr><td ").append(purple).append("border-radius:32px 32px 0 0;padding:32px 28px 14px;").append(headCell).append("</td></tr>")
+                    .append("<tr><td style=\"font-size:0;line-height:0\">").append(img("ticket-perf", "", WIDTH, 33)).append("</td></tr>");
+        }
+        t.append("<tr><td ").append(purple).append(head.isEmpty() ? "border-radius:32px;padding:32px 28px 18px" : "border-radius:0 0 32px 32px;padding:14px 28px 18px")
+                .append("\">").append(rest).append("</td></tr>");
+        return table("", "", t.toString());
+    }
+
+    /** 빈 줄로 나눈 문단들. 사진 표시는 지운다(이벤트 블록에는 사진 자리가 icon 하나다). */
+    private static List<String> paragraphs(String text, String who) {
+        String s = MailHtml.withoutPhotos(MailHtml.normalize(text, who));
+        if (s.isBlank()) return List.of();
+        return Arrays.stream(s.split("\n{2,}")).map(String::strip).filter(x -> !x.isEmpty()).toList();
     }
 
     /** HTML을 못 보는 메일 앱용. 끝에 빈 줄 하나가 붙는다. */
@@ -79,7 +192,7 @@ public final class EventBlockRenderer {
         if (!b.intro().isBlank()) t.append(plain(b.intro(), who)).append("\n\n");
         if (!b.schedule().isEmpty()) {
             for (MailEvent.ScheduleItem item : b.schedule()) {
-                t.append(item.label().strip()).append("  ").append(plain(item.text(), who)).append("\n");
+                t.append(item.label().strip()).append("  ").append(plain(item.text(), who).replace("\n", " ")).append("\n");
             }
             t.append("\n");
         }
