@@ -28,8 +28,8 @@ locals {
     r3 = { title = "전환 단계", y = 15 }
     r4 = { title = "유입 경로", y = 25 }
     r5 = { title = "QR·캠페인", y = 51 }
-    r6 = { title = "추이·화면", y = 61 }
-    r7 = { title = "데이터 상태", y = 78 }
+    r6 = { title = "추이·화면", y = 70 }
+    r7 = { title = "데이터 상태", y = 87 }
   }
 
 
@@ -211,7 +211,7 @@ locals {
       type        = "timeseries"
       format      = "time_series"
       sql         = "select ${local.ga_time} as time, case event_name when 'cta_click' then 'CTA 클릭' when 'story_start' then '이야기 시작' when 'gretel_open' then '큐돌이 대화' when 'story_complete' then '완주' when 'report_open' then '리포트 열기' when 'sign_up' then '가입' when 'launch_notify_submit' then '출시 알림' end as metric, sum(event_count) as value from grafana.ga_daily_events where event_name in ('cta_click', 'story_start', 'gretel_open', 'story_complete', 'report_open', 'sign_up', 'launch_notify_submit') and ${local.ga_days} group by 1, 2 order by 1"
-      pos         = { x = 12, y = 62, w = 12, h = 8 }
+      pos         = { x = 12, y = 71, w = 12, h = 8 }
     }
     t1_daily_traffic = {
       title       = "하루 방문자·세션"
@@ -219,7 +219,7 @@ locals {
       type        = "timeseries"
       format      = "time_series"
       sql         = "select ${local.ga_time} as time, sum(total_users) as \"방문자\", sum(new_users) as \"신규\", sum(sessions) as \"세션\", sum(engaged_sessions) as \"참여 세션\" from grafana.ga_daily_traffic where ${local.ga_days} group by 1 order by 1"
-      pos         = { x = 0, y = 62, w = 12, h = 8 }
+      pos         = { x = 0, y = 71, w = 12, h = 8 }
     }
     c4_sources = {
       title       = "유입 상세 (소스 / 매체 / 캠페인)"
@@ -289,13 +289,31 @@ locals {
       SQL
       pos         = { x = 8, y = 52, w = 16, h = 9 }
     }
+    q3_signup_by_utm = {
+      title       = "가입한 계정 - 첫 유입(utm)별 전환"
+      description = "가입 직후 앱이 남긴 첫 유입 경로(12-22부터, 그전 계정은 이어진 통계 세션의 utm으로 채움). 가입일이 기간 안인 계정. '(직접)'은 utm 없이 온 계정, '(기록 전 가입)'은 남긴 값이 없는 예전 계정. 완독은 동화 1편 이상, 결제는 PAID 주문."
+      type        = "table"
+      format      = "table"
+      sql         = <<-SQL
+        select utm_source as "utm_source", utm_medium as "utm_medium", utm_campaign as "utm_campaign", utm_content as "utm_content",
+               count(*) as "가입",
+               count(*) filter (where completed_stories >= 1) as "완독 1편+",
+               count(*) filter (where completed_stories >= 2) as "완독 2편+",
+               count(*) filter (where paid_orders > 0) as "결제한 계정",
+               sum(paid_amount) as "결제액(원)"
+        from grafana.signup_channels
+        where $__timeFilter(created_at) and ${local.account_kind}
+        group by 1, 2, 3, 4 order by 5 desc limit 50
+      SQL
+      pos         = { x = 0, y = 61, w = 24, h = 9 }
+    }
     t3_platforms = {
       title       = "플랫폼별 하루 세션 (web / ios / android)"
       description = "GA4 사용자 속성 qs_platform. 값이 없으면 (not set)."
       type        = "timeseries"
       format      = "time_series"
       sql         = "select ${local.ga_time} as time, qs_platform as metric, sum(sessions) as value from grafana.ga_daily_traffic where ${local.ga_days} group by 1, 2 order by 1"
-      pos         = { x = 0, y = 70, w = 12, h = 8 }
+      pos         = { x = 0, y = 79, w = 12, h = 8 }
     }
     t4_surfaces = {
       title       = "랜딩 vs 앱"
@@ -317,7 +335,7 @@ locals {
                coalesce(e.cta, 0) as "CTA", coalesce(e.starts, 0) as "이야기 시작", coalesce(e.completes, 0) as "완주", coalesce(e.signups, 0) as "가입"
         from t full join e using (surface) order by 2 desc
       SQL
-      pos         = { x = 12, y = 70, w = 12, h = 8 }
+      pos         = { x = 12, y = 79, w = 12, h = 8 }
     }
     z_import_runs = {
       title       = "GA 가져오기 기록"
@@ -325,7 +343,7 @@ locals {
       type        = "table"
       format      = "table"
       sql         = "select case property_id when '558917997' then '랜딩' when '555537619' then '웹·앱' else property_id end as \"속성\", started_at as \"시작\", status as \"결과\", start_date || ' ~ ' || end_date as \"받은 기간\", event_rows as \"이벤트 행\", traffic_rows as \"방문 행\", error as \"오류\" from grafana.ga_import_runs order by started_at desc limit 10"
-      pos         = { x = 0, y = 79, w = 24, h = 6 }
+      pos         = { x = 0, y = 88, w = 24, h = 6 }
     }
   }
 }
