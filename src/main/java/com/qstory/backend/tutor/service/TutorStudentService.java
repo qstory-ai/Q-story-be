@@ -97,7 +97,14 @@ public class TutorStudentService {
         // 이미 등록한 아이를 고르면 이름·출생연도는 그 아이 프로필에서 가져온다.
         Child chosenChild = childId == null ? null : childRepository.findByIdAndParent_Id(childId, parent.getId())
                 .orElseThrow(() -> ApiException.contractError(ErrorCode.NOT_FOUND, "아이 프로필을 찾을 수 없어요.", 404));
-        String childName = chosenChild != null ? chosenChild.getName() : childNameInput;
+        // 출석표 이름은 가려서 내보낸다(ClassRosterEntryResponse). 자리를 고르고 새 프로필을 만들면 화면에는 가린 이름만 있으니,
+        // 이름이 비었거나 가린 글자(*)가 있으면 명단의 실명으로 채운다. 학생이 없거나 이미 연결됐으면 아래에서 같은 오류가 난다.
+        TutorStudent rosterPick = chosenChild == null && isBlank(claimCode) && rosterStudentId != null
+                && (isBlank(childNameInput) || childNameInput.contains("*"))
+                ? requirePendingRosterStudent(classGroup, rosterStudentId)
+                : null;
+        String childName = chosenChild != null ? chosenChild.getName()
+                : rosterPick != null ? rosterPick.getName() : childNameInput;
         if (chosenChild != null && chosenChild.getBirthYear() != null) birthYearInput = chosenChild.getBirthYear();
         if (chosenChild != null && birthYearInput == null) birthYearInput = birthYearFromAgeBand(chosenChild.getAgeBand());
         if (isBlank(childName)) {
@@ -181,6 +188,12 @@ public class TutorStudentService {
                 .sorted(java.util.Comparator.comparing(TutorStudent::getCreatedAt))
                 .toList();
         if (sameName.isEmpty()) return null;
+        // 보호자 번호 뒷자리가 적힌 학생은 이름만으로 잇지 않는다. 이름을 아는 누구나 그 아이의 수업 기록을 받게 되기 때문이다.
+        // 출석표에서 고르고 뒷자리를 확인하는 길(join-existing + verifyRosterPick)로 보낸다.
+        if (sameName.stream().anyMatch(candidate -> !isBlank(candidate.getGuardianPhoneLast4()))) {
+            throw ApiException.contractError(ErrorCode.PHONE_LAST4_REQUIRED,
+                    "같은 이름의 아이가 이미 명단에 있어요. 출석표에서 우리 아이를 고르고 보호자 번호 뒤 4자리를 확인해 주세요.", 409);
+        }
         TutorStudent chosen = sameName.stream()
                 .filter(candidate -> birthYear.equals(candidate.getBirthYear()))
                 .findFirst()
