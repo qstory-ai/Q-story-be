@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -33,7 +34,13 @@ public class AcquisitionService {
     private final AcquisitionRepository repository;
     private final Clock clock;
 
-    public AcquisitionService(AcquisitionRepository repository, Clock clock) {
+    // 앱에는 Clock 빈이 없다. 테스트만 시계를 넣는다(AdminRecordsService와 같은 모양).
+    @Autowired
+    public AcquisitionService(AcquisitionRepository repository) {
+        this(repository, Clock.systemUTC());
+    }
+
+    AcquisitionService(AcquisitionRepository repository, Clock clock) {
         this.repository = repository;
         this.clock = clock;
     }
