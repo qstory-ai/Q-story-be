@@ -35,7 +35,8 @@ public class AdminRecordsService {
 
     private static final String SIGNUPS = """
             select %s as "가입일", role as "역할", name as "이름", email as "이메일",
-                   case when email_verified then '인증' else '-' end as "이메일 인증", marketing as "마케팅 수신", work_phone as "업무 전화"
+                   case when email_verified then '인증' else '-' end as "이메일 인증", marketing as "마케팅 수신", work_phone as "업무 전화",
+                   acquisition as "유입"
             from grafana.signup_contacts
             where created_at >= :from and %s and (marketing = '동의' or :allContacts)
             order by created_at desc""".formatted(DAY.formatted("created_at"), REAL);

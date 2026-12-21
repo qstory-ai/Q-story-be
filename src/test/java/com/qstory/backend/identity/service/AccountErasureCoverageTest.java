@@ -43,6 +43,7 @@ class AccountErasureCoverageTest {
             Map.entry("account_deletion_feedback.user_id", "보존 - 탈퇴 사유"),
             Map.entry("parent_child.parent_id", "아이 이름 마스킹"),
             Map.entry("notification_settings.user_id", "삭제"),
+            Map.entry("user_acquisition.user_id", "삭제(첫 유입 경로)"),
             Map.entry("bookmark.user_id", "삭제"),
             Map.entry("organization_tutor.tutor_id", "삭제(기관 소속 해제)"),
             Map.entry("organization_join_request.tutor_id", "삭제(기관 소속 신청)"),

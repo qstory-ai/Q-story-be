@@ -84,6 +84,8 @@ public class AccountErasureService {
     /** 활동 세션(db/schema/109). 턴은 on delete cascade로 함께 지워진다. 메일 기록은 activity_work와 함께 지워진다. */
     static final String DELETE_ACTIVITY_SESSION = "delete from public.activity_session where user_id = ?";
     static final String DELETE_TRIAL_SESSION = "delete from public.trial_session where user_id = ?";
+    /** 가입 때 남긴 첫 유입 경로(176). */
+    static final String DELETE_ACQUISITION = "delete from public.user_acquisition where user_id = ?";
 
     private final AppUserRepository userRepository;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
@@ -201,6 +203,7 @@ public class AccountErasureService {
         jdbc.update(DELETE_ACTIVITY_WORK, userId);
         jdbc.update(DELETE_ACTIVITY_SESSION, userId);
         jdbc.update(DELETE_TRIAL_SESSION, userId);
+        jdbc.update(DELETE_ACQUISITION, userId);
         // 부모 비밀번호(db/schema/154) 해시도 지운다. 계정 행은 남지만 쓸 일이 없다.
         jdbc.update("update app_user set parent_pin_hash = null, parent_pin_failures = 0, parent_pin_locked_until = null where id = ?", userId);
 
