@@ -203,8 +203,9 @@ public class ClassController {
     }
 
     @Operation(summary = "List unlinked students of a class by its join code",
-            description = "No authentication required. Names of roster students who have no parent yet, so a parent whose "
-                    + "child name differs from the roster can pick their child (rosterStudentId on join).")
+            description = "No authentication required. Masked names (first and last character, e.g. 이*름) of roster students "
+                    + "who have no parent yet, so a parent whose child name differs from the roster can pick their child "
+                    + "(rosterStudentId on join). The real name stays on the server and fills a new child profile.")
     @GetMapping("/v1/classes/by-code/{classCode}/roster")
     public List<ClassRosterEntryResponse> pendingRoster(@PathVariable String classCode) {
         return service.pendingRoster(classCode);
