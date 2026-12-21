@@ -1,4 +1,4 @@
-# Set SPRING_PROFILES_ACTIVE=staging on the deployed instance (e.g. Railway) to activate this.
+# Set SPRING_PROFILES_ACTIVE=staging on the deployed instance (ops/gabia app.env) to activate this.
 logging:
   level:
     root: INFO

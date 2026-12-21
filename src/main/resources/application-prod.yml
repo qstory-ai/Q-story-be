@@ -1,6 +1,6 @@
-# Set SPRING_PROFILES_ACTIVE=prod on the deployed instance (e.g. Railway) to activate this.
+# Set SPRING_PROFILES_ACTIVE=prod on the deployed instance (ops/gabia app.env) to activate this.
 qstory:
-  # 프록시 서명이 없는 요청(네이티브 앱·WebSocket)의 주소 - Railway 에지가 매 요청마다 덮어쓰는 X-Real-IP를 쓴다.
+  # 프록시 서명이 없는 요청(네이티브 앱·WebSocket)의 주소 - Caddy(ops/gabia/Caddyfile)가 매 요청마다 덮어쓰는 X-Real-IP를 쓴다.
   # X-Forwarded-For의 첫 값(getRemoteAddr)은 클라이언트가 꾸밀 수 있다.
   rate-limit:
     client-ip-header: ${QSTORY_CLIENT_IP_HEADER:X-Real-IP}
@@ -13,7 +13,7 @@ logging:
     # Grafana의 요청 수·5xx 비율·p95 패널과 server-5xx-ratio·slow-requests 알림이 데이터 없이 조용해진다.
     http.request: INFO
 
-# Railway 프록시가 붙여 주는 X-Forwarded-Proto/For를 따른다(보안 점검 L6) - https 요청으로 알아봐야 Spring Security가 HSTS
+# Caddy가 붙여 주는 X-Forwarded-Proto/For를 따른다(보안 점검 L6) - https 요청으로 알아봐야 Spring Security가 HSTS
 # 헤더를 붙인다. request.getRemoteAddr()도 X-Forwarded-For의 첫 값이 된다(ClientErrorController의 주소별 상한).
 server:
   forward-headers-strategy: framework

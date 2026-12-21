@@ -47,7 +47,7 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
-                // HSTS(보안 점검 L6) - https로 받은 요청에만 붙인다. 운영은 Railway 프록시 뒤라 forward-headers-strategy=framework
+                // HSTS(보안 점검 L6) - https로 받은 요청에만 붙인다. 운영은 Caddy 뒤라 forward-headers-strategy=framework
                 // (application-prod.yml)로 X-Forwarded-Proto를 따른다. 그 설정이 빠져도 붙도록 헤더도 함께 본다 - http로 받은
                 // 응답의 HSTS는 브라우저가 무시하므로 헤더를 꾸며도 해가 없다.
                 .headers(headers -> headers.httpStrictTransportSecurity(hsts -> hsts
