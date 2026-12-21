@@ -36,4 +36,6 @@ public record CompletionSurveySubmission(
         String childEnjoyment,
         /** 체험 화면에서 낸 후기면 그 체험 번호와 토큰(134). 가입하며 체험을 가져가면 후기도 그 계정과 이어진다. 없으면 익명 그대로다. */
         java.util.UUID trialId,
-        String trialToken) {}
+        String trialToken,
+        /** SHORT_V1 전화 인터뷰를 신청할 때 받는 보호자 성함(12-22 검수). 누구에게 전화하는지 알려고 받는다. */
+        String interviewName) {}

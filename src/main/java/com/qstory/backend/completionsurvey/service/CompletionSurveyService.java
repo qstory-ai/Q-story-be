@@ -259,6 +259,8 @@ public class CompletionSurveyService {
         String participation = requireOneOf(submission.interviewParticipation(), Set.of("YES", "NO"),
                 "인터뷰 참여 여부를 선택해 주세요.");
         boolean optedIn = "YES".equals(participation);
+        // 신청했을 때만 성함을 받는다. 예전 앱은 성함을 보내지 않으니 비어 있어도 막지 않는다.
+        String interviewName = optedIn ? optionalText(submission.interviewName(), 40) : null;
         String phone = optedIn ? requirePhone(submission.interviewPhone()) : null;
         if (optedIn && !Boolean.TRUE.equals(submission.interviewContactConsent())) {
             throw ApiException.contractError(ErrorCode.VALIDATION_FAILED,
@@ -279,6 +281,7 @@ public class CompletionSurveyService {
                 .reviewUsageConsent(reviewUsage)
                 .interviewParticipation(participation)
                 .interviewPhone(phone)
+                .interviewName(interviewName)
                 .interviewContactConsent(optedIn)
                 .interviewConsentVersion(optedIn ? "PHONE_INTERVIEW_V1" : null)
                 .trafficType(trafficType(submission.trafficType()))
