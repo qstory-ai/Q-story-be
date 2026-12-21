@@ -138,9 +138,9 @@ class AdminMailServiceTest {
         parentSignsUp(user, true, null);
         service.sendWelcome(user);
         verify(sender).send(eq("j@example.com"),
-                argThat(m -> m.subject().startsWith("(광고) [Q-Story]") && m.html().contains("12월 28일, 회원 홈에서 사전 신청을 시작해요.")
-                        && m.html().contains("미리 신청하면 1월 4일부터 4주 이용권을 할인가로") && !m.html().contains("4주 프로그램과 할인 혜택 보기")),
-                argThat(images -> images.containsKey("welcome-snow") && images.size() == 10), eq("qstoryai@gmail.com"));
+                argThat(m -> m.subject().startsWith("(광고) [Q-Story]") && m.html().contains("회원 홈에서<br>사전 신청을 시작해요.")
+                        && m.html().contains("사전 신청 시, 1월 4일부터 4주 이용권을<br>할인가로") && !m.html().contains("4주 프로그램과 할인 혜택 보기")),
+                argThat(images -> images.containsKey("welcome-winter-photo") && images.size() == 18), eq("qstoryai@gmail.com"));
     }
 
     @Test
@@ -149,7 +149,7 @@ class AdminMailServiceTest {
         parentSignsUp(user, true, null);
         at(OPENS, "team@example.com").sendWelcome(user);
         verify(sender).send(eq("j@example.com"),
-                argThat(m -> m.subject().startsWith("(광고) ") && m.html().contains("1월 3일까지 사전 신청을 받아요.")
+                argThat(m -> m.subject().startsWith("(광고) ") && m.html().contains("까지<br>사전 신청을 받아요.")
                         && m.html().contains("4주 프로그램과 할인 혜택 보기")),
                 anyMap(), any());
     }
@@ -162,7 +162,7 @@ class AdminMailServiceTest {
         when(events.events()).thenReturn(List.of());
         service.sendWelcome(user);
         verify(sender, times(2)).send(eq("j@example.com"), argThat(m -> !m.subject().contains("광고") && !m.html().contains("모험대")),
-                argThat(images -> images.size() == 9), any());
+                argThat(images -> images.size() == 14), any());
     }
 
     @Test
@@ -186,7 +186,7 @@ class AdminMailServiceTest {
         verify(sender).send(eq("j@example.com"),
                 argThat(m -> m.subject().equals("지우님 환영해요") && !m.html().contains("할인") && !m.html().contains("수신 거부")
                         && !m.html().contains("모험대") && !m.html().contains("큐스토리 |")),
-                argThat(images -> !images.containsKey("welcome-snow") && images.size() == 9), any());
+                argThat(images -> !images.containsKey("welcome-winter-photo") && images.size() == 14), any());
     }
 
     @Test
@@ -218,7 +218,7 @@ class AdminMailServiceTest {
         when(access.requireManager()).thenReturn(manager);
         when(sender.available()).thenReturn(true);
         var open = service.previewWelcome(Map.of(), winter.id(), 1, false);
-        assertThat(open.html()).contains("1월 3일까지");
+        assertThat(open.html()).contains("까지<br>사전 신청을 받아요.");
         assertThat(open.event().phaseName()).isEqualTo("사전 신청");
         var basic = service.previewWelcome(Map.of(), null, null, false);
         assertThat(basic.event()).isNull();
@@ -226,7 +226,7 @@ class AdminMailServiceTest {
         assertThatThrownBy(() -> service.previewWelcome(Map.of(), winter.id(), 5, true)).hasMessageContaining("없는 단계");
         assertThatThrownBy(() -> service.previewWelcome(Map.of(), UUID.randomUUID(), 0, true)).hasMessageContaining("없는 이벤트");
         service.sendWelcomeTest(Map.of(), winter.id(), 1, false, TestTarget.TEAM);
-        verify(sender).send(eq("team@example.com"), argThat(m -> m.subject().startsWith("(광고)") && m.html().contains("1월 3일까지")),
+        verify(sender).send(eq("team@example.com"), argThat(m -> m.subject().startsWith("(광고)") && m.html().contains("까지<br>사전 신청을 받아요.")),
                 anyMap(), any());
     }
 
@@ -426,9 +426,9 @@ class AdminMailServiceTest {
 
         service.sendWelcomeTest(Map.of("heroImage", KEY, "reportImage", "none"), null, null, false, TestTarget.TEAM);
         verify(sender).send(eq("team@example.com"), argThat(m -> m.html().contains("cid:photo-" + KEY)
-                        && !m.html().contains("cid:welcome-hero") && !m.html().contains("cid:welcome-report")),
+                        && !m.html().contains("cid:welcome-hero") && !m.html().contains("cid:welcome-report-chat")),
                 argThat(inline -> inline.containsKey("photo-" + KEY) && !inline.containsKey("welcome-hero")
-                        && !inline.containsKey("welcome-report") && inline.containsKey("welcome-logo")), any());
+                        && !inline.containsKey("welcome-report-chat") && inline.containsKey("welcome-footer-logo")), any());
     }
 
     @Test
@@ -474,7 +474,7 @@ class AdminMailServiceTest {
                 new MailEvent.Block(b.eyebrow(), b.title(), b.intro(), b.schedule(), b.outro(), KEY), winter.phases(), null, null);
         withPhoto.validate();
         String html = EventBlockRenderer.html(withPhoto.block(), withPhoto.phases().get(0), "가");
-        assertThat(html).contains("cid:photo-" + KEY).doesNotContain("cid:welcome-snow");
-        assertThat(EventBlockRenderer.imageIds(withPhoto.block())).isEmpty();
+        assertThat(html).contains("cid:photo-" + KEY).doesNotContain("cid:welcome-winter-photo");
+        assertThat(EventBlockRenderer.imageIds(withPhoto.block(), withPhoto.phases().get(0))).doesNotContain("winter-photo");
     }
 }
