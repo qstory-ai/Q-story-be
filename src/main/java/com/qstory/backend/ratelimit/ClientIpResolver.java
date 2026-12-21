@@ -25,7 +25,7 @@ import org.slf4j.LoggerFactory;
  * </pre>
  *
  * 서명이 맞고 시각이 ±60초 안이면 그 주소를 쓴다. 아니면(네이티브 앱·WebSocket처럼 프록시를 안 거치거나, 서명이 틀리거나,
- * 비밀이 설정되지 않음) 설정한 주소 헤더(운영: Railway 에지가 덮어쓰는 X-Real-IP), 그것도 없으면 request.getRemoteAddr().
+ * 비밀이 설정되지 않음) 설정한 주소 헤더(운영: Caddy가 덮어쓰는 X-Real-IP), 그것도 없으면 request.getRemoteAddr().
  * 아무나 x-qstory-client-ip를 붙여 보낼 수 있으므로 서명 없이 그 헤더를 믿는 일은 없다.
  */
 public final class ClientIpResolver {
@@ -101,7 +101,7 @@ public final class ClientIpResolver {
     }
 
     /**
-     * 서명이 틀린 요청 - 1분에 한 줄만. 계속 찍히면 Vercel과 Railway의 QSTORY_PROXY_SHARED_SECRET이 서로 다르다는 뜻이고,
+     * 서명이 틀린 요청 - 1분에 한 줄만. 계속 찍히면 Vercel과 서버 app.env의 QSTORY_PROXY_SHARED_SECRET이 서로 다르다는 뜻이고,
      * 그동안 웹 요청이 Vercel 주소 몇 개로 묶여 주소별 상한에 쉽게 걸린다.
      */
     private void logInvalid() {

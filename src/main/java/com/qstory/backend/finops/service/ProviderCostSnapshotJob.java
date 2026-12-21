@@ -7,7 +7,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * 1시간마다 OpenRouter·Railway 사용액을 provider_cost_snapshot(098·100·101)에 남긴다 - 그라파나 "Q-Story 비용" 대시보드가 읽는다.
+ * 1시간마다 OpenRouter 사용액을 provider_cost_snapshot(098·100·101)에 남긴다 - 그라파나 "Q-Story 비용" 대시보드가 읽는다.
  * 매시 55분(UTC)에 찍어, 오늘 사용액(usage_daily)이 UTC 자정에 0이 되기 직전 값이 남게 한다. 서버가 뜰 때도 한 번 찍어
  * 대시보드가 다음 정시까지 비어 있지 않게 한다.
  */
@@ -19,18 +19,12 @@ public class ProviderCostSnapshotJob {
             insert into public.provider_cost_snapshot (provider, usage_total_usd, usage_daily_usd, usage_monthly_usd, credits_total_usd)
             values ('openrouter', ?, ?, ?, ?)
             """;
-    static final String INSERT_RAILWAY = """
-            insert into public.provider_cost_snapshot (provider, usage_monthly_usd, projected_usd)
-            values ('railway', ?, ?)
-            """;
 
     private final OpenRouterUsageClient openRouter;
-    private final RailwayUsageClient railway;
     private final JdbcTemplate jdbc;
 
-    public ProviderCostSnapshotJob(OpenRouterUsageClient openRouter, RailwayUsageClient railway, JdbcTemplate jdbc) {
+    public ProviderCostSnapshotJob(OpenRouterUsageClient openRouter, JdbcTemplate jdbc) {
         this.openRouter = openRouter;
-        this.railway = railway;
         this.jdbc = jdbc;
     }
 
@@ -38,7 +32,6 @@ public class ProviderCostSnapshotJob {
     public void snapshot() {
         openRouter.fetch().ifPresent((usage) -> store(INSERT, usage.totalUsd(), usage.dailyUsd(), usage.monthlyUsd(),
                 usage.creditsUsd()));
-        railway.fetch().ifPresent((usage) -> store(INSERT_RAILWAY, usage.currentUsd(), usage.projectedUsd()));
     }
 
     private void store(String sql, Object... args) {

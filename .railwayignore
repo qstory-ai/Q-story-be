@@ -1,6 +1,0 @@
-.env
-.env.*
-bin/
-build/
-.gradle/
-.git/
