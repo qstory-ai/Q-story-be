@@ -5,6 +5,15 @@
 # 기간 필터는 한국 날짜, OpenRouter "오늘 사용액"은 UTC 날짜 기준(API가 UTC 자정에 0으로 돌린다).
 
 locals {
+  # 완독 1편당 이용 비용(12-22 기획 요청, 가격·수익성 계산용).
+  # 완독 1편 = STORY_COMPLETED를 (통계 세션, 동화 버전, 한국 날짜)로 한 번만 센 것. 운영 DB 전체(팀 QA 포함)로 센다 -
+  # 비용도 팀 사용분까지 섞인 청구액이라 분모를 맞춘다. 실제 이용자(BETA)만 따로 잰 값은 음성 실측 칸에만 쓴다.
+  finops_utc_days = "usage_date between ($__timeFrom()::timestamptz at time zone 'UTC')::date and ($__timeTo()::timestamptz at time zone 'UTC')::date"
+  finops_kst_days = "usage_date between ($__timeFrom()::timestamptz at time zone 'Asia/Seoul')::date and ($__timeTo()::timestamptz at time zone 'Asia/Seoul')::date"
+  finops_reads    = "count(distinct (session_id, coalesce(story_version, story_id::text), (occurred_at at time zone 'Asia/Seoul')::date))"
+  # 동화 제작 비용 칸 자리에 두는 안내.
+  finops_production_notice = "**동화 한 편 제작 비용은 아직 이 대시보드에서 못 본다.** 삽화(Higgsfield)·낭독 음성(구글 TTS)·대본(LLM)은 운영 서버가 아니라 콘텐츠 스크립트로 만들고, 그 호출 기록이 DB에 남지 않는다. OpenRouter는 키 전체 하루 사용액만, 구글은 SKU별 청구액만 있어 어느 동화에 쓴 돈인지 나눌 수 없다. 아래 **완독 1편당 이용 비용**은 이용자가 동화를 읽고 독후활동·리포트까지 쓸 때 드는 운영 비용만 센다."
+
   finops_queries = {
     a_balance = {
       title       = "OpenRouter 잔액"
@@ -44,15 +53,12 @@ locals {
     }
     e_cost_per_play = {
       title       = "체험 1회당 AI 비용"
-      description = "기간 안 (OpenRouter 사용액 + 구글 비용(실제, 없는 날은 추정) + Higgsfield 삽화 추정) ÷ 실제 이용자(BETA) 이야기 시작 수."
+      description = "기간 안 (OpenRouter 사용액 + 구글 비용(실제, 없는 날은 추정) + Higgsfield 삽화 추정) ÷ 실제 이용자(BETA) 이야기 시작 세션 수. 12-22 전에는 괄호가 빠져 삽화 비용만 나눠졌었다."
       type        = "stat"
       sql         = <<-SQL
-        select round(((select coalesce(sum(spend_usd), 0) from grafana.openrouter_cost_daily
-                        where usage_date between ($__timeFrom()::timestamptz at time zone 'UTC')::date and ($__timeTo()::timestamptz at time zone 'UTC')::date)
-                     + (select coalesce(sum(cost_usd), 0) from grafana.google_cost_daily
-                        where usage_date between ($__timeFrom()::timestamptz at time zone 'Asia/Seoul')::date and ($__timeTo()::timestamptz at time zone 'Asia/Seoul')::date))
-                     + (select coalesce(sum(est_cost_usd), 0) from grafana.higgsfield_cost_daily
-                        where usage_date between ($__timeFrom()::timestamptz at time zone 'Asia/Seoul')::date and ($__timeTo()::timestamptz at time zone 'Asia/Seoul')::date)
+        select round(((select coalesce(sum(spend_usd), 0) from grafana.openrouter_cost_daily where ${local.finops_utc_days})
+                    + (select coalesce(sum(cost_usd), 0) from grafana.google_cost_daily where ${local.finops_kst_days})
+                    + (select coalesce(sum(est_cost_usd), 0) from grafana.higgsfield_cost_daily where ${local.finops_kst_days}))
                     / nullif((select count(distinct session_id) from grafana.story_events
                               where event_name = 'STORY_STARTED' and traffic_type = 'BETA' and $__timeFilter(occurred_at)), 0), 3) as "1회당"
       SQL
@@ -141,6 +147,70 @@ locals {
       sql         = "select provider as \"서비스\", coalesce(usd_per_month::text, '입력 필요') as \"달러/월\", note as \"메모\" from grafana.finops_fixed_monthly order by 1"
       pos         = { x = 15, y = 21, w = 9, h = 5 }
     }
+    o_per_read = {
+      title       = "완독 1편당 이용 비용"
+      description = "기간 안 (OpenRouter + 구글 + Higgsfield 삽화 추정) ÷ 완독 편수. 완독 1편 = 통계 세션·동화 버전·한국 날짜로 한 번만 센 완주(운영 전체, 팀 QA 포함). 완주 못 한 체험과 개발 서버·디스코드 봇의 LLM 사용도 분자에 들어가 실제보다 크게(상한으로) 나온다."
+      type        = "stat"
+      sql         = <<-SQL
+        select round(((select coalesce(sum(spend_usd), 0) from grafana.openrouter_cost_daily where ${local.finops_utc_days})
+                    + (select coalesce(sum(cost_usd), 0) from grafana.google_cost_daily where ${local.finops_kst_days})
+                    + (select coalesce(sum(est_cost_usd), 0) from grafana.higgsfield_cost_daily where ${local.finops_kst_days}))
+                    / nullif((select ${local.finops_reads} from grafana.story_events where event_name = 'STORY_COMPLETED' and $__timeFilter(occurred_at)), 0), 3) as "완독 1편당",
+               (select ${local.finops_reads} from grafana.story_events where event_name = 'STORY_COMPLETED' and $__timeFilter(occurred_at)) as "완독 편수"
+      SQL
+      overrides   = [{ matcher = { id = "byName", options = "완독 1편당" }, properties = [{ id = "unit", value = "currencyUSD" }, { id = "decimals", value = 3 }, { id = "noValue", value = "-" }] }]
+      options     = local.this_vs_prev
+      pos         = { x = 0, y = 30, w = 6, h = 7 }
+    }
+    p_per_read_items = {
+      title       = "완독 1편당 이용 비용 (항목별)"
+      description = "나눠 계산 = 항목별 기간 비용 ÷ 완독 편수(운영 전체). 실측 = 실제 이용자(BETA) 완독 세션에서 큐돌이가 실제로 말한 음성 길이 ÷ 그 완독 편수 × 단가표 단가. LLM과 그림은 호출이 세션에 이어져 있지 않아 실측이 없다."
+      type        = "table"
+      sql         = <<-SQL
+        with r as (
+          select ${local.finops_reads} as n
+          from grafana.story_events where event_name = 'STORY_COMPLETED' and $__timeFilter(occurred_at)),
+        b as (
+          select session_id, ${local.finops_reads} as n
+          from grafana.story_events where event_name = 'STORY_COMPLETED' and traffic_type = 'BETA' and $__timeFilter(occurred_at)
+          group by 1),
+        v as (
+          select sum(e.audio_ms) / 1000.0 / nullif((select sum(n) from b), 0) as secs
+          from grafana.story_events e
+          where e.event_name = 'DIALOGUE_STEP' and e.turn_kind = 'VOICE_DONE' and $__timeFilter(e.occurred_at)
+            and e.session_id in (select session_id from b)),
+        c as (
+          select '1 대화·리포트 분석 LLM (OpenRouter)' as item,
+                 (select coalesce(sum(spend_usd), 0) from grafana.openrouter_cost_daily where ${local.finops_utc_days}) as cost,
+                 null::numeric as measured, null::numeric as secs,
+                 '키 하나를 개발 서버·디스코드 봇과 같이 써서 크게 나온다' as note
+          union all
+          select '2 큐돌이 음성 (구글)',
+                 (select coalesce(sum(cost_usd), 0) from grafana.google_cost_daily where ${local.finops_kst_days}),
+                 (select v.secs * p.usd_per_unit from v, grafana.finops_unit_price p where p.provider = 'gemini-tts' and p.unit = 'audio_second'),
+                 (select v.secs from v),
+                 '나눠 계산은 구글 청구액 전체(낭독 다시 만들기 포함)'
+          union all
+          select '3 독후활동 그림 (Higgsfield, 추정)',
+                 (select coalesce(sum(est_cost_usd), 0) from grafana.higgsfield_cost_daily where ${local.finops_kst_days}),
+                 null, null,
+                 '그린 장수 × 장당 추정 단가'
+        )
+        select item as "항목", round(cost, 2) as "기간 비용", round(cost / nullif(r.n, 0), 3) as "완독 1편당 (나눠 계산)",
+               round(measured, 4) as "완독 1편당 (실측)", round(secs, 0) as "실측 음성 길이(초)", note as "참고"
+        from c, r
+        union all
+        select '합계', round(sum(cost), 2), round(sum(cost) / nullif(max(r.n), 0), 3), null, null, '완독 ' || max(r.n) || '편 기준'
+        from c, r
+        order by 1
+      SQL
+      overrides = [
+        { matcher = { id = "byRegexp", options = "^(기간 비용|완독 1편당 \\(나눠 계산\\))$" }, properties = [{ id = "unit", value = "currencyUSD" }, { id = "decimals", value = 3 }, { id = "noValue", value = "-" }] },
+        { matcher = { id = "byName", options = "완독 1편당 (실측)" }, properties = [{ id = "unit", value = "currencyUSD" }, { id = "decimals", value = 4 }, { id = "noValue", value = "-" }] },
+        { matcher = { id = "byName", options = "실측 음성 길이(초)" }, properties = [{ id = "noValue", value = "-" }] },
+      ]
+      pos = { x = 6, y = 30, w = 18, h = 7 }
+    }
   }
 }
 
@@ -150,12 +220,18 @@ resource "grafana_dashboard" "finops" {
   config_json = jsonencode({
     uid           = "qstory-finops"
     title         = "Q-Story 비용"
-    description   = "AI 서비스 비용 - OpenRouter 잔액·이번 달·월말 예상, 구글(큐돌이 음성) 청구액과 음성 길이, 체험 1회당 비용."
+    description   = "AI 서비스 비용 - OpenRouter 잔액·이번 달·월말 예상, 구글(큐돌이 음성) 청구액과 음성 길이, 체험 1회당 비용, 완독 1편당 이용 비용."
     tags          = ["qstory", "finops", "cost"]
     timezone      = "Asia/Seoul"
     schemaVersion = 39
     time          = { from = "now-30d", to = "now" }
-    panels = [for index, key in keys(local.finops_queries) : {
+    panels = concat([{
+      id      = 100
+      type    = "text"
+      title   = "동화 제작 비용"
+      gridPos = { x = 0, y = 26, w = 24, h = 4 }
+      options = { mode = "markdown", content = local.finops_production_notice }
+      }], [for index, key in keys(local.finops_queries) : {
       id          = index + 1
       type        = local.finops_queries[key].type
       title       = local.finops_queries[key].title
@@ -175,6 +251,6 @@ resource "grafana_dashboard" "finops" {
         format     = try(local.finops_queries[key].format, "table")
         rawSql     = local.finops_queries[key].sql
       }]
-    }]
+    }])
   })
 }

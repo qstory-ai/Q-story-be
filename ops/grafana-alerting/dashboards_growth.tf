@@ -9,21 +9,29 @@
 # (GA_PROPERTY_ID에 쉼표로). 화면(surface)은 호스트로 나눈다.
 
 locals {
+  # 통계 시작 시각(12-22 기획 요청). 그 전 기록은 체험 흐름·문항이 달라 섞지 않는다 - 기간을 더 앞으로 넓혀도 이 날부터만 센다.
+  # 사용자 응답 대시보드(dashboards_responses.tf)도 같은 값을 쓴다. GA는 한국 날짜 열이라 stats_from_date로 자른다.
+  stats_from      = "'2026-12-22 00:00:00+09'::timestamptz"
+  stats_from_date = "date '2026-12-22'"
+  # 대시보드 기본 기간 시작(12-22 00:00 KST를 UTC로).
+  stats_default_from = "2026-12-21T15:00:00.000Z"
   # GA 날짜 열(date) 기간 필터 - 대시보드 기간을 한국 날짜로 바꿔 자른다.
-  ga_days = "metric_date between ($__timeFrom()::timestamptz at time zone 'Asia/Seoul')::date and ($__timeTo()::timestamptz at time zone 'Asia/Seoul')::date and traffic_type = '$traffic_type'"
+  ga_days = "metric_date between ($__timeFrom()::timestamptz at time zone 'Asia/Seoul')::date and ($__timeTo()::timestamptz at time zone 'Asia/Seoul')::date and metric_date >= ${local.stats_from_date} and traffic_type = '$traffic_type'"
   ga_time = "(metric_date::timestamp at time zone 'Asia/Seoul')"
   # 직전 같은 길이 기간(한국 날짜). prev_from은 dashboards_responses.tf.
-  ga_prev_days = "metric_date >= (${local.prev_from} at time zone 'Asia/Seoul')::date and metric_date < ($__timeFrom()::timestamptz at time zone 'Asia/Seoul')::date and traffic_type = '$traffic_type'"
-  # 우리 DB 계정 - BETA는 테스트가 아닌 계정, QA·DEV는 테스트 계정(grafana.looks_like_test, db/schema/093).
-  account_kind = "(('$traffic_type' = 'BETA') = not is_test)"
+  ga_prev_days = "metric_date >= (${local.prev_from} at time zone 'Asia/Seoul')::date and metric_date < ($__timeFrom()::timestamptz at time zone 'Asia/Seoul')::date and metric_date >= ${local.stats_from_date} and traffic_type = '$traffic_type'"
+  # 우리 DB 계정 - BETA는 테스트가 아닌 계정, QA·DEV는 테스트 계정(grafana.looks_like_test, db/schema/093). 12-22부터만 센다.
+  account_kind = "(('$traffic_type' = 'BETA') = not is_test) and created_at >= ${local.stats_from}"
+  # 우리 DB 베타 이벤트 - 트래픽 변수와 통계 시작 시각. traffic_type은 팀 내부 세션을 QA로 고친 값이다(db/schema/182).
+  db_events = "traffic_type = '$traffic_type' and $__timeFilter(occurred_at) and occurred_at >= ${local.stats_from}"
   # 퍼널 표 - 수는 막대로, 비율은 %로.
   funnel_overrides = [
     { matcher = { id = "byRegexp", options = "^(수|세션)$" }, properties = [{ id = "custom.cellOptions", value = { type = "gauge", mode = "basic" } }] },
-    { matcher = { id = "byName", options = "이전 단계 대비 %" }, properties = [{ id = "unit", value = "percent" }, { id = "noValue", value = "-" }] },
+    { matcher = { id = "byName", options = "전환율 %" }, properties = [{ id = "unit", value = "percent" }, { id = "noValue", value = "-" }] },
   ]
 
   growth_rows = {
-    r1 = { title = "한눈에 (GA4) - 이번 기간과 직전 같은 길이 기간", y = 0 }
+    r1 = { title = "한눈에 (GA4) - 이번 기간과 직전 같은 길이 기간 (12/22 전은 세지 않음)", y = 0 }
     r2 = { title = "가입·로그인 (우리 DB)", y = 6 }
     r3 = { title = "전환 단계", y = 15 }
     r4 = { title = "유입 경로", y = 25 }
@@ -61,10 +69,19 @@ locals {
       pos         = { x = 8, y = 1, w = 4, h = 5 }
     }
     k4_cta_rate = {
-      title       = "랜딩 CTA 클릭률"
-      description = "랜딩 세션 중 '체험하기' 등 CTA를 누른 비율(클릭 수 ÷ 랜딩 세션)."
+      title       = "랜딩 CTA 전환율 (같은 사람)"
+      description = "우리 DB 기준. 랜딩을 연 통계 세션 중 '체험하기' 등 CTA까지 누른 세션 비율이라 100%를 넘지 않는다(GA는 클릭 수라 한 사람이 여러 번 누르면 여러 번 센다)."
       type        = "stat"
-      sql         = "select (select round(100.0 * (select sum(event_count) from grafana.ga_daily_events where event_name = 'cta_click' and surface = '랜딩' and ${local.ga_days}) / nullif(sum(sessions), 0), 0) from grafana.ga_daily_traffic where surface = '랜딩' and ${local.ga_days}) as \"이번 기간\", (select round(100.0 * (select sum(event_count) from grafana.ga_daily_events where event_name = 'cta_click' and surface = '랜딩' and ${local.ga_prev_days}) / nullif(sum(sessions), 0), 0) from grafana.ga_daily_traffic where surface = '랜딩' and ${local.ga_prev_days}) as \"직전 기간\""
+      sql         = <<-SQL
+        select (select round(100.0 * count(*) filter (where cta) / nullif(count(*), 0), 0) from (
+                  select session_id, bool_or(event_name = 'LANDING_CTA_CLICK') as cta from grafana.funnel_events
+                  where ${local.db_events} group by 1 having bool_or(event_name = 'LANDING_VIEW')) x) as "이번 기간",
+               (select round(100.0 * count(*) filter (where cta) / nullif(count(*), 0), 0) from (
+                  select session_id, bool_or(event_name = 'LANDING_CTA_CLICK') as cta from grafana.funnel_events
+                  where traffic_type = '$traffic_type' and occurred_at >= ${local.prev_from} and occurred_at < $__timeFrom()::timestamptz
+                    and occurred_at >= ${local.stats_from}
+                  group by 1 having bool_or(event_name = 'LANDING_VIEW')) x) as "직전 기간"
+      SQL
       options     = local.this_vs_prev
       defaults    = { noValue = "-", unit = "percent" }
       pos         = { x = 12, y = 1, w = 4, h = 5 }
@@ -127,7 +144,7 @@ locals {
     }
     f1_ga_funnel = {
       title       = "전환 단계 (GA4)"
-      description = "방문 세션은 세션 수, 나머지는 이벤트 수. 이전 단계 대비 = 바로 위 단계 수 대비 비율."
+      description = "방문 세션은 세션 수, 나머지는 이벤트 수(같은 사람이 여러 번 누르면 여러 번 센다). 그래서 단계끼리 나눈 비율은 내지 않는다. 같은 사람 기준 전환율은 옆 '우리 DB' 표에서 본다."
       type        = "table"
       sql         = <<-SQL
         with s as (
@@ -138,37 +155,45 @@ locals {
           union all select '5 완주', sum(event_count) from grafana.ga_daily_events where event_name = 'story_complete' and ${local.ga_days}
           union all select '6 리포트 열기', sum(event_count) from grafana.ga_daily_events where event_name = 'report_open' and ${local.ga_days}
           union all select '7 가입', sum(event_count) from grafana.ga_daily_events where event_name = 'sign_up' and ${local.ga_days})
-        select step as "단계", coalesce(n, 0) as "수", round(100.0 * n / nullif(lag(n) over (order by step), 0), 0) as "이전 단계 대비 %" from s order by step
+        select step as "단계", coalesce(n, 0) as "수" from s order by step
       SQL
       overrides   = local.funnel_overrides
       pos         = { x = 0, y = 16, w = 12, h = 9 }
     }
     f2_db_funnel = {
-      title       = "전환 단계 (우리 DB, 세션)"
-      description = "운영 DB 베타 이벤트 기준 단계별 세션 수. 랜딩과 데모가 다른 세션으로 잡히는 경우가 있어 뒤 단계가 앞 단계보다 클 수 있다."
+      title       = "전환 단계 (우리 DB, 같은 사람 기준)"
+      description = "통계 세션 id(브라우저마다 하나, 랜딩에서 데모로 넘어갈 때 그대로 이어짐) 기준. 전환율 = 기준 단계까지 온 세션 중 이 단계까지 간 세션 비율이라 100%를 넘지 않는다. 세션 = 이 단계에 닿은 전체 세션(데모에 바로 들어온 사람 포함). 큐돌이 대화를 거치지 않고 끝까지 읽는 경우가 있어 완주·대화는 둘 다 데모 시작 기준. 팀원이 ?traffic_type=qa로 한 번이라도 연 브라우저와 QA·테스트 계정 세션은 QA로 빠진다(db/schema/182)."
       type        = "table"
       sql         = <<-SQL
-        with s as (
-          select step, count(distinct session_id) as n from (
-            select session_id, case
-                when event_name = 'LANDING_VIEW' then '1 랜딩 방문'
-                when event_name = 'LANDING_CTA_CLICK' then '2 랜딩 CTA'
-                when event_name = 'STORY_STARTED' then '3 데모 시작'
-                when event_name = 'DIALOGUE_STEP' then '4 큐돌이 대화'
-                when event_name = 'STORY_COMPLETED' then '5 완주'
-                when event_name in ('PARENT_REPORT_OPENED', 'REPORT_VIEWED') then '6 리포트 열기'
-                when event_name = 'SIGNUP_COMPLETED' then '7 가입'
-              end as step
-            from grafana.funnel_events where traffic_type = '$traffic_type' and $__timeFilter(occurred_at)) f
-          where step is not null group by step)
-        select step as "단계", n as "세션", round(100.0 * n / nullif(lag(n) over (order by step), 0), 0) as "이전 단계 대비 %" from s order by step
+        with p as (
+          select session_id,
+                 bool_or(event_name = 'LANDING_VIEW') as lv,
+                 bool_or(event_name = 'LANDING_CTA_CLICK') as cta,
+                 bool_or(event_name = 'STORY_STARTED') as st,
+                 bool_or(event_name = 'DIALOGUE_STEP') as dl,
+                 bool_or(event_name = 'STORY_COMPLETED') as co,
+                 bool_or(event_name in ('PARENT_REPORT_OPENED', 'REPORT_VIEWED')) as rp,
+                 bool_or(event_name = 'SIGNUP_COMPLETED') as su
+          from grafana.funnel_events where ${local.db_events}
+          group by 1),
+        s as (
+          select '1 랜딩 방문' as step, count(*) filter (where lv) as n, null::text as base, null::bigint as base_n, null::bigint as kept from p
+          union all select '2 랜딩 CTA', count(*) filter (where cta), '1 랜딩 방문', count(*) filter (where lv), count(*) filter (where lv and cta) from p
+          union all select '3 데모 시작', count(*) filter (where st), '2 랜딩 CTA', count(*) filter (where cta), count(*) filter (where cta and st) from p
+          union all select '4 큐돌이 대화', count(*) filter (where dl), '3 데모 시작', count(*) filter (where st), count(*) filter (where st and dl) from p
+          union all select '5 완주', count(*) filter (where co), '3 데모 시작', count(*) filter (where st), count(*) filter (where st and co) from p
+          union all select '6 리포트 열기', count(*) filter (where rp), '5 완주', count(*) filter (where co), count(*) filter (where co and rp) from p
+          union all select '7 가입', count(*) filter (where su), '5 완주', count(*) filter (where co), count(*) filter (where co and su) from p)
+        select step as "단계", n as "세션", base as "기준 단계", base_n as "기준 세션", kept as "이어진 세션",
+               round(100.0 * kept / nullif(base_n, 0), 0) as "전환율 %"
+        from s order by step
       SQL
       overrides   = local.funnel_overrides
       pos         = { x = 12, y = 16, w = 12, h = 9 }
     }
     c1_channels = {
       title       = "유입 경로별 성과"
-      description = "GA4. 세션당 이야기 시작 = 이야기 시작 ÷ 세션. '앱 안 이동'은 앱 안 링크가 유입으로 잘못 잡힌 것(10/24 고침, 그 전 기록에 남아 있음)."
+      description = "GA4. 세션당 이야기 시작 = 이야기 시작 이벤트 수 ÷ 세션(한 세션에서 여러 번 시작하면 1을 넘는다). '앱 안 이동'은 앱 안 링크가 유입으로 잘못 잡힌 것(10/24 고침, 그 전 기록에 남아 있음)."
       type        = "table"
       sql         = <<-SQL
         with t as (
@@ -183,8 +208,8 @@ locals {
                  sum(event_count) filter (where event_name = 'launch_notify_submit') as ln
           from grafana.ga_daily_events where ${local.ga_days} group by 1)
         select channel as "경로", coalesce(s, 0) as "세션", round(100.0 * e / nullif(s, 0), 0) as "참여율 %", coalesce(nu, 0) as "신규",
-               coalesce(cta, 0) as "CTA", coalesce(st, 0) as "이야기 시작", round(100.0 * st / nullif(s, 0), 0) as "세션당 이야기 시작 %",
-               coalesce(co, 0) as "완주", coalesce(su, 0) as "가입", coalesce(ln, 0) as "출시 알림"
+               coalesce(cta, 0) as "CTA", coalesce(st, 0) as "이야기 시작", round(st::numeric / nullif(s, 0), 2) as "세션당 이야기 시작",
+               coalesce(co, 0) as "완주", coalesce(su, 0) as "가입", coalesce(ln, 0) as "체험 신청"
         from t full join ev using (channel) order by 2 desc
       SQL
       pos         = { x = 0, y = 26, w = 24, h = 8 }
@@ -211,7 +236,7 @@ locals {
       description = "GA4 하루 건수."
       type        = "timeseries"
       format      = "time_series"
-      sql         = "select ${local.ga_time} as time, case event_name when 'cta_click' then 'CTA 클릭' when 'story_start' then '이야기 시작' when 'gretel_open' then '큐돌이 대화' when 'story_complete' then '완주' when 'report_open' then '리포트 열기' when 'sign_up' then '가입' when 'launch_notify_submit' then '출시 알림' end as metric, sum(event_count) as value from grafana.ga_daily_events where event_name in ('cta_click', 'story_start', 'gretel_open', 'story_complete', 'report_open', 'sign_up', 'launch_notify_submit') and ${local.ga_days} group by 1, 2 order by 1"
+      sql         = "select ${local.ga_time} as time, case event_name when 'cta_click' then 'CTA 클릭' when 'story_start' then '이야기 시작' when 'gretel_open' then '큐돌이 대화' when 'story_complete' then '완주' when 'report_open' then '리포트 열기' when 'sign_up' then '가입' when 'launch_notify_submit' then '체험 신청' end as metric, sum(event_count) as value from grafana.ga_daily_events where event_name in ('cta_click', 'story_start', 'gretel_open', 'story_complete', 'report_open', 'sign_up', 'launch_notify_submit') and ${local.ga_days} group by 1, 2 order by 1"
       pos         = { x = 12, y = 81, w = 12, h = 8 }
     }
     t1_daily_traffic = {
@@ -242,7 +267,7 @@ locals {
           from grafana.ga_daily_events where ${local.ga_days} group by 1, 2, 3)
         select s as "소스", m as "매체", c as "캠페인", coalesce(t.sessions, 0) as "세션", coalesce(t.engaged, 0) as "참여 세션",
                coalesce(e.cta, 0) as "CTA", coalesce(e.starts, 0) as "이야기 시작", coalesce(e.completes, 0) as "완주",
-               coalesce(e.signups, 0) as "가입", coalesce(e.notify, 0) as "출시 알림"
+               coalesce(e.signups, 0) as "가입", coalesce(e.notify, 0) as "체험 신청"
         from t full join e using (s, m, c)
         order by coalesce(t.sessions, 0) desc limit 50
       SQL
@@ -285,7 +310,7 @@ locals {
                count(distinct session_id) filter (where event_name = 'STORY_COMPLETED') as "완주",
                count(distinct session_id) filter (where event_name in ('PARENT_REPORT_OPENED', 'REPORT_VIEWED')) as "리포트 열기"
         from grafana.funnel_events
-        where traffic_type = '$traffic_type' and $__timeFilter(occurred_at)
+        where ${local.db_events}
         group by 1, 2, 3 order by 4 desc, 6 desc limit 50
       SQL
       pos         = { x = 8, y = 52, w = 16, h = 9 }
@@ -330,13 +355,13 @@ locals {
                  count(distinct e.session_id) filter (where e.event_name = 'STORY_COMPLETED') as completes,
                  count(distinct e.session_id) filter (where e.event_name in ('PARENT_REPORT_OPENED', 'REPORT_VIEWED')) as reports
           from grafana.funnel_events e left join m on m.src = lower(e.utm_source)
-          where e.traffic_type = '$traffic_type' and $__timeFilter(e.occurred_at)
+          where e.traffic_type = '$traffic_type' and $__timeFilter(e.occurred_at) and e.occurred_at >= ${local.stats_from}
           group by 1),
         s as (
           select coalesce(m.channel, case when c.utm_source in ('(직접)', '(기록 전 가입)') then '(utm 없음)' else '기타: ' || c.utm_source end) as channel,
                  count(*) as signups, count(*) filter (where c.completed_stories >= 1) as read1, sum(c.paid_amount) as paid
           from grafana.signup_channels c left join m on m.src = lower(c.utm_source)
-          where $__timeFilter(c.created_at) and ${local.account_kind}
+          where $__timeFilter(c.created_at) and c.created_at >= ${local.stats_from} and (('$traffic_type' = 'BETA') = not c.is_test)
           group by 1)
         select channel as "채널", coalesce(f.landing, 0) as "랜딩 방문", coalesce(f.starts, 0) as "체험 시작",
                coalesce(f.completes, 0) as "완주", coalesce(f.reports, 0) as "리포트 열기",
@@ -355,7 +380,7 @@ locals {
         select coalesce(nullif(trim(discovery_source), ''), '(응답 없음)') as "답한 경로", count(*) as "체험 신청",
                count(*) filter (where user_id is not null) as "가입으로 이어짐"
         from grafana.trial_signups
-        where $__timeFilter(created_at) and (('$traffic_type' = 'BETA') = not is_test)
+        where $__timeFilter(created_at) and created_at >= ${local.stats_from} and (('$traffic_type' = 'BETA') = not is_test)
         group by 1 order by 2 desc limit 20
       SQL
       pos         = { x = 16, y = 70, w = 8, h = 10 }
@@ -432,11 +457,11 @@ resource "grafana_dashboard" "growth" {
   config_json = jsonencode({
     uid           = "qstory-growth"
     title         = "Q-Story 유입 → 전환"
-    description   = "GA4 유입·전환(직전 기간 비교), 가입·로그인, 경로별 성과, 요일, QR·캠페인, 화면·기기."
+    description   = "GA4 유입·전환(직전 기간 비교), 가입·로그인, 경로별 성과, 요일, QR·캠페인, 화면·기기. 2026-12-22(KST)부터 센다. 팀원은 기기·브라우저마다 qstory.ai.kr/?traffic_type=qa, demo.qstory.ai.kr/?traffic_type=qa를 한 번씩 열어 두면 그 브라우저 기록이 QA로 빠진다."
     tags          = ["qstory", "growth", "ga4"]
     timezone      = "Asia/Seoul"
     schemaVersion = 39
-    time          = { from = "now-30d", to = "now" }
+    time          = { from = local.stats_default_from, to = "now" }
     templating = {
       list = [{
         name    = "traffic_type"
