@@ -98,16 +98,37 @@ select
     s.interview_participation
 from public.completion_surveys s;
 
+-- 180(겨울 사전신청 유입 경로) 뷰도 같은 기준으로 맞춘다. 칸 순서·타입은 180 그대로다.
+create or replace view grafana.winter_prereg_entries as
+select
+    e.occurred_at,
+    e.event_name,
+    e.source,
+    e.session_id,
+    s.user_id,
+    st.traffic_type,
+    coalesce(
+        nullif(e.metadata ->> 'entry_from', ''),
+        case when coalesce(e.metadata ->> 'utm_source', s.utm_source) is not null then 'utm' end,
+        'direct') as entry_from,
+    coalesce(e.metadata ->> 'utm_source', s.utm_source) as utm_source,
+    coalesce(e.metadata ->> 'utm_medium', s.utm_medium) as utm_medium,
+    coalesce(e.metadata ->> 'utm_campaign', s.utm_campaign) as utm_campaign
+from public.story_events e
+join public.story_sessions s on s.id = e.session_id
+join grafana.session_traffic st on st.session_id = e.session_id
+where e.event_name in ('WINTER_PREREG_VIEW', 'WINTER_PREREG_SUBMITTED');
+
 do $$
 begin
     if exists (select 1 from pg_roles where rolname = 'anon') then
-        execute 'revoke all on grafana.session_traffic, grafana.funnel_events, grafana.story_events, grafana.survey_answers from anon';
+        execute 'revoke all on grafana.session_traffic, grafana.funnel_events, grafana.story_events, grafana.survey_answers, grafana.winter_prereg_entries from anon';
     end if;
     if exists (select 1 from pg_roles where rolname = 'authenticated') then
-        execute 'revoke all on grafana.session_traffic, grafana.funnel_events, grafana.story_events, grafana.survey_answers from authenticated';
+        execute 'revoke all on grafana.session_traffic, grafana.funnel_events, grafana.story_events, grafana.survey_answers, grafana.winter_prereg_entries from authenticated';
     end if;
     if exists (select 1 from pg_roles where rolname = 'grafana_reader') then
-        execute 'grant select on grafana.session_traffic, grafana.funnel_events, grafana.story_events, grafana.survey_answers to grafana_reader';
+        execute 'grant select on grafana.session_traffic, grafana.funnel_events, grafana.story_events, grafana.survey_answers, grafana.winter_prereg_entries to grafana_reader';
     end if;
 end
 $$;
