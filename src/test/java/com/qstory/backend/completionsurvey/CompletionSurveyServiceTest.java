@@ -278,11 +278,12 @@ class CompletionSurveyServiceTest {
 
     @Test
     void shortFormGuardianOnlySkipsChildQuestions() {
-        // 보호자만 둘러본 경우 아이 문항(나이·즐거움·도움)은 보내도 저장하지 않고, 안 보내도 통과한다.
+        // 보호자만 둘러본 경우 아이 문항(즐거움·도움)은 보내도 저장하지 않고, 안 보내도 통과한다.
+        // 아이 연령은 12-22부터 두 갈래 공통이라 저장한다.
         service.submit(shortForm("GUARDIAN_ONLY", "7세", "보통이에요", null, null, null, "NO", null, null));
         var answer = saved();
         assertEquals("GUARDIAN_ONLY", answer.getExperiencedBy());
-        assertNull(answer.getChildAgeBand());
+        assertEquals("7세", answer.getChildAgeBand());
         assertNull(answer.getChildEnjoyment());
         assertNull(answer.getHelpNeeded());
         assertEquals("보호자 리포트", answer.getBestAspect());
@@ -354,13 +355,31 @@ class CompletionSurveyServiceTest {
     }
 
     @Test
-    void shortFormKeepsInterviewNameOnlyWhenOptedIn() {
+    void shortFormKeepsGuardianNameWithOrWithoutInterview() {
+        // 12-22: 성함은 설문 첫머리 공통 문항이라 인터뷰를 신청하지 않아도 저장한다.
         var yes = shortForm("CHILD", "5세", "보통이에요", "YES", "010-0000-0000", true);
         service.submit(withName(yes, "  김보호  "));
         assertEquals("김보호", saved().getInterviewName());
         org.mockito.Mockito.clearInvocations(repository);
-        service.submit(withName(shortForm("CHILD", "5세", "보통이에요", "NO", null, null), "김보호"));
-        assertEquals(null, saved().getInterviewName());
+        service.submit(withName(shortForm("GUARDIAN_ONLY", "6세", null, null, null, null, "NO", null, null), "김보호"));
+        assertEquals("김보호", saved().getInterviewName());
+        org.mockito.Mockito.clearInvocations(repository);
+        // 예전 앱은 성함을 보내지 않는다.
+        service.submit(shortForm("CHILD", "5세", "보통이에요", "NO", null, null));
+        assertNull(saved().getInterviewName());
+    }
+
+    @Test
+    void shortFormAcceptsDesignAnswersFrom1222() {
+        // 2921:2418 선택지. 음성 인식과 AI 답변이 나뉘고, 5번에 "잘 모르겠어요"가 생겼다. 목록 검사 없이 글자 수만 본다.
+        service.submit(new CompletionSurveySubmission("SLEEP", "6세", null, null, "혼자서 이용했어요", null,
+                List.of("음성 인식", "AI 답변"), null, "아이가 동화를 몰입감 있게 즐기는 모습", null, "잘 모르겠어요",
+                null, null, null, null, null, null, "NO", null, null, null, "CHILD", "SHORT_V1", "즐거워했어요", null, null, "김보호"));
+        var answer = saved();
+        assertEquals(List.of("음성 인식", "AI 답변"), answer.getDisruptions());
+        assertEquals("아이가 동화를 몰입감 있게 즐기는 모습", answer.getBestAspect());
+        assertEquals("잘 모르겠어요", answer.getRetryInterest());
+        assertEquals("김보호", answer.getInterviewName());
     }
 
     private static CompletionSurveySubmission withName(CompletionSurveySubmission b, String name) {

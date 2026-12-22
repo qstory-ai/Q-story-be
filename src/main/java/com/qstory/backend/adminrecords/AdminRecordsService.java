@@ -42,7 +42,7 @@ public class AdminRecordsService {
             order by created_at desc""".formatted(DAY.formatted("created_at"), REAL);
 
     private static final String SURVEYS = """
-            select %s as "시각", interview as "인터뷰", phone as "전화", email as "이메일",
+            select %s as "시각", interview_name as "보호자 성함", interview as "인터뷰", phone as "전화", email as "이메일",
                    experienced_by as "누가", child_age_band as "아이 나이", enjoyment as "즐거움", help_needed as "도움",
                    best_aspect as "가장 좋았던 점", disruptions as "불편", top_priority as "개선 의견", retry_interest as "다음 이용",
                    one_line_review as "한 문장 소개", review_usage_consent as "소개 공개",
