@@ -66,6 +66,7 @@ public class AdminRecordsService {
     private static final String TRIAL_SIGNUPS = """
             select %s as "신청일", parent_name as "신청 이름", email as "신청 이메일", phone as "전화",
                    child_age as "아이 나이", discovery_source as "알게 된 경로",
+                   case when wants_contact then '신청' else '-' end as "출시 알림 신청",
                    case when tried_demo then '함' else '-' end as "체험", link as "연결",
                    account_name as "가입 이름", account_email as "가입 이메일", %s as "가입일",
                    case when user_id is not null then children end as "아이 수", case when user_id is not null then completions end as "완독",
