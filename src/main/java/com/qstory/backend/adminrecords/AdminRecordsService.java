@@ -32,38 +32,50 @@ public class AdminRecordsService {
     private static final String MINUTE = "to_char(%s at time zone " + KST + ", 'YYYY-MM-DD HH24:MI')";
     private static final String SECOND = "to_char(%s at time zone " + KST + ", 'YYYY-MM-DD HH24:MI:SS')";
     private static final String REAL = "(not is_test or :includeTest)";
+    // 후기 첫 문항의 선택지 글로 보여 준다. survey_contacts 뷰는 '아이'·'보호자만'으로 준다.
+    private static final String EXPERIENCED_BY =
+            "case experienced_by when '아이' then '아이와 함께' when '보호자만' then '혼자 둘러봄' end";
 
+    // 칸은 가입 흐름이 받는 순서다: 유형 → 이름·이메일(인증) → 가입 방식 → 아이(보호자 아이 등록) → 마케팅 동의 → 업무 전화(원장만) → 유입.
+    // 가입 폼이나 아이 등록 항목이 바뀌면 docs/adr/2026-12-22-기록-열람-가입-후기-칸-맞추기.md의 목록을 같이 고친다.
     private static final String SIGNUPS = """
-            select %s as "가입일", role as "역할", name as "이름", email as "이메일",
-                   case when email_verified then '인증' else '-' end as "이메일 인증", marketing as "마케팅 수신", work_phone as "업무 전화",
-                   acquisition as "유입"
+            select %s as "가입일", role as "유형", name as "이름", email as "이메일",
+                   case when email_verified then '인증' else '-' end as "이메일 인증", login_method as "가입 방식",
+                   children as "아이 (출생 연월)", marketing as "마케팅 수신", work_phone as "업무 전화",
+                   acquisition as "유입 경로"
             from grafana.signup_contacts
             where created_at >= :from and %s and (marketing = '동의' or :allContacts)
             order by created_at desc""".formatted(DAY.formatted("created_at"), REAL);
 
+    // 칸은 1분 후기(SHORT_V1) 문항 순서다. FE features/completion-survey-modal/model/short-survey.ts가 기준이다.
+    // 좋았던 점·다음 이용은 갈래마다 문항이 달라도 같은 칸(best_aspect, retry_interest)에 담긴다. 즐거움·도움은 아이와 함께 한 경우만 있다.
+    // 문항이 바뀌면 docs/adr/2026-12-22-기록-열람-가입-후기-칸-맞추기.md의 목록을 같이 고친다.
     private static final String SURVEYS = """
-            select %s as "시각", coalesce(guardian_name, interview_name) as "보호자 성함",
+            select %s as "시각", %s as "체험 방식", coalesce(guardian_name, interview_name) as "보호자 성함",
+                   child_age_band as "아이 연령", enjoyment as "즐거움", help_needed as "도움",
+                   best_aspect as "좋았던 점·관심 기능", disruptions as "불편한 점", top_priority as "불편 상세·개선 의견",
+                   retry_interest as "다음 이용 의향", one_line_review as "한 줄 후기", review_usage_consent as "공개 동의",
                    interview as "인터뷰", phone as "전화", email as "이메일",
-                   experienced_by as "누가", child_age_band as "아이 나이", enjoyment as "즐거움", help_needed as "도움",
-                   best_aspect as "가장 좋았던 점", disruptions as "불편", top_priority as "개선 의견", retry_interest as "다음 이용",
-                   one_line_review as "한 문장 소개", review_usage_consent as "소개 공개",
                    case when user_id is not null then '가입' when from_trial then '체험(미가입)' else '-' end as "회원 연결",
                    account_name as "가입 이름", account_email as "가입 이메일"
             from grafana.survey_contacts
             where created_at >= :from and %s and (can_contact or :allContacts)
-            order by created_at desc""".formatted(MINUTE.formatted("created_at"), REAL);
+            order by created_at desc""".formatted(MINUTE.formatted("created_at"), EXPERIENCED_BY, REAL);
 
+    // 무료체험 앞 신청서(launch_notification_requests). 예전 이름은 출시 알림 신청이다. 화면의 "출시 알림" 탭은 같은 표라 12-22에 뺐다.
     private static final String TRIAL_SIGNUPS = """
             select %s as "신청일", parent_name as "신청 이름", email as "신청 이메일", phone as "전화",
+                   child_age as "아이 나이", discovery_source as "알게 된 경로",
                    case when tried_demo then '함' else '-' end as "체험", link as "연결",
                    account_name as "가입 이름", account_email as "가입 이메일", %s as "가입일",
-                   case when user_id is not null then children end as "아이", case when user_id is not null then completions end as "완독",
+                   case when user_id is not null then children end as "아이 수", case when user_id is not null then completions end as "완독",
                    %s as "마지막 완독", surveys as "1분 후기", same_name_parents as "같은 이름 보호자"
             from grafana.trial_signups
             where created_at >= :from and %s and (wants_contact or user_id is not null or :allContacts)
             order by user_id is null, created_at desc""".formatted(DAY.formatted("created_at"), DAY.formatted("signed_up_at"),
             DAY.formatted("last_completed_at"), REAL);
 
+    // 12-22부터 관리자 화면에서 탭을 뺐다(무료체험 신청 탭과 같은 신청서다). 예전 화면이 부를 수 있어 API는 남긴다.
     private static final String LAUNCH_REQUESTS = """
             select %s as "신청일", parent_name as "이름", phone as "전화", email as "이메일",
                    child_age as "아이 나이", gender as "성별", discovery_source as "알게 된 경로"
@@ -78,16 +90,16 @@ public class AdminRecordsService {
             where created_at >= :from and %s
             order by created_at desc""".formatted(MINUTE.formatted("created_at"), REAL);
 
-    // 12-22: 예전 양식의 몰입·리포트 점수 대신 지금 1분 후기(SHORT_V1)의 누가·즐거움을 보여 준다. 예전 답은 enjoyment가 "n점"으로 나온다.
+    // 12-22: 예전 양식의 몰입·리포트 점수 대신 지금 1분 후기(SHORT_V1)의 체험 방식·즐거움을 보여 준다. 예전 답은 enjoyment가 "n점"으로 나온다.
     private static final String REVIEWS = """
-            select %s as "날짜", experienced_by as "누가", child_age_band as "나이", enjoyment as "즐거움",
+            select %s as "날짜", %s as "체험 방식", child_age_band as "아이 연령", enjoyment as "즐거움",
                    one_line_review as "한 줄 후기", review_usage_consent as "공개 동의"
             from grafana.survey_contacts
             where coalesce(one_line_review, '') <> '' and created_at >= :from and %s
-            order by created_at desc""".formatted(DAY.formatted("created_at"), REAL);
+            order by created_at desc""".formatted(DAY.formatted("created_at"), EXPERIENCED_BY, REAL);
 
     private static final String RESPONSES = """
-            select %s as "시각", kind as "종류", summary as "내용",
+            select %s as "시각", case kind when '출시 알림 신청' then '무료체험 신청' else kind end as "종류", summary as "내용",
                    name as "이름", email as "이메일", phone as "전화", contact_consent as "연락 동의"
             from grafana.user_responses
             where occurred_at >= :from and %s

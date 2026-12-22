@@ -70,4 +70,26 @@ class AdminRecordsServiceTest {
     void everyKindHasQueryReadingGrafanaViews() {
         for (Kind kind : Kind.values()) assertThat(AdminRecordsService.sql(kind)).contains("from grafana.");
     }
+
+    @Test
+    void signupColumnsFollowSignupFlow() {
+        assertThat(AdminRecordsService.sql(Kind.SIGNUPS))
+                .contains("\"유형\"", "\"이름\"", "\"이메일\"", "\"가입 방식\"", "\"아이 (출생 연월)\"", "\"마케팅 수신\"", "\"유입 경로\"");
+    }
+
+    @Test
+    void surveyColumnsFollowShortSurveyQuestions() {
+        String sql = AdminRecordsService.sql(Kind.SURVEYS);
+        assertThat(sql).contains("'아이와 함께'", "'혼자 둘러봄'", "guardian_name", "child_age_band", "enjoyment",
+                "disruptions as \"불편한 점\"", "top_priority as \"불편 상세·개선 의견\"", "one_line_review as \"한 줄 후기\"",
+                "review_usage_consent as \"공개 동의\"", "interview as \"인터뷰\"", "phone as \"전화\"");
+        assertThat(sql.indexOf("\"체험 방식\"")).isLessThan(sql.indexOf("\"보호자 성함\""));
+        assertThat(sql.indexOf("\"불편한 점\"")).isLessThan(sql.indexOf("\"불편 상세·개선 의견\""));
+    }
+
+    @Test
+    void trialFormIsCalledFreeTrialInResponses() {
+        assertThat(AdminRecordsService.sql(Kind.RESPONSES)).contains("'무료체험 신청'");
+        assertThat(AdminRecordsService.sql(Kind.TRIAL_SIGNUPS)).contains("discovery_source as \"알게 된 경로\"");
+    }
 }
