@@ -99,6 +99,10 @@ public class CompletionSurvey {
     @Column(name = "interview_name", length = 40)
     private String interviewName;
 
+    /** SHORT_V1 공통 문항 "보호자 성함"(179). 인터뷰 신청과 상관없이 받는다. 예전 앱 답은 null. */
+    @Column(name = "guardian_name", length = 40)
+    private String guardianName;
+
     @Column(name = "interview_contact_consent")
     private Boolean interviewContactConsent;
 
