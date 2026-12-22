@@ -15,7 +15,7 @@ class WelcomeMailRendererTest {
 
     private static final String SUBJECT = "[Q-Story] 가입을 환영해요! 우리 아이 서재가 열렸어요 📚";
     private static final String LIBRARY = "href=\"https://demo.qstory.ai.kr/login?next=/library\"";
-    private static final String PROGRAM = "href=\"https://demo.qstory.ai.kr/login?next=/\"";
+    private static final String PROGRAM = "href=\"https://demo.qstory.ai.kr/login?next=/&amp;from=email\"";
     private static final String WINTER = "겨울방학 그림책 모험대 1기 · 5~7세";
     /** 티켓 제목. HTML에서는 날짜가 노란 굵은 글씨이고 시안대로 줄이 바뀐다. */
     private static final String PRE = "회원 홈에서<br>사전 신청을 시작해요.";
@@ -99,7 +99,7 @@ class WelcomeMailRendererTest {
         assertThat(mail.html()).contains(WINTER).contains(OPEN).contains(BENEFIT)
                 .contains(PROGRAM_BUTTON).contains(PROGRAM).doesNotContain(PRE)
                 .contains("광고 메일 수신 거부").contains(BUSINESS);
-        assertThat(mail.text()).contains(OPEN_TEXT).contains(PROGRAM_BUTTON + " →: https://demo.qstory.ai.kr/login?next=/\n");
+        assertThat(mail.text()).contains(OPEN_TEXT).contains(PROGRAM_BUTTON + " →: https://demo.qstory.ai.kr/login?next=/&from=email\n");
     }
 
     @Test

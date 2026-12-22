@@ -28,15 +28,30 @@ public enum EventName {
     CONSENT_SAVED(EventSource.APP),
     PLAYBACK_CONTROL(EventSource.PLAYER),
     REPORT_VIEWED(EventSource.APP),
-    REPORT_ACTION(EventSource.APP);
+    REPORT_ACTION(EventSource.APP),
+    // 겨울방학 그림책 모험대 사전 신청(12-28). 페이지를 본 것과 신청을 마친 것. 어디서 들어왔는지(entry_from)를 함께 남긴다.
+    // 신청 페이지가 앱(HOME-07)에 생길지 랜딩(/winter)에 생길지 정해지지 않아 두 곳 모두 보낼 수 있다.
+    WINTER_PREREG_VIEW(EventSource.APP, EventSource.LANDING),
+    WINTER_PREREG_SUBMITTED(EventSource.APP, EventSource.LANDING);
 
     private final EventSource requiredSource;
+    private final EventSource otherSource;
 
     EventName(EventSource requiredSource) {
+        this(requiredSource, null);
+    }
+
+    EventName(EventSource requiredSource, EventSource otherSource) {
         this.requiredSource = requiredSource;
+        this.otherSource = otherSource;
     }
 
     public EventSource requiredSource() {
         return requiredSource;
+    }
+
+    /** 이 이벤트를 이 소스가 보낼 수 있는지. 대부분 한 곳, 사전 신청 이벤트만 앱과 랜딩 두 곳. */
+    public boolean acceptsSource(EventSource source) {
+        return source != null && (source == requiredSource || source == otherSource);
     }
 }
