@@ -38,4 +38,6 @@ public record CompletionSurveySubmission(
         java.util.UUID trialId,
         String trialToken,
         /** SHORT_V1 전화 인터뷰를 신청할 때 받는 보호자 성함(12-22 검수). 누구에게 전화하는지 알려고 받는다. */
-        String interviewName) {}
+        String interviewName,
+        /** SHORT_V1 두 갈래 공통으로 묻는 보호자 성함(179, 12-22 시안 2921:2418). 예전 앱은 보내지 않는다. */
+        String guardianName) {}
