@@ -66,7 +66,7 @@ class WelcomeMailRendererTest {
     void everyEditionHasCommonCopy(Edition e) {
         var mail = render(e);
         assertThat(mail.subject()).endsWith(SUBJECT);
-        assertThat(mail.html()).contains("보호자님, 반갑습니다.").contains("우리 아이 서재,<br>이렇게 이용해 보세요.")
+        assertThat(mail.html()).contains("보호자님, 반갑습니다 😊").doesNotContain("💜").contains("우리 아이 서재,<br>이렇게 이용해 보세요.")
                 .contains("《헨젤과 그레텔》</strong>을<br>추가 결제 없이 자유롭게").contains("우리 아이 서재로 가기 →").contains(LIBRARY)
                 .contains("아이가 남긴 말로<br>대화를 이어 가요.").contains("“왜 멋진 종이 배를 타고<br>우리 집으로 가고 싶었어?”")
                 .contains("로봇 만들기").contains("꼬마 기자단").contains("동화작가")
@@ -144,20 +144,23 @@ class WelcomeMailRendererTest {
         var c = WelcomeContent.fill(Map.of("greetingTitle", "{이름}님 <b>안녕</b>", "intro", "첫 문단\n\n둘째 **강조** 문단"));
         var html = WelcomeMailRenderer.render(c, null, "민지").html();
         assertThat(html).contains("민지님 &lt;b&gt;안녕&lt;/b&gt;").doesNotContain("<b>안녕")
-                .contains("둘째 <strong style=\"color:#27222d;font-weight:800\">강조</strong> 문단");
+                .contains("둘째 <strong style=\"color:#5a5062;font-weight:800\">강조</strong> 문단");
     }
 
     @Test
     void greetingFollowsFigmaOrderAndStyles() {
         var mail = WelcomeMailRenderer.render(WelcomeContent.DEFAULTS, null, "지우");
         // 제목 → 인사 본문 → 인사 그림 → 그림 아래 본문 → 혜택 소개 순서
-        assertThat(mail.html()).containsSubsequence("보호자님, 반갑습니다.", "아이에게 책도 읽어 주고 함께 놀고 싶지만,",
+        assertThat(mail.html()).containsSubsequence("보호자님, 반갑습니다 😊", "아이에게 책도 읽어 주고 함께 놀고 싶지만,",
                 "Q-Story는 이 고민에서 시작했어요.", "cid:welcome-greeting", "아이는 큐돌이와 그림책을 읽고,",
-                "함께 나눌 이야기가 생겨요. 💜", "우리 아이 서재,<br>이렇게 이용해 보세요.");
+                "함께 나눌 이야기가 생겨요.</p>", "우리 아이 서재,<br>이렇게 이용해 보세요.");
         assertThat(mail.imageIds()).contains("greeting");
-        // 문단 일부 굵게는 진한 글씨, 줄마다 굵게로 감싼 문단은 보라색 큰 글씨
-        assertThat(mail.html()).contains("<strong style=\"color:#27222d;font-weight:800\">부모님도 가끔은 쉬어가고 싶은 날이 있잖아요.</strong>")
-                .containsPattern("font-size:18px[^>]*color:#6340c0[^>]*>부모님이 잠시 여유를 갖는 동안에도<br>아이가 즐겁게");
+        // 피그마 02 인사말(2854:1248). 문단 일부 굵게는 본문과 같은 회색 굵은 글씨, 줄마다 굵게로 감싼 문단은 보라색 큰 글씨이고
+        // 그림 아래 맺는 보라 문단은 한 단계 더 크다. 하트 이모지는 시안에서 지웠다.
+        assertThat(mail.html()).contains("<strong style=\"color:#5a5062;font-weight:800\">부모님도 가끔은 쉬어가고 싶은 날이 있잖아요.</strong>")
+                .containsPattern("font-size:18px[^>]*color:#6340c0[^>]*>부모님이 잠시 여유를 갖는 동안에도<br>아이가 즐겁게")
+                .containsPattern("font-size:20px[^>]*color:#6340c0[^>]*>함께 읽어주지 못한 날에도,<br>함께 나눌 이야기가 생겨요.</p>")
+                .doesNotContain("💜");
         assertThat(mail.text()).contains("아이는 큐돌이와 그림책을 읽고,").doesNotContain("**");
     }
 

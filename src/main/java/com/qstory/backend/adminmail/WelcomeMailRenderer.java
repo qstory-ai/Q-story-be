@@ -95,16 +95,17 @@ public final class WelcomeMailRenderer {
         x.extra(h, WHITE, "blockAfterLogo", c.blockAfterLogo(), "padding:24px 40px 0");
         x.extra(h, WHITE, "blockTop", c.blockTop(), "padding:24px 40px 0");
 
-        // 02 인사말. 가운데 정렬로 제목, 본문, 그림, 그림 아래 본문
-        cell(h, WHITE, "padding:40px 40px 0", "align=\"center\"",
+        // 02 인사말(첫 후킹 섹션). 가운데 정렬로 제목, 본문, 그림, 그림 아래 본문.
+        // 시안 간격(위 48, 사이 24, 문단 12, 아래 64)을 600px에 맞춰 줄였다. 문단 아래 여백 12px가 섹션 사이 간격에 더해진다.
+        cell(h, WHITE, "padding:44px 40px 0", "align=\"center\"",
                 "<div style=\"margin:0 0 24px;font-size:28px;line-height:38px;font-weight:800;color:" + INK
                         + ";letter-spacing:-0.4px;text-align:center\">" + inline(c.greetingTitle(), who, BRAND) + "</div>"
                         + x.greeting("intro", c.intro()));
         String greeting = slotImg(c.greetingImage(), "greeting", "엄마는 쉬고 아이는 큐돌이와 그림책을 읽어요. 큐돌아, 로봇도 꿈을 꿔?", 520, 252, "border-radius:28px");
-        if (!greeting.isEmpty()) cell(h, WHITE, "padding:8px 40px 28px", "align=\"center\"", greeting);
+        if (!greeting.isEmpty()) cell(h, WHITE, "padding:12px 40px 24px", "align=\"center\"", greeting);
         if (!c.introAfter().isBlank() || marks) cell(h, WHITE, "padding:0 40px", "align=\"center\"", x.greeting("introAfter", c.introAfter()));
         x.extra(h, WHITE, "blockAfterGreeting", c.blockAfterGreeting(), "padding:8px 40px 0");
-        cell(h, WHITE, "padding:24px 0 0", "", bleed(img("wave-yellow", "", 600, 23)));
+        cell(h, WHITE, "padding:48px 0 0", "", bleed(img("wave-yellow", "", 600, 23)));
 
         // 03 서재 이용 방법
         cell(h, YELLOW, "padding:36px 24px 0", "align=\"center\"", title(c.benefitsTitle(), who, 28, 38, "center"));
@@ -264,9 +265,13 @@ public final class WelcomeMailRenderer {
             return MailHtml.layout(MailHtml.normalize(text, who), t -> p(t, BODY, INK), CARD_INNER, marks ? field : null, BODY);
         }
 
-        /** 인사 칸. 가운데 정렬이고, 줄마다 **굵게**로 감싼 문단은 보라색 큰 글씨, 문단 일부의 **굵게**는 진한 글씨다. */
+        /**
+         * 인사 칸. 가운데 정렬이고, 줄마다 **굵게**로 감싼 문단은 보라색 큰 글씨, 문단 일부의 **굵게**는 같은 색 굵은 글씨다.
+         * 그림 아래 본문(introAfter)의 보라 문단은 섹션을 맺는 문장이라 한 단계 더 크다(시안 20px, 22.5px).
+         */
         String greeting(String field, String text) {
-            return MailHtml.layout(MailHtml.normalize(text, who), WelcomeMailRenderer::greetingPara, 520,
+            boolean closing = "introAfter".equals(field);
+            return MailHtml.layout(MailHtml.normalize(text, who), t -> greetingPara(t, closing), 520,
                     marks ? field : null, BODY + ";text-align:center");
         }
 
@@ -277,12 +282,14 @@ public final class WelcomeMailRenderer {
         }
     }
 
-    static String greetingPara(String text) {
+    /** 인사 칸 문단 하나. 문단 사이는 시안대로 12px다. closing이면 보라 문단을 한 단계 크게 쓴다. */
+    static String greetingPara(String text, boolean closing) {
         if (WelcomeStyle.wholeBold(text)) {
-            return p(text.replace("**", ""), "font-size:18px;line-height:28px;font-weight:700;color:" + BRAND
-                    + ";text-align:center;letter-spacing:-0.3px", BRAND);
+            String size = closing ? "font-size:20px;line-height:29px" : "font-size:18px;line-height:27px";
+            return p(text.replace("**", ""), size + ";font-weight:800;color:" + BRAND
+                    + ";text-align:center;letter-spacing:-0.4px;margin:0 0 12px", BRAND);
         }
-        return p(text, BODY + ";text-align:center", INK);
+        return p(text, BODY + ";text-align:center;margin:0 0 12px", TEXT);
     }
 
     /**
