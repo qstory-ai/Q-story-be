@@ -66,4 +66,31 @@ class BetaEventValidatorUtTest {
                     .isInstanceOf(ApiException.class);
         }
     }
+
+    @Test
+    void winterPreregEventsComeFromTheAppOrTheLandingWithTheirEntryRoute() throws Exception {
+        var view = validator.parse(event("winter_prereg_view", "app",
+                "{\"event_code\":\"winter-2027-1\",\"page\":\"detail\",\"entry_from\":\"email\"}"));
+        assertThat(view.eventName()).isEqualTo(EventName.WINTER_PREREG_VIEW);
+        assertThat(view.metadata()).containsEntry("entry_from", "email");
+
+        var submitted = validator.parse(event("winter_prereg_submitted", "landing",
+                "{\"event_code\":\"winter-2027-1\",\"utm_source\":\"instagram\",\"utm_campaign\":\"winter_beta\"}"));
+        assertThat(submitted.eventName()).isEqualTo(EventName.WINTER_PREREG_SUBMITTED);
+        assertThat(submitted.source()).isEqualTo(EventSource.LANDING);
+        assertThat(submitted.metadata()).containsEntry("utm_source", "instagram");
+
+        assertThatThrownBy(() -> validator.parse(event("winter_prereg_view", "player", "{\"entry_from\":\"email\"}")))
+                .isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> validator.parse(event("winter_prereg_submitted", "app", "{\"email\":\"a@b.c\"}")))
+                .isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    void entryFromIsACommonKeyButOtherAppEventsKeepTheirSource() throws Exception {
+        var entry = validator.parse(event("app_entry", "app", "{\"entry_from\":\"home_banner\"}"));
+        assertThat(entry.metadata()).containsEntry("entry_from", "home_banner");
+        assertThatThrownBy(() -> validator.parse(event("app_entry", "landing", "{}")))
+                .isInstanceOf(ApiException.class);
+    }
 }

@@ -30,7 +30,9 @@ public class BetaEventValidator {
 
     private static final Set<String> COMMON_METADATA_KEYS = Set.of(
             "app_version", "story_version", "viewport_class", "browser_family", "platform_class",
-            "traffic_type", "landing_release", "utm_source", "utm_medium", "utm_campaign", "utm_content");
+            "traffic_type", "landing_release", "utm_source", "utm_medium", "utm_campaign", "utm_content",
+            // 사전 신청 페이지로 들어온 곳(from=email|home_banner|report|landing). 랜딩은 주소의 from을 모든 이벤트에 싣는다.
+            "entry_from");
 
     private static final Set<String> LONG_TEXT_KEYS = Set.of("question_text", "question_intent");
 
@@ -61,7 +63,7 @@ public class BetaEventValidator {
         UUID sessionId = parseUuid(body.path("session_id"));
         EventName eventName = parseEnum(body.path("event_name").asText(""), EventName.class);
         EventSource source = parseEnum(body.path("source").asText(""), EventSource.class);
-        if (eventName == null || source == null || source != eventName.requiredSource()) {
+        if (eventName == null || !eventName.acceptsSource(source)) {
             throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "요청 형식이 올바르지 않아요.");
         }
         if (body.path("schema_version").asInt(-1) != 1) {
@@ -215,6 +217,9 @@ public class BetaEventValidator {
         keys.put(EventName.PLAYBACK_CONTROL, Set.of("action", "scene_id", "clip_id", "play_session_id"));
         keys.put(EventName.REPORT_VIEWED, Set.of("kind", "source", "completion_id", "viewer_role"));
         keys.put(EventName.REPORT_ACTION, Set.of("action", "kind", "completion_id"));
+        // 사전 신청. event_code는 메일 이벤트 코드(winter-2027-1). 출처는 공통 키 entry_from과 utm_*.
+        keys.put(EventName.WINTER_PREREG_VIEW, Set.of("event_code", "page"));
+        keys.put(EventName.WINTER_PREREG_SUBMITTED, Set.of("event_code", "page"));
         return Map.copyOf(keys);
     }
 }

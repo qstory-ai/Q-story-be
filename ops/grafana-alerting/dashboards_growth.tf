@@ -30,6 +30,7 @@ locals {
     r5 = { title = "QR·캠페인·홍보 채널", y = 51 }
     r6 = { title = "추이·화면", y = 80 }
     r7 = { title = "데이터 상태", y = 97 }
+    r8 = { title = "사전신청 (겨울방학 그림책 모험대)", y = 104 }
   }
 
 
@@ -396,6 +397,31 @@ locals {
       format      = "table"
       sql         = "select case property_id when '558917997' then '랜딩' when '555537619' then '웹·앱' else property_id end as \"속성\", started_at as \"시작\", status as \"결과\", start_date || ' ~ ' || end_date as \"받은 기간\", event_rows as \"이벤트 행\", traffic_rows as \"방문 행\", error as \"오류\" from grafana.ga_import_runs order by started_at desc limit 10"
       pos         = { x = 0, y = 98, w = 24, h = 6 }
+    }
+    # 사전신청 유입 경로(12-28 오픈). 키를 zz_로 시작해 기존 패널 id(키 정렬 순서)가 바뀌지 않게 맨 뒤에 둔다.
+    zz_winter_prereg_entry = {
+      title       = "사전신청 경로별 진입·신청"
+      description = "사전신청 페이지를 연 통계 세션(진입)과 신청을 마친 세션(신청)을 들어온 경로별로 센다(db/schema/180, grafana.winter_prereg_entries). 경로: email 안내 메일 버튼, home_banner 앱 홈 배너, report 완독 리포트, landing 랜딩 사전신청 버튼, utm 외부 홍보 링크(from 없이 utm만), direct 둘 다 없음. 신청 경로는 신청 순간에 남긴 값이다. 신청 계정은 로그인한 상태로 신청한 계정 수."
+      type        = "table"
+      format      = "table"
+      sql         = <<-SQL
+        select entry_from as "경로",
+               coalesce(utm_source, '') as "utm_source",
+               coalesce(utm_campaign, '') as "utm_campaign",
+               count(distinct session_id) filter (where event_name = 'WINTER_PREREG_VIEW') as "진입 세션",
+               count(distinct session_id) filter (where event_name = 'WINTER_PREREG_SUBMITTED') as "신청 세션",
+               count(distinct user_id) filter (where event_name = 'WINTER_PREREG_SUBMITTED') as "신청 계정",
+               round(100.0 * count(distinct session_id) filter (where event_name = 'WINTER_PREREG_SUBMITTED')
+                     / nullif(count(distinct session_id) filter (where event_name = 'WINTER_PREREG_VIEW'), 0), 1) as "진입 대비 신청 %"
+        from grafana.winter_prereg_entries
+        where traffic_type = '$traffic_type' and $__timeFilter(occurred_at)
+        group by 1, 2, 3
+        order by 4 desc, 5 desc limit 50
+      SQL
+      overrides = [
+        { matcher = { id = "byName", options = "진입 대비 신청 %" }, properties = [{ id = "unit", value = "percent" }, { id = "noValue", value = "-" }] },
+      ]
+      pos = { x = 0, y = 105, w = 24, h = 9 }
     }
   }
 }
