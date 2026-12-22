@@ -27,9 +27,9 @@ locals {
     r2 = { title = "가입·로그인 (우리 DB)", y = 6 }
     r3 = { title = "전환 단계", y = 15 }
     r4 = { title = "유입 경로", y = 25 }
-    r5 = { title = "QR·캠페인", y = 51 }
-    r6 = { title = "추이·화면", y = 70 }
-    r7 = { title = "데이터 상태", y = 87 }
+    r5 = { title = "QR·캠페인·홍보 채널", y = 51 }
+    r6 = { title = "추이·화면", y = 80 }
+    r7 = { title = "데이터 상태", y = 97 }
   }
 
 
@@ -211,7 +211,7 @@ locals {
       type        = "timeseries"
       format      = "time_series"
       sql         = "select ${local.ga_time} as time, case event_name when 'cta_click' then 'CTA 클릭' when 'story_start' then '이야기 시작' when 'gretel_open' then '큐돌이 대화' when 'story_complete' then '완주' when 'report_open' then '리포트 열기' when 'sign_up' then '가입' when 'launch_notify_submit' then '출시 알림' end as metric, sum(event_count) as value from grafana.ga_daily_events where event_name in ('cta_click', 'story_start', 'gretel_open', 'story_complete', 'report_open', 'sign_up', 'launch_notify_submit') and ${local.ga_days} group by 1, 2 order by 1"
-      pos         = { x = 12, y = 71, w = 12, h = 8 }
+      pos         = { x = 12, y = 81, w = 12, h = 8 }
     }
     t1_daily_traffic = {
       title       = "하루 방문자·세션"
@@ -219,7 +219,7 @@ locals {
       type        = "timeseries"
       format      = "time_series"
       sql         = "select ${local.ga_time} as time, sum(total_users) as \"방문자\", sum(new_users) as \"신규\", sum(sessions) as \"세션\", sum(engaged_sessions) as \"참여 세션\" from grafana.ga_daily_traffic where ${local.ga_days} group by 1 order by 1"
-      pos         = { x = 0, y = 71, w = 12, h = 8 }
+      pos         = { x = 0, y = 81, w = 12, h = 8 }
     }
     c4_sources = {
       title       = "유입 상세 (소스 / 매체 / 캠페인)"
@@ -307,13 +307,65 @@ locals {
       SQL
       pos         = { x = 0, y = 61, w = 24, h = 9 }
     }
+    q4_promo_channels = {
+      title       = "홍보 채널별 성과"
+      description = "홍보 링크 끝에 붙인 utm_source를 채널 이름으로 묶었다(friend 지인 소개, momcafe 맘카페, kakao_openchat 오카방, daangn 당근, instagram 인스타그램, threads 스레드, qr QR 전단). 목록에 없는 값은 '기타: 값'으로 나온다. 방문~리포트는 통계 세션 수, 가입 이후는 가입일이 기간 안인 계정 수(가입 직후 남긴 첫 유입 기준). utm 없이 온 방문은 '(utm 없음)'에 모인다."
+      type        = "table"
+      format      = "table"
+      sql         = <<-SQL
+        with m as (
+          select * from (values
+            ('friend', '지인 소개'), ('referral', '지인 소개'),
+            ('momcafe', '맘카페'), ('mom_cafe', '맘카페'),
+            ('kakao_openchat', '오카방'), ('openchat', '오카방'), ('kakao', '오카방'),
+            ('daangn', '당근'), ('karrot', '당근'),
+            ('instagram', '인스타그램'), ('ig', '인스타그램'),
+            ('threads', '스레드'), ('qr', 'QR 전단')
+          ) v(src, channel)),
+        f as (
+          select coalesce(m.channel, case when e.utm_source is null then '(utm 없음)' else '기타: ' || e.utm_source end) as channel,
+                 count(distinct e.session_id) filter (where e.event_name = 'LANDING_VIEW') as landing,
+                 count(distinct e.session_id) filter (where e.event_name = 'STORY_STARTED') as starts,
+                 count(distinct e.session_id) filter (where e.event_name = 'STORY_COMPLETED') as completes,
+                 count(distinct e.session_id) filter (where e.event_name in ('PARENT_REPORT_OPENED', 'REPORT_VIEWED')) as reports
+          from grafana.funnel_events e left join m on m.src = lower(e.utm_source)
+          where e.traffic_type = '$traffic_type' and $__timeFilter(e.occurred_at)
+          group by 1),
+        s as (
+          select coalesce(m.channel, case when c.utm_source in ('(직접)', '(기록 전 가입)') then '(utm 없음)' else '기타: ' || c.utm_source end) as channel,
+                 count(*) as signups, count(*) filter (where c.completed_stories >= 1) as read1, sum(c.paid_amount) as paid
+          from grafana.signup_channels c left join m on m.src = lower(c.utm_source)
+          where $__timeFilter(c.created_at) and ${local.account_kind}
+          group by 1)
+        select channel as "채널", coalesce(f.landing, 0) as "랜딩 방문", coalesce(f.starts, 0) as "체험 시작",
+               coalesce(f.completes, 0) as "완주", coalesce(f.reports, 0) as "리포트 열기",
+               coalesce(s.signups, 0) as "가입", coalesce(s.read1, 0) as "가입 후 완독", coalesce(s.paid, 0) as "결제액(원)"
+        from f full join s using (channel)
+        order by (channel = '(utm 없음)'), coalesce(f.landing, 0) + coalesce(s.signups, 0) desc
+      SQL
+      pos         = { x = 0, y = 70, w = 16, h = 10 }
+    }
+    q5_self_reported = {
+      title       = "체험 신청서에 답한 알게 된 경로"
+      description = "무료 체험 시작 전 신청서에서 보호자가 직접 고른 경로. utm 없이 들어온 사람도 여기에는 남는다. 가입으로 이어짐 = 같은 기기 체험이나 인증된 이메일로 계정이 찾아진 경우."
+      type        = "table"
+      format      = "table"
+      sql         = <<-SQL
+        select coalesce(nullif(trim(discovery_source), ''), '(응답 없음)') as "답한 경로", count(*) as "체험 신청",
+               count(*) filter (where user_id is not null) as "가입으로 이어짐"
+        from grafana.trial_signups
+        where $__timeFilter(created_at) and (('$traffic_type' = 'BETA') = not is_test)
+        group by 1 order by 2 desc limit 20
+      SQL
+      pos         = { x = 16, y = 70, w = 8, h = 10 }
+    }
     t3_platforms = {
       title       = "플랫폼별 하루 세션 (web / ios / android)"
       description = "GA4 사용자 속성 qs_platform. 값이 없으면 (not set)."
       type        = "timeseries"
       format      = "time_series"
       sql         = "select ${local.ga_time} as time, qs_platform as metric, sum(sessions) as value from grafana.ga_daily_traffic where ${local.ga_days} group by 1, 2 order by 1"
-      pos         = { x = 0, y = 79, w = 12, h = 8 }
+      pos         = { x = 0, y = 89, w = 12, h = 8 }
     }
     t4_surfaces = {
       title       = "랜딩 vs 앱"
@@ -335,7 +387,7 @@ locals {
                coalesce(e.cta, 0) as "CTA", coalesce(e.starts, 0) as "이야기 시작", coalesce(e.completes, 0) as "완주", coalesce(e.signups, 0) as "가입"
         from t full join e using (surface) order by 2 desc
       SQL
-      pos         = { x = 12, y = 79, w = 12, h = 8 }
+      pos         = { x = 12, y = 89, w = 12, h = 8 }
     }
     z_import_runs = {
       title       = "GA 가져오기 기록"
@@ -343,7 +395,7 @@ locals {
       type        = "table"
       format      = "table"
       sql         = "select case property_id when '558917997' then '랜딩' when '555537619' then '웹·앱' else property_id end as \"속성\", started_at as \"시작\", status as \"결과\", start_date || ' ~ ' || end_date as \"받은 기간\", event_rows as \"이벤트 행\", traffic_rows as \"방문 행\", error as \"오류\" from grafana.ga_import_runs order by started_at desc limit 10"
-      pos         = { x = 0, y = 88, w = 24, h = 6 }
+      pos         = { x = 0, y = 98, w = 24, h = 6 }
     }
   }
 }
