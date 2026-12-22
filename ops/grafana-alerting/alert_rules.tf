@@ -269,8 +269,11 @@ resource "grafana_rule_group" "backend_failures" {
       exec_err_state = "Error"
 
       # A: Loki에서 5분 윈도 카운트를 뽑는다.
+      # query_type은 Grafana가 model의 queryType을 보고 "range"로 채워 저장한다. 여기서 비워 두면 apply마다
+      # "range -> null" 변경이 잡히고 실제 상태와 계속 어긋난다. model.queryType과 같은 값으로 맞춘다.
       data {
-        ref_id = "A"
+        ref_id     = "A"
+        query_type = "range"
         relative_time_range {
           from = rule.value.range_seconds
           to   = 0
