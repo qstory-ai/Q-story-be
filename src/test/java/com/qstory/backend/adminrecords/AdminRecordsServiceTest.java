@@ -91,5 +91,6 @@ class AdminRecordsServiceTest {
     void trialFormIsCalledFreeTrialInResponses() {
         assertThat(AdminRecordsService.sql(Kind.RESPONSES)).contains("'무료체험 신청'");
         assertThat(AdminRecordsService.sql(Kind.TRIAL_SIGNUPS)).contains("discovery_source as \"알게 된 경로\"");
+        assertThat(AdminRecordsService.sql(Kind.TRIAL_SIGNUPS)).contains("as \"출시 알림 신청\"");
     }
 }
