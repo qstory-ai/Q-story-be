@@ -42,7 +42,8 @@ public class AdminRecordsService {
             order by created_at desc""".formatted(DAY.formatted("created_at"), REAL);
 
     private static final String SURVEYS = """
-            select %s as "시각", interview as "인터뷰", phone as "전화", email as "이메일",
+            select %s as "시각", coalesce(guardian_name, interview_name) as "보호자 성함",
+                   interview as "인터뷰", phone as "전화", email as "이메일",
                    experienced_by as "누가", child_age_band as "아이 나이", enjoyment as "즐거움", help_needed as "도움",
                    best_aspect as "가장 좋았던 점", disruptions as "불편", top_priority as "개선 의견", retry_interest as "다음 이용",
                    one_line_review as "한 문장 소개", review_usage_consent as "소개 공개",
@@ -77,10 +78,11 @@ public class AdminRecordsService {
             where created_at >= :from and %s
             order by created_at desc""".formatted(MINUTE.formatted("created_at"), REAL);
 
+    // 12-22: 예전 양식의 몰입·리포트 점수 대신 지금 1분 후기(SHORT_V1)의 누가·즐거움을 보여 준다. 예전 답은 enjoyment가 "n점"으로 나온다.
     private static final String REVIEWS = """
-            select %s as "날짜", child_age_band as "나이", child_engagement as "몰입",
-                   report_helpfulness as "리포트", one_line_review as "한 줄 후기", review_usage_consent as "공개 동의"
-            from grafana.survey_answers
+            select %s as "날짜", experienced_by as "누가", child_age_band as "나이", enjoyment as "즐거움",
+                   one_line_review as "한 줄 후기", review_usage_consent as "공개 동의"
+            from grafana.survey_contacts
             where coalesce(one_line_review, '') <> '' and created_at >= :from and %s
             order by created_at desc""".formatted(DAY.formatted("created_at"), REAL);
 

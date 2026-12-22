@@ -229,11 +229,12 @@ public class CompletionSurveyService {
     }
 
     /**
-     * SHORT_V1. 첫 문항 "오늘 누가 체험했나요?"에 따라 문항이 갈린다(노션 QA 카드 "보호자만 둘러봤을 때 설문", 12-12).
-     * - CHILD: 나이(선택), 1 즐거움, 2 도움, 3 가장 가치 있던 경험(best_aspect), 4 불편(복수), 5 다음 이용(retry_interest)
-     * - GUARDIAN_ONLY: 1 가장 관심 간 기능(best_aspect), 2 불편(복수), 3 아이와 이용해 볼 의향(retry_interest). 나이·즐거움·도움은 비운다
-     * - 공통: 불편을 골랐을 때 개선 의견(top_priority, 선택), 6 한 문장 소개(one_line_review, 선택),
-     *   7 한 줄 후기 사용 동의(소개를 적었을 때만 필수), 8 전화 인터뷰(YES/NO 필수)
+     * SHORT_V1. 첫 문항(아이와 함께 했는지, 혼자 둘러봤는지)에 따라 문항이 갈린다(12-22 시안 2921:2418).
+     * - 공통 머리: 보호자 성함(guardian_name), 아이 연령(child_age_band). 예전 앱은 보내지 않을 수 있어 서버는 선택으로 둔다
+     * - CHILD: 1 즐거움, 2 도움, 3 가장 가치 있던 경험(best_aspect), 4 불편(복수), 5 다음 이용(retry_interest)
+     * - GUARDIAN_ONLY: 1 가장 관심 간 기능(best_aspect), 2 불편(복수), 3 아이와 이용해 볼 의향(retry_interest). 즐거움·도움은 비운다
+     * - 공통 꼬리: 불편을 골랐을 때 개선 의견(top_priority, 선택), 한 문장 소개(one_line_review, 선택),
+     *   소개 사용 동의(소개를 적었을 때만 필수, 번호 없음), 전화 인터뷰(YES/NO 필수)
      * 3·4·5번은 "기타"에 적은 글이 그대로 오므로 목록 검사 없이 글자 수만 본다.
      * 그래서 12-14 시안에서 이 문항 선택지 글이 바뀌어도 서버 검사는 그대로다. 예전 글로 저장된 답도 그대로 남는다.
      */
@@ -241,8 +242,10 @@ public class CompletionSurveyService {
         String storyId = requireText(submission.storyId(), 64, "storyId가 없어요.");
         String experiencedBy = requireOneOf(submission.experiencedBy(), EXPERIENCED_BY, "오늘 누가 체험했는지 선택해 주세요.");
         boolean child = "CHILD".equals(experiencedBy);
-        String childAgeBand = !child || blank(submission.childAgeBand()) ? null
+        // 12-22부터 혼자 둘러본 보호자에게도 아이 연령을 묻는다. 그 전 앱은 보호자 갈래에서 나이를 보내지 않았다.
+        String childAgeBand = blank(submission.childAgeBand()) ? null
                 : requireOneOf(submission.childAgeBand(), SHORT_AGE_BANDS, "아이 연령을 다시 선택해 주세요.");
+        String guardianName = optionalText(submission.guardianName(), 40);
         String childEnjoyment = child ? requireOneOf(submission.childEnjoyment(), SHORT_ENJOYMENT_OPTIONS,
                 "아이가 얼마나 즐겁게 이용했는지 선택해 주세요.") : null;
         String helpNeeded = child ? requireOneOf(submission.helpNeeded(), SHORT_HELP_NEEDED_OPTIONS,
@@ -259,8 +262,8 @@ public class CompletionSurveyService {
         String participation = requireOneOf(submission.interviewParticipation(), Set.of("YES", "NO"),
                 "인터뷰 참여 여부를 선택해 주세요.");
         boolean optedIn = "YES".equals(participation);
-        // 신청했을 때만 성함을 받는다. 예전 앱은 성함을 보내지 않으니 비어 있어도 막지 않는다.
-        String interviewName = optedIn ? optionalText(submission.interviewName(), 40) : null;
+        // 신청했을 때만 인터뷰 성함을 남긴다. 따로 안 보냈으면 공통 문항의 보호자 성함을 쓴다. 예전 앱은 둘 다 없을 수 있어 막지 않는다.
+        String interviewName = optedIn ? Optional.ofNullable(optionalText(submission.interviewName(), 40)).orElse(guardianName) : null;
         String phone = optedIn ? requirePhone(submission.interviewPhone()) : null;
         if (optedIn && !Boolean.TRUE.equals(submission.interviewContactConsent())) {
             throw ApiException.contractError(ErrorCode.VALIDATION_FAILED,
@@ -282,6 +285,7 @@ public class CompletionSurveyService {
                 .interviewParticipation(participation)
                 .interviewPhone(phone)
                 .interviewName(interviewName)
+                .guardianName(guardianName)
                 .interviewContactConsent(optedIn)
                 .interviewConsentVersion(optedIn ? "PHONE_INTERVIEW_V1" : null)
                 .trafficType(trafficType(submission.trafficType()))
