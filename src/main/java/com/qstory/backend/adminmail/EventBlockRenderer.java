@@ -20,6 +20,7 @@ import static com.qstory.backend.adminmail.WelcomeStyle.table;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /**
  * 이벤트 안내 블록 한 개(MailEvent.Block + 단계 문구·버튼)를 메일 HTML 조각과 글자 본문으로 만든다.
@@ -159,7 +160,7 @@ public final class EventBlockRenderer {
             rest.append(p(para, "font-size:16px;line-height:26px;color:#ffffff;text-align:center", HIGHLIGHT));
         }
         if (phase.hasButton()) {
-            rest.append("<div style=\"padding:4px 0 0\">").append(WelcomeStyle.pill(phase.buttonLabel(), phase.buttonUrl(), who, "#ffffff", ACTION)).append("</div>");
+            rest.append("<div style=\"padding:4px 0 0\">").append(WelcomeStyle.pill(phase.buttonLabel(), buttonHref(phase.buttonUrl()), who, "#ffffff", ACTION)).append("</div>");
         }
         String purple = "bgcolor=\"" + ACTION + "\" align=\"center\" style=\"background:" + ACTION + ";";
         String headCell = "font-size:24px;line-height:34px;font-weight:800;color:#ffffff;letter-spacing:-0.4px\">"
@@ -175,6 +176,25 @@ public final class EventBlockRenderer {
         t.append("<tr><td ").append(purple).append(head.isEmpty() ? "border-radius:32px;padding:32px 28px 18px" : "border-radius:0 0 32px 32px;padding:14px 28px 18px")
                 .append("\">").append(rest).append("</td></tr>");
         return table("", "", t.toString());
+    }
+
+    /** 메일에서 누른 사람을 따로 세려고 단계 버튼 주소에 붙이는 출처 값. 앱과 랜딩이 사전 신청 출처(entry_from)로 남긴다. */
+    static final String ENTRY_FROM = "email";
+    private static final Pattern FROM_PARAM = Pattern.compile("[?&]from=");
+
+    /**
+     * 단계 버튼 주소에 from=email을 붙인다. 관리자가 이미 from을 넣었거나 http(s) 주소가 아니면 그대로 둔다. # 뒤는 유지한다.
+     * utm은 붙이지 않는다. 앱 통계 세션의 utm은 첫 유입 분석에 쓰이는데, 메일을 누를 때마다 email로 덮이면 그 분석이 흐려진다.
+     */
+    static String buttonHref(String url) {
+        String u = url == null ? "" : url.trim();
+        if (!(u.startsWith("https://") || u.startsWith("http://"))) return u;
+        int hash = u.indexOf('#');
+        String base = hash < 0 ? u : u.substring(0, hash);
+        String fragment = hash < 0 ? "" : u.substring(hash);
+        if (FROM_PARAM.matcher(base).find()) return u;
+        String sep = base.contains("?") ? (base.endsWith("?") || base.endsWith("&") ? "" : "&") : "?";
+        return base + sep + "from=" + ENTRY_FROM + fragment;
     }
 
     /** 빈 줄로 나눈 문단들. 사진 표시는 지운다(이벤트 블록에는 사진 자리가 icon 하나다). */
@@ -198,7 +218,7 @@ public final class EventBlockRenderer {
         }
         if (!b.outro().isBlank()) t.append(plain(b.outro(), who)).append("\n\n");
         if (!phase.notice().isBlank()) t.append(plain(phase.notice(), who)).append("\n");
-        if (phase.hasButton()) t.append(plain(phase.buttonLabel(), who)).append(": ").append(phase.buttonUrl().trim()).append("\n");
+        if (phase.hasButton()) t.append(plain(phase.buttonLabel(), who)).append(": ").append(buttonHref(phase.buttonUrl())).append("\n");
         if (!phase.notice().isBlank() || phase.hasButton()) t.append("\n");
         return t.toString();
     }
