@@ -36,7 +36,7 @@ class EmailVerificationServiceTest {
     private final EmailVerificationMailer mailer = mock(EmailVerificationMailer.class);
     private final SecureTokenGenerator tokens = mock(SecureTokenGenerator.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
-    private final EmailVerificationService service = new EmailVerificationService(repo, users, mailer, tokens, true);
+    private final EmailVerificationService service = new EmailVerificationService(repo, users, mailer, tokens, true, Runnable::run);
 
     @BeforeEach
     void mailOn() {
@@ -72,7 +72,7 @@ class EmailVerificationServiceTest {
     @Test
     void disabledWhenFlagOffOrMailMissing() {
         assertTrue(service.enabled());
-        assertEquals(false, new EmailVerificationService(repo, users, mailer, tokens, false).enabled());
+        assertEquals(false, new EmailVerificationService(repo, users, mailer, tokens, false, Runnable::run).enabled());
         when(mailer.available()).thenReturn(false);
         assertEquals(false, service.enabled());
         ApiException e = assertThrows(ApiException.class, () -> service.send("a@b.co"));
@@ -112,10 +112,30 @@ class EmailVerificationServiceTest {
     }
 
     @Test
-    void failedMailDeletesTheRow() throws Exception {
+    void failedMailIsRetriedThenTheRowIsDeleted() throws Exception {
         when(repo.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
         doThrow(new RuntimeException("smtp down")).when(mailer).send(anyString(), anyString(), anyLong());
-        ApiException e = assertThrows(ApiException.class, () -> service.send("a@b.co"));
+        // 화면은 메일을 기다리지 않는다. 뒤에서 두 번 보내 보고 안 되면 행을 지운다.
+        service.send("a@b.co");
+        verify(mailer, org.mockito.Mockito.times(EmailVerificationService.SEND_TRIES)).send(anyString(), anyString(), anyLong());
+        verify(repo).deleteById(any());
+    }
+
+    @Test
+    void secondTrySucceedsKeepsTheRow() throws Exception {
+        when(repo.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
+        doThrow(new RuntimeException("read timed out")).doNothing().when(mailer).send(anyString(), anyString(), anyLong());
+        service.send("a@b.co");
+        verify(mailer, org.mockito.Mockito.times(2)).send(anyString(), anyString(), anyLong());
+        verify(repo, never()).deleteById(any());
+    }
+
+    @Test
+    void fullMailQueueAnswers503() {
+        when(repo.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
+        EmailVerificationService busy = new EmailVerificationService(repo, users, mailer, tokens, true,
+                task -> { throw new java.util.concurrent.RejectedExecutionException(); });
+        ApiException e = assertThrows(ApiException.class, () -> busy.send("a@b.co"));
         assertEquals(ErrorCode.EMAIL_VERIFICATION_UNAVAILABLE, e.code());
         verify(repo).deleteById(any());
     }

@@ -29,7 +29,7 @@ class LoginLogRepositoryTest {
 
     private static AuthResponse response(UUID id) {
         UserSummary user = new UserSummary(id, "PARENT", "parent", null, "보호자", null, "NONE", false, null, null, null,
-                List.of(), false);
+                List.of(), false, null);
         return new AuthResponse("token", user);
     }
 
