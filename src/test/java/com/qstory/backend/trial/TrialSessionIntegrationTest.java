@@ -141,10 +141,71 @@ class TrialSessionIntegrationTest {
     }); }
     @Test void claimSavesTheReadingAsTheChosenChildsRecord() { rollback(() -> {
         open(); user(); UUID child=UUID.randomUUID();
+        jdbc.update("insert into parent_child(id,parent_id,name) values (?,?,?)",child,owner,"민서");
         var reading=json.createObjectNode().put("elapsedSeconds",12); reading.putObject("state").put("status","complete");
         service.checkpoint(id,token,"READING",1,reading,null);
         service.claim(id,token,child,parent());
         verify(completions).record(eq(parent()),argThat(value -> child.equals(value.childId()) && id.equals(value.companionConversationId())));
+    }); }
+    @Test void claimMovesTrialActivitiesAndCredentialsToTheChildOnce() { rollback(() -> {
+        open(); user(); UUID child=UUID.randomUUID(); UUID pre=activity("PRE_READING"), robot=activity("ROBOT");
+        jdbc.update("insert into parent_child(id,parent_id,name) values (?,?,?)",child,owner,"김민서");
+        var credentials=mock(com.qstory.backend.activity.CredentialService.class);
+        when(credentials.issue(any())).thenAnswer(call -> {
+            com.qstory.backend.activity.CredentialService.Issue issue=call.getArgument(0);
+            jdbc.update("insert into credential_issue(id,session_id,user_id,child_id,job,kind) values (?,?,?,?,?,?)",UUID.randomUUID(),
+                    issue.attribution().sessionId(),issue.attribution().userId(),issue.attribution().childId(),issue.job(),issue.kind());
+            return Map.of();
+        });
+        ReflectionTestUtils.setField(service,"credentials",credentials);
+        ReflectionTestUtils.setField(service,"activityTalk",new com.qstory.backend.reportanalysis.service.ActivityTalkReader(jdbc));
+        UUID work=UUID.randomUUID(), record=UUID.randomUUID(), other=UUID.randomUUID();
+        jdbc.update("insert into activity_work(id,session_id,activity,title,layout) values (?,?,'ROBOT','날개 로봇','{}'::jsonb)",work,robot);
+        jdbc.update("insert into conversation_record(id,session_id) values (?,?)",record,pre);
+        jdbc.update("insert into conversation_record(id,session_id) values (?,?)",other,UUID.randomUUID());
+        jdbc.update("insert into activity_turn(session_id,seq,question_text,child_text,reply_text,input_mode) values (?,1,'잠은 왜 잘까?','꿈 꾸려고','좋아','VOICE')",pre);
+        for (String name : List.of("PRE_READING","ROBOT")) {
+            var done=json.createObjectNode().put("completed",true); done.putObject("result").put("version",2).put("answer",name);
+            service.checkpoint(id,token,name,1,done,null);
+        }
+        var reading=json.createObjectNode().put("elapsedSeconds",30); reading.putObject("state").put("status","complete");
+        service.checkpoint(id,token,"READING",1,reading,null);
+        assertThat((List<?>)service.open(id,token,beta,"SLEEP",null).get("activityTurns")).hasSize(3);
+
+        service.claim(id,token,child,parent()); service.claim(id,token,child,parent());
+
+        assertThat(jdbc.queryForObject("select child_id from activity_work where id=?",UUID.class,work)).isEqualTo(child);
+        assertThat(jdbc.queryForObject("select child_id from conversation_record where id=?",UUID.class,record)).isEqualTo(child);
+        assertThat(jdbc.queryForObject("select child_id from conversation_record where id=?",UUID.class,other)).isNull();
+        assertThat(jdbc.queryForList("select distinct child_id from activity_session",UUID.class)).containsExactly(child);
+        var saved=jdbc.queryForList("select activity_type,payload->>'readingSessionId' ref,payload->>'answer' answer from child_story_activity where child_id=? order by activity_type",child);
+        assertThat(saved).hasSize(2);
+        assertThat(saved).extracting(row -> row.get("activity_type")).containsExactly("PRE_READING","ROBOT");
+        assertThat(saved).allSatisfy(row -> assertThat(row.get("ref")).isEqualTo(id.toString()));
+        assertThat(jdbc.queryForList("select job from credential_issue where child_id=? and user_id=?",String.class,child,owner)).containsExactly("ROBOT");
+        verify(credentials,times(1)).issue(argThat(issue -> "김민서 박사".equals(issue.vars().get("owner")) && work.equals(issue.workId())
+                && "날개 로봇".equals(issue.vars().get("workTitle")) && "첫".equals(issue.vars().get("ordinal")) && child.equals(issue.attribution().childId())));
+        var view=service.open(id,token,beta,"SLEEP",parent());
+        assertThat(view).containsEntry("activityChildLineCount",1);
+        assertThat(((List<Map<String,Object>>)view.get("activityTurns"))).anySatisfy(turn -> assertThat(turn).containsEntry("text","꿈 꾸려고"));
+        // 남의 아이(이 부모의 아이가 아닌 id)로는 가져갈 수 없다.
+        assertThatThrownBy(() -> service.claim(id,token,UUID.randomUUID(),parent())).isInstanceOf(ApiException.class);
+    }); }
+    @Test void memberReportReadsTheActivityTalkOfTheSameReadingOnly() { rollback(() -> {
+        user(); UUID child=UUID.randomUUID(), reading=UUID.randomUUID(), robot=UUID.randomUUID(), pre=UUID.randomUUID(), old=UUID.randomUUID(), strangerRobot=UUID.randomUUID();
+        var done=java.time.Instant.parse("2026-12-23T10:00:00Z");
+        String insert="insert into activity_session(id,story_id,activity,user_id,child_id,status,started_at) values (?,'SLEEP',?,?,?,'FINISHED',?)";
+        jdbc.update(insert,robot,"ROBOT",owner,child,java.sql.Timestamp.from(done.plusSeconds(60)));
+        jdbc.update(insert,pre,"PRE_READING",owner,child,java.sql.Timestamp.from(done.minusSeconds(900)));
+        jdbc.update(insert,old,"PRE_READING",owner,child,java.sql.Timestamp.from(done.minusSeconds(3*86400)));
+        jdbc.update(insert,strangerRobot,"ROBOT",UUID.randomUUID(),null,java.sql.Timestamp.from(done.plusSeconds(60)));
+        String ref=com.qstory.backend.common.util.ReadingSessionRef.of(reading);
+        jdbc.update("insert into activity_work(id,session_id,user_id,activity,title,layout) values (?,?,?,'ROBOT','t',jsonb_build_object('readingSessionRef',?::text))",UUID.randomUUID(),robot,owner,ref);
+        jdbc.update("insert into activity_work(id,session_id,user_id,activity,title,layout) values (?,?,?,'ROBOT','t',jsonb_build_object('readingSessionRef',?::text))",UUID.randomUUID(),strangerRobot,UUID.randomUUID(),ref);
+        for (UUID session : List.of(robot,pre,old,strangerRobot))
+            jdbc.update("insert into activity_turn(session_id,seq,child_text) values (?,1,?)",session,"말 "+session);
+        var turns=new com.qstory.backend.reportanalysis.service.ActivityTalkReader(jdbc).forCompletion(reading,owner,"SLEEP",child,done,600);
+        assertThat(turns).extracting(turn -> turn.get("text")).containsExactly("말 "+pre,"말 "+robot);
     }); }
     @Test void linksApplicationWithoutRequiringLoginOrCompletedReading() { rollback(() -> {
         open(); user(); UUID application=UUID.randomUUID();

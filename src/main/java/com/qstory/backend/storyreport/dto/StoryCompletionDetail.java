@@ -18,6 +18,12 @@ import java.util.UUID;
  * - teacherNote: internal은 선생님·관리자만, forParents는 모두.
  * - analysis: 관심·생각 관찰과 대화 카드(근거 대화 seq 포함). 상세 조회에서만 채운다.
  * - linkedChildren: 보는 부모의 이 기록과 이어진 자기 아이 - "아이랑 다시 읽기"가 고른다.
+ *
+ * <p>12-23에 더한 것:
+ * - activityTurns: 이 회차에 딸린 읽기 전·후 활동 대화(ActivityTalkReader 모양: seq, role, sceneId=ACTIVITY_활동, activity, text,
+ *   characterSpeakerId, inputMode). seq는 100001부터라 turns와 겹치지 않고, 분석 근거(evidenceSeqs)가 이 줄을 가리킬 수 있다.
+ *   turns(읽기 대화)의 뜻은 그대로다. 상세 조회에서만 채우고 목록에서는 빈 배열.
+ * - activityChildLineCount: activityTurns 가운데 아이가 한 말 수.
  */
 public record StoryCompletionDetail(
         UUID id,
@@ -50,7 +56,9 @@ public record StoryCompletionDetail(
         UUID sessionId,
         String readingSessionRef,
         /** 리포트 맨 아래 UT 회차 코드(회차 id 앞 6자, 대문자) - 보는 사람 모두에게 준다(Q-40). 회차가 없으면 null. */
-        String sessionCode) {
+        String sessionCode,
+        List<Map<String, Object>> activityTurns,
+        int activityChildLineCount) {
 
     public record TeacherNote(String internal, String forParents) {}
 
@@ -66,6 +74,15 @@ public record StoryCompletionDetail(
             StoryCompletion completion, List<Map<String, Object>> turns, boolean turnsAvailable,
             TeacherNote teacherNote, Map<String, Object> analysis, List<LinkedChild> linkedChildren,
             boolean includeSessionId) {
+        return of(completion, turns, turnsAvailable, teacherNote, analysis, linkedChildren, includeSessionId, List.of());
+    }
+
+    /** activityTurns - 이 회차의 읽기 전·후 활동 대화. 없으면 빈 배열. */
+    public static StoryCompletionDetail of(
+            StoryCompletion completion, List<Map<String, Object>> turns, boolean turnsAvailable,
+            TeacherNote teacherNote, Map<String, Object> analysis, List<LinkedChild> linkedChildren,
+            boolean includeSessionId, List<Map<String, Object>> activityTurns) {
+        List<Map<String, Object>> activity = activityTurns == null ? List.of() : activityTurns;
         SessionKind kind = completion.sessionKind();
         return new StoryCompletionDetail(
                 completion.getId(),
@@ -93,7 +110,9 @@ public record StoryCompletionDetail(
                 linkedChildren,
                 includeSessionId ? completion.getSessionId() : null,
                 com.qstory.backend.common.util.ReadingSessionRef.of(completion.getSessionId()),
-                sessionCode(completion.getSessionId()));
+                sessionCode(completion.getSessionId()),
+                activity,
+                (int) activity.stream().filter(turn -> "CHILD".equals(turn.get("role"))).count());
     }
 
     /** fe entities/play-session sessionShortCode와 같은 규칙 - 하이픈을 뺀 앞 6자, 대문자. */

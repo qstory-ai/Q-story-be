@@ -34,6 +34,9 @@ public class ReportAnalysisWorker {
     private final PlaySessionService playSessionService;
     private final StoryContentAssemblyService contentAssemblyService;
     private final TransactionTemplate readOnly;
+    /** 읽기 전·후 활동 대화. 없으면(단위 테스트) 읽기 대화만 본다. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ActivityTalkReader activityTalk;
 
     public ReportAnalysisWorker(
             ReportAnalysisStore store, ReportAnalysisService analysisService,
@@ -88,16 +91,24 @@ public class ReportAnalysisWorker {
         StoryCompletion completion = found.get();
         var content = contentAssemblyService.get(completion.getStoryId());
         if (content == null) return Optional.empty();
+        // 기록 주인의 회차일 때만 대화를 읽는다(보안 점검 H1).
+        List<Map<String, Object>> turns = playSessionService.listTurns(completion.getSessionId(), completion.getUser().getId());
+        // 읽기 전·후 활동 대화는 가정 회차만(반·개별 수업 분석은 개인 발화를 쓰지 않는다).
+        List<Map<String, Object>> activityTurns = activityTalk == null
+                || completion.sessionKind() != com.qstory.backend.storyreport.SessionKind.HOME ? List.of() : activityTalk.forCompletion(
+                completion.getSessionId(), completion.getUser().getId(), completion.getStoryId(),
+                completion.getChild() == null ? null : completion.getChild().getId(),
+                completion.getCompletedAt(), completion.getDurationSeconds());
         return Optional.of(new ReportAnalysisService.Input(
                 completion.sessionKind(),
-                // 기록 주인의 회차일 때만 대화를 읽는다(보안 점검 H1).
-                playSessionService.listTurns(completion.getSessionId(), completion.getUser().getId()),
+                turns,
                 content,
                 completion.getReadFromSceneId(),
                 completion.getReadThroughSceneId(),
                 completion.getChild() == null ? null : completion.getChild().getName(),
                 completion.getDurationSeconds(),
-                history(completion)));
+                history(completion),
+                activityTurns));
     }
 
     /** 같은 아이의 지난 회차(최근 HISTORY개). 이야기 제목은 꾸러미에서 찾고, 못 찾으면 비운다. */

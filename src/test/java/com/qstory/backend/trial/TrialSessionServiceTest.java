@@ -5,6 +5,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.qstory.backend.common.error.ApiException;
 import com.qstory.backend.identity.Role;
 import com.qstory.backend.identity.security.CurrentUser;
+import com.qstory.backend.storyreport.dto.StoryCompletionSummary;
+import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -32,5 +35,21 @@ class TrialSessionServiceTest {
     @Test void storesOnlyHashOfCapability() {
         assertThat(TrialSessionService.tokenHash(token)).hasSize(64).isNotEqualTo(token);
         assertThatThrownBy(() -> TrialSessionService.tokenHash(null)).isInstanceOf(ApiException.class);
+    }
+    @Test void credentialOwnerUsesTheChildNameLikeTheMemberScreens() {
+        assertThat(TrialSessionService.ownerName("REPORTER", "김민서", Map.of())).isEqualTo("김민서 기자");
+        assertThat(TrialSessionService.ownerName("AUTHOR", "김민서", Map.of())).isEqualTo("김민서 작가");
+        assertThat(TrialSessionService.ownerName("ROBOT", "김민서", Map.of())).isEqualTo("김민서 박사");
+        // 집 짓기 이야기는 문구의 이름 칸을 따른다.
+        assertThat(TrialSessionService.ownerName("ROBOT", "김민서", Map.of("ROBOT", Map.of("designerNamed", "{name} 건축가")))).isEqualTo("김민서 건축가");
+        assertThat(TrialSessionService.ownerName("ROBOT", " ", Map.of())).isEqualTo("꼬마 박사");
+    }
+    @Test void childActivityTimeStaysInsideTheReportWindow() {
+        Instant done = Instant.parse("2026-12-23T10:00:00Z");
+        var completion = new StoryCompletionSummary(UUID.randomUUID(), "SLEEP", done, 600, null, null, null, null, "HOME", 0, "COMPLETED", null);
+        assertThat(TrialSessionService.reportTime(done.minusSeconds(3600), completion)).isEqualTo(done.minusSeconds(600));
+        assertThat(TrialSessionService.reportTime(done.plusSeconds(60), completion)).isEqualTo(done);
+        assertThat(TrialSessionService.reportTime(done.minusSeconds(60), completion)).isEqualTo(done.minusSeconds(60));
+        assertThat(TrialSessionService.reportTime(done.minusSeconds(3600), null)).isEqualTo(done.minusSeconds(3600));
     }
 }

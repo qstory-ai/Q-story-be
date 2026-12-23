@@ -642,7 +642,7 @@ public class ActivityWorkController {
         return ordinal(number) + " 기사";
     }
 
-    static String ordinal(int number) {
+    public static String ordinal(int number) {
         return number >= 1 && number <= ORDINALS.size() ? ORDINALS.get(number - 1) : number + "번째";
     }
 
