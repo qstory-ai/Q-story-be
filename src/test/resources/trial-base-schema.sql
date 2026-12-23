@@ -85,11 +85,23 @@ CREATE TABLE activity_session (
 
 alter table activity_session add primary key(id);
 
-create table conversation_record(id uuid primary key,session_id uuid,user_id uuid,user_role varchar(32));
+-- 아이 프로필과 아이 활동 기록. 가입하며 체험을 가져갈 때 아이 몫 행을 만든다(12-23).
+create table parent_child(id uuid primary key,parent_id uuid not null,name varchar(40) not null);
 
-create table activity_work(id uuid primary key,session_id uuid,user_id uuid,user_role varchar(32));
+create table child_story_activity(id uuid primary key,child_id uuid not null,story_id varchar(64) not null,
+    activity_type varchar(32) not null,payload jsonb not null,created_at timestamptz not null);
 
-create table credential_issue(id uuid primary key,session_id uuid,user_id uuid);
+-- 활동 대화(109). 리포트 분석과 상세의 activityTurns가 읽는다.
+create table activity_turn(session_id uuid not null,seq integer not null,question_text text,question_speaker_id varchar(64),
+    child_text text,reply_text text,reply_speaker_id varchar(64),route varchar(32),input_mode varchar(8),
+    redirected boolean not null default false,asked_at timestamptz,answered_at timestamptz,primary key(session_id,seq));
+
+create table conversation_record(id uuid primary key,session_id uuid,user_id uuid,user_role varchar(32),child_id uuid);
+
+create table activity_work(id uuid primary key,session_id uuid,user_id uuid,user_role varchar(32),child_id uuid,
+    activity varchar(16),title text,layout jsonb,created_at timestamptz not null default now());
+
+create table credential_issue(id uuid primary key,session_id uuid,user_id uuid,child_id uuid,job varchar(16),kind varchar(16));
 
 create table launch_notification_requests(id uuid primary key);
 
