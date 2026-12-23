@@ -20,6 +20,9 @@ public class DemoReportAnalysisService {
 
     private final DemoReportAnalysisStore store;
     private final PlaySessionService playSessionService;
+    /** 무료 체험의 읽기 전·후 활동 대화. 없으면(단위 테스트) activityTurns는 빈 배열. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ActivityTalkReader activityTalk;
 
     public DemoReportAnalysisService(DemoReportAnalysisStore store, PlaySessionService playSessionService) {
         this.store = store;
@@ -40,7 +43,19 @@ public class DemoReportAnalysisService {
         return current(sessionId);
     }
 
+    /**
+     * 분석 결과에 activityTurns(같은 체험의 읽기 전·후 활동 대화, 아이 말과 캐릭터 말)와 activityChildLineCount를 붙인다.
+     * 분석 근거(evidenceSeqs)가 활동 줄을 가리킬 때 프런트가 원문을 찾을 수 있게 한다. 읽기 대화가 아니라서 turns와 섞지 않는다.
+     */
     private Map<String, Object> current(UUID sessionId) {
+        Map<String, Object> out = new LinkedHashMap<>(base(sessionId));
+        List<Map<String, Object>> activityTurns = activityTalk == null ? List.of() : activityTalk.forAnonymousTrial(sessionId);
+        out.put("activityTurns", activityTurns);
+        out.put("activityChildLineCount", ActivityTalkReader.childLineCount(activityTurns));
+        return out;
+    }
+
+    private Map<String, Object> base(UUID sessionId) {
         Map<String, Object> analysis = store.find(sessionId);
         if (analysis != null) return analysis;
         Map<String, Object> none = new LinkedHashMap<>();

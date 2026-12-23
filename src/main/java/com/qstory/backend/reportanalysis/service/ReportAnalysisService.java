@@ -42,7 +42,7 @@ public class ReportAnalysisService {
 
     private static final Logger log = LoggerFactory.getLogger(ReportAnalysisService.class);
 
-    public static final String PROMPT_VERSION = "report-v4-personal";
+    public static final String PROMPT_VERSION = "report-v5-activity";
 
     static final Pattern TRAIT_WORDS = Pattern.compile(
             "성향|성격|기질|발달|능력|잘하는|뛰어난|타고난|좋아하는 아이|점수|향상|천재|똑똑|적극성|적극적|지혜로운|창의적|공감 능력|사고력|큰 호기심|친근감을 느끼|보여줘요|모습이 드러나");
@@ -53,6 +53,7 @@ public class ReportAnalysisService {
             너는 아동 동화 앱의 부모 리포트를 위해, 한 회차 대화 기록에서 아이가 드러낸 관심과 생각을 뽑는다.
             규칙:
             - 근거는 role=CHILD인 발화의 id만 쓴다. 캐릭터 말·시스템 기록은 근거가 아니다(맥락으로만 쓴다).
+            - sceneId가 ACTIVITY_로 시작하는 발화는 읽기 전·후 활동(ACTIVITY_PRE_READING 읽기 전 대화, ACTIVITY_REPORTER 기자, ACTIVITY_AUTHOR 작가, ACTIVITY_ROBOT 박사)에서 나눈 대화다. 아이 말이면 똑같이 근거가 된다. 관찰의 sceneId는 그 발화의 sceneId를 그대로 쓴다.
             - 한 번 물은 것은 "궁금해했다"까지만. 성향·성격·능력·발달·"좋아하는 아이" 같은 일반화는 쓰지 않는다.
             - 캐릭터가 먼저 제안한 것에 "응" 하고 동의한 말은 아이 스스로의 생각이 아니다 - signals에 AGREED_WITH_CHARACTER로 표시한다.
             - "몰라", 단순 대답처럼 관심·생각이 드러나지 않은 말은 notAnalyzed에 이유와 함께 둔다.
@@ -98,6 +99,7 @@ public class ReportAnalysisService {
             너는 아동 질문 연구의 코더다. 동화를 읽으며 아이가 한 말 하나하나를 분류한다.
             targetTurnIds의 발화마다 결과를 하나씩 낸다. 다른 발화(캐릭터 말, 시스템 기록)는 앞뒤 맥락으로만 본다.
             kind:
+            - sceneId가 ACTIVITY_로 시작하는 발화는 읽기 전·후 활동에서 한 말이다. 같은 기준으로 분류한다.
             - QUESTION: 모르는 것을 알려고 묻는 말. 이야기 속 인물이나 상황, 낱말 뜻을 묻는 것.
             - PROPOSAL: 행동 제안. "열쇠 가져오자", "문 열어 볼까?"처럼 물음표가 있어도 뭔가 하자는 말이면 여기.
             - OTHER: 캐릭터 물음에 대한 대답, 인사, 감탄, 이야기 밖 요청("화장실 가도 돼?"), 알아들을 수 없는 말.
@@ -158,16 +160,32 @@ public class ReportAnalysisService {
      */
     public record Analysis(Map<String, Object> result, String modelId) {}
 
-    /** 분석할 회차. turns는 PlaySessionService.listTurns 모양, content는 GET /v1/stories/{id}/content와 같은 꾸러미. */
+    /**
+     * 분석할 회차. turns는 PlaySessionService.listTurns 모양, content는 GET /v1/stories/{id}/content와 같은 꾸러미.
+     * activityTurns는 같은 회차의 읽기 전·후 활동 대화(ActivityTalkReader 모양, sceneId=ACTIVITY_활동). 아이 말 근거로만 더하고
+     * 읽은 장면·실제 진행 길·마지막 장면은 읽기 대화(turns)로만 정한다.
+     */
     public record Input(
             SessionKind sessionKind, List<Map<String, Object>> turns, JsonNode content,
             String readFromSceneId, String readThroughSceneId,
-            String childName, Integer durationSeconds, List<PastSession> history) {
+            String childName, Integer durationSeconds, List<PastSession> history,
+            List<Map<String, Object>> activityTurns) {
+
+        public Input {
+            activityTurns = activityTurns == null ? List.of() : activityTurns;
+        }
+
+        /** 활동 대화가 없는 경우. */
+        public Input(SessionKind sessionKind, List<Map<String, Object>> turns, JsonNode content,
+                String readFromSceneId, String readThroughSceneId,
+                String childName, Integer durationSeconds, List<PastSession> history) {
+            this(sessionKind, turns, content, readFromSceneId, readThroughSceneId, childName, durationSeconds, history, List.of());
+        }
 
         /** 아이와 지난 회차를 모르는 경우(데모 회차). */
         public Input(SessionKind sessionKind, List<Map<String, Object>> turns, JsonNode content,
                 String readFromSceneId, String readThroughSceneId) {
-            this(sessionKind, turns, content, readFromSceneId, readThroughSceneId, null, null, List.of());
+            this(sessionKind, turns, content, readFromSceneId, readThroughSceneId, null, null, List.of(), List.of());
         }
     }
 
@@ -186,6 +204,8 @@ public class ReportAnalysisService {
         List<String> readScenes = story.readScenes(input.readFromSceneId(), input.readThroughSceneId(), input.turns());
         Map<String, Map<String, Object>> turnsById = new LinkedHashMap<>();
         for (Map<String, Object> turn : input.turns()) turnsById.put("t" + turn.get("seq"), turn);
+        // 읽기 전·후 활동에서 아이가 한 말도 근거로 쓴다(QA 12-23). seq가 ActivityTalkReader.SEQ_BASE 위라 읽기 대화와 겹치지 않는다.
+        for (Map<String, Object> turn : input.activityTurns()) turnsById.putIfAbsent("t" + turn.get("seq"), turn);
         List<String> personalTurnIds = turnsById.entrySet().stream()
                 .filter(e -> "CHILD".equals(e.getValue().get("role")))
                 .filter(e -> !NOT_PERSONAL.contains(String.valueOf(e.getValue().get("speaker"))))
@@ -576,7 +596,7 @@ public class ReportAnalysisService {
             ObjectNode t = out.addObject();
             t.put("id", id);
             for (String key : List.of("sceneId", "anchorId", "entryMode", "role", "speaker", "text", "inputMode",
-                    "helpStep", "event", "familyId", "viaSuggestion", "suggestionLabel", "proposedFamilyId", "attemptTurns")) {
+                    "helpStep", "event", "familyId", "viaSuggestion", "suggestionLabel", "proposedFamilyId", "attemptTurns", "activity")) {
                 Object value = turn.get(key);
                 if (value != null) t.set(key, objectMapper.valueToTree(value));
             }
