@@ -61,9 +61,10 @@ spring:
     properties:
       mail.smtp.auth: ${SMTP_AUTH:true}
       mail.smtp.starttls.enable: ${SMTP_STARTTLS:true}
-      mail.smtp.connectiontimeout: 10000
-      mail.smtp.timeout: 20000
-      mail.smtp.writetimeout: 20000
+      # 12/23 쉬었다가 처음 보내는 메일이 35~45초 멈췄다. 평소엔 3초 안에 끝나서 짧게 끊고 다시 보낸다.
+      mail.smtp.connectiontimeout: 5000
+      mail.smtp.timeout: 10000
+      mail.smtp.writetimeout: 15000
   jpa:
     open-in-view: false
     hibernate:

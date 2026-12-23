@@ -39,4 +39,12 @@ class UserSummaryFactoryTest {
         when(entitlementService.freeAccess()).thenReturn(false);
         assertEquals(false, factory.of(parent).freeAccess());
     }
+
+    @Test
+    void carriesJoinedAt() {
+        java.time.Instant joined = java.time.Instant.parse("2026-12-23T01:00:00Z");
+        parent.setCreatedAt(joined);
+        when(consentService.pendingConsents(parent)).thenReturn(List.of());
+        assertEquals(joined, factory.of(parent).joinedAt());
+    }
 }
