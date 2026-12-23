@@ -30,7 +30,7 @@ public class DemoReportAnalysisService {
     }
 
     public Map<String, Object> start(UUID sessionId, UUID betaSessionId, String readFromSceneId, String readThroughSceneId) {
-        String storyId = playSessionService.anonymousStoryId(sessionId, betaSessionId)
+        String storyId = playSessionService.anonymousStoryIdForAnalysis(sessionId, betaSessionId)
                 .orElseThrow(() -> ApiException.contractError(ErrorCode.NOT_FOUND, NOT_FOUND, 404));
         store.enqueue(sessionId, storyId, clip(readFromSceneId), clip(readThroughSceneId));
         return current(sessionId);
