@@ -104,7 +104,7 @@ locals {
     }
     l1_signups = {
       title       = "신규 가입"
-      description = "앱 가입 계정 수(우리 DB). BETA는 테스트 계정을 뺀 실제 가입, QA·DEV는 테스트 계정만."
+      description = "앱 가입 계정 수(우리 DB). BETA는 테스트 계정을 뺀 실제 가입, QA·DEV는 테스트 계정만. QA 주소(qa·admin)에서 쓴 계정과 QA·STAFF 계정도 테스트로 센다(db/schema/184)."
       type        = "stat"
       sql         = "select count(*) filter (where $__timeFilter(created_at)) as \"이번 기간\", count(*) filter (where created_at >= ${local.prev_from} and created_at < $__timeFrom()::timestamptz) as \"직전 기간\" from grafana.signups where ${local.account_kind}"
       options     = local.this_vs_prev
