@@ -291,6 +291,24 @@ public class PlaySessionService {
         return rows.stream().findFirst();
     }
 
+    /**
+     * 분석을 시작할 때 쓰는 익명 회차 이야기. 읽기 중 질문에 한마디도 안 하면 play_session이 생기지 않아
+     * 읽기 전·후 활동에서 한 말이 있어도 분석이 404였다(QA 12-23). 주인 없는 무료체험 회차(trial_session)가 있으면
+     * 빈 익명 회차를 만들어 분석 자리를 연다. 대화가 하나도 없으면 분석 워커가 SKIPPED로 끝낸다.
+     */
+    public Optional<String> anonymousStoryIdForAnalysis(UUID sessionId, UUID betaSessionId) {
+        Optional<String> existing = anonymousStoryId(sessionId, betaSessionId);
+        if (existing.isPresent()) return existing;
+        List<String> trial = jdbc.queryForList(
+                "select story_id from trial_session where id = ? and user_id is null and beta_session_id = ?",
+                String.class, sessionId, betaSessionId);
+        if (trial.isEmpty()) return Optional.empty();
+        Timestamp now = Timestamp.from(Instant.now());
+        jdbc.update("insert into play_session (id, user_id, beta_session_id, story_id, started_at, updated_at) "
+                + "values (?,null,?,?,?,?) on conflict (id) do nothing", sessionId, betaSessionId, trial.get(0), now, now);
+        return anonymousStoryId(sessionId, betaSessionId);
+    }
+
     private Map<String, Object> turnRow(ResultSet rs) throws SQLException {
         Map<String, Object> turn = new LinkedHashMap<>();
         turn.put("seq", rs.getInt("seq"));

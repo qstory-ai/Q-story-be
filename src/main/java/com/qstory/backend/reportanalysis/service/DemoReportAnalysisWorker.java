@@ -25,6 +25,9 @@ public class DemoReportAnalysisWorker {
     private final ReportAnalysisService analysisService;
     private final PlaySessionService playSessionService;
     private final StoryContentAssemblyService contentAssemblyService;
+    /** 무료 체험의 읽기 전·후 활동 대화. 없으면(단위 테스트) 읽기 대화만 본다. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ActivityTalkReader activityTalk;
 
     public DemoReportAnalysisWorker(
             DemoReportAnalysisStore store, ReportAnalysisService analysisService,
@@ -54,13 +57,18 @@ public class DemoReportAnalysisWorker {
         try {
             DemoReportAnalysisStore.Job job = store.job(sessionId);
             List<Map<String, Object>> turns = job == null ? List.of() : playSessionService.listAnonymousTurns(sessionId);
+            // 체험 회차면 같은 체험의 읽기 전·후 활동 대화도 함께 본다. 데모(체험 아님)면 비어 있다.
+            List<Map<String, Object>> activityTurns = job == null || activityTalk == null ? List.of()
+                    : activityTalk.forAnonymousTrial(sessionId);
             var content = job == null ? null : contentAssemblyService.get(job.storyId());
-            if (job == null || content == null || turns.isEmpty()) {
+            // 읽기 대화가 없어도 활동에서 나눈 말이 있으면 분석한다(QA 12-23).
+            if (job == null || content == null || (turns.isEmpty() && activityTurns.isEmpty())) {
                 store.finish(sessionId, "SKIPPED", null, ReportAnalysisService.PROMPT_VERSION, null, "기록 없음");
                 return;
             }
             ReportAnalysisService.Analysis analysis = analysisService.analyzeWithModel(new ReportAnalysisService.Input(
-                    SessionKind.HOME, turns, content, job.readFromSceneId(), job.readThroughSceneId()));
+                    SessionKind.HOME, turns, content, job.readFromSceneId(), job.readThroughSceneId(),
+                    null, null, List.of(), activityTurns));
             Map<String, Object> result = analysis.result();
             // 설정된 모델이 아니라 실제로 답한 모델(예비 모델로 넘어갔으면 그 모델)을 남긴다(Q-67).
             store.finish(sessionId, "READY", analysis.modelId(), ReportAnalysisService.PROMPT_VERSION, result, null);

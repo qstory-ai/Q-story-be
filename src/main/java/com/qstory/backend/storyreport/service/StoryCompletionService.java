@@ -54,6 +54,9 @@ public class StoryCompletionService {
     private final LessonRepository lessonRepository;
     private final PlaySessionService playSessionService;
     private final ReportAnalysisStore reportAnalysisStore;
+    /** 읽기 전·후 활동 대화(activityTurns). 없으면(단위 테스트) 빈 배열. */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private com.qstory.backend.reportanalysis.service.ActivityTalkReader activityTalk;
 
     static final int TEACHER_NOTE_MAX = 1000;
 
@@ -360,10 +363,16 @@ public class StoryCompletionService {
                 : new StoryCompletionDetail.TeacherNote(
                         staffView ? completion.getTeacherNoteInternal() : null, completion.getTeacherNoteForParents());
         List<StoryCompletionDetail.LinkedChild> linkedChildren = linkedChildren(caller, completion);
+        // 읽기 전·후 활동 대화는 가정 회차만 싣는다(반·개별 수업은 활동 기록이 회차에 묶이지 않는다). 읽기 대화와 같이 기록 주인의 것만.
+        List<Map<String, Object>> activityTurns = activityTalk == null || completion.sessionKind() != SessionKind.HOME
+                ? List.of()
+                : activityTalk.forCompletion(completion.getSessionId(), recordOwnerId, completion.getStoryId(),
+                        completion.getChild() == null ? null : completion.getChild().getId(),
+                        completion.getCompletedAt(), completion.getDurationSeconds());
         // 회차 id 전체는 기록을 남긴 본인에게만 - 부모·원장에게는 화면에 보일 6자 회차 코드만 준다.
         return StoryCompletionDetail.of(
                 completion, turns, turnsAvailable, note, reportAnalysisStore.find(completion.getId()), linkedChildren,
-                isSessionOwner);
+                isSessionOwner, activityTurns);
     }
 
     /** Shared authorization for detail and printed links, without loading dialogue or analysis. */
