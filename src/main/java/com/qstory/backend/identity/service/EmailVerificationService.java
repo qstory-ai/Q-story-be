@@ -14,8 +14,11 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -50,16 +53,19 @@ public class EmailVerificationService {
     private final EmailVerificationMailer mailer;
     private final SecureTokenGenerator tokenGenerator;
     private final boolean required;
+    private final Executor mailExecutor;
     private final SecureRandom random = new SecureRandom();
 
     public EmailVerificationService(EmailVerificationRepository verifications, AppUserRepository users,
             EmailVerificationMailer mailer, SecureTokenGenerator tokenGenerator,
-            @Value("${qstory.email-verification.required:false}") boolean required) {
+            @Value("${qstory.email-verification.required:false}") boolean required,
+            @Qualifier("accountMailExecutor") Executor mailExecutor) {
         this.verifications = verifications;
         this.users = users;
         this.mailer = mailer;
         this.tokenGenerator = tokenGenerator;
         this.required = required;
+        this.mailExecutor = mailExecutor;
     }
 
     /** 가입이 인증을 요구하는지. 설정이 켜져 있어도 메일을 보낼 수 없으면 false. */
@@ -71,7 +77,11 @@ public class EmailVerificationService {
         return new EmailVerificationResponses.Status(enabled());
     }
 
-    /** 트랜잭션 없이 돈다 - 행 저장은 짧게 끝내고, SMTP를 기다리는 동안 DB 연결을 잡지 않는다. */
+    /**
+     * 트랜잭션 없이 돈다. 행을 저장하면 바로 답하고 메일은 accountMailExecutor에서 보낸다.
+     * 12/23 dev에서 한동안 쉬었다가 처음 보내는 메일이 SMTP에서 35~45초 멈췄다. 그동안 가입 화면이 아무 반응 없이 기다렸다.
+     * 그래서 기다리지 않고, 멈추거나 실패하면 한 번 더 보낸다. 두 번 다 실패하면 행을 지워 다시 받기 횟수에 세지 않는다.
+     */
     public EmailVerificationResponses.Sent send(String rawEmail) {
         if (!enabled()) {
             throw ApiException.contractError(ErrorCode.EMAIL_VERIFICATION_UNAVAILABLE, "지금은 이메일 인증을 쓸 수 없어요.", 503);
@@ -101,16 +111,39 @@ public class EmailVerificationService {
         row.setCreatedAt(now);
         verifications.saveAndFlush(row);
         try {
-            mailer.send(email, code, CODE_TTL.toMinutes());
-        } catch (Exception error) {
-            // 보내지 못한 코드는 지운다 - 다시 받기 대기 시간과 횟수에 세지 않는다.
+            mailExecutor.execute(() -> deliver(row.getId(), email, code));
+        } catch (RejectedExecutionException full) {
             verifications.deleteById(row.getId());
-            log.warn("email-verification.send-failed reason={}", error.getClass().getSimpleName());
+            log.warn("email-verification.queue-full");
             throw ApiException.contractError(
                     ErrorCode.EMAIL_VERIFICATION_UNAVAILABLE, "인증 메일을 보내지 못했어요. 잠시 후 다시 시도해 주세요.", 503);
         }
-        log.info("email-verification.sent");
         return new EmailVerificationResponses.Sent(CODE_TTL.toSeconds(), RESEND_COOLDOWN.toSeconds());
+    }
+
+    static final int SEND_TRIES = 2;
+
+    /** 메일 풀에서 돈다. 받는 주소와 코드는 로그에 남기지 않고, 실패 원인은 가장 안쪽 예외의 종류와 문구만 남긴다. */
+    void deliver(UUID rowId, String email, String code) {
+        long started = System.nanoTime();
+        for (int attempt = 1; attempt <= SEND_TRIES; attempt++) {
+            try {
+                mailer.send(email, code, CODE_TTL.toMinutes());
+                log.info("email-verification.sent attempt={} ms={}", attempt, (System.nanoTime() - started) / 1_000_000);
+                return;
+            } catch (Exception error) {
+                Throwable root = error;
+                while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+                log.warn("email-verification.send-failed attempt={} ms={} reason={} root={}: {}", attempt,
+                        (System.nanoTime() - started) / 1_000_000, error.getClass().getSimpleName(),
+                        root.getClass().getSimpleName(), root.getMessage());
+            }
+        }
+        try {
+            verifications.deleteById(rowId);
+        } catch (Exception ignored) {
+            log.warn("email-verification.cleanup-failed");
+        }
     }
 
     /** 틀린 횟수는 예외를 던져도 남아야 하므로 ApiException에 되돌리지 않는다(이 메서드는 다른 것을 바꾸지 않는다). */

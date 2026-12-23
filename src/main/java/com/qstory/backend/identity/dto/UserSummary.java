@@ -26,7 +26,12 @@ public record UserSummary(
          * 지금 전체 무료 개방 중인가(BETA_OPEN_ACCESS_ALL). true면 프런트가 가격·결제 버튼·이용권 구매 안내를 숨기고 무료 안내를
          * 보인다. 구독 상태(subscriptionStatus)와는 별개다.
          */
-        boolean freeAccess) {
+        boolean freeAccess,
+        /**
+         * 가입한 시각. 처리방침 변경 안내처럼 그 전에 가입한 회원에게만 보일 것을 프런트가 가린다(QA 12-23).
+         * 기기 저장값만 보면 새 브라우저에서 이미 새 방침에 동의한 회원에게도 안내가 다시 떴다.
+         */
+        Instant joinedAt) {
 
     /** grantsAccess는 개인·기관 구독을 합친 값이라 호출자가 계산해 넘긴다(UserSummaryFactory). */
     public static UserSummary of(AppUser user, boolean grantsAccess, List<String> pendingConsents, boolean freeAccess) {
@@ -39,6 +44,7 @@ public record UserSummary(
                 user.getProfileImageUrl(),
                 user.getSubscriptionExpiresAt(),
                 pendingConsents == null ? List.of() : pendingConsents,
-                freeAccess);
+                freeAccess,
+                user.getCreatedAt());
     }
 }

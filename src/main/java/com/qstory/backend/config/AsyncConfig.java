@@ -147,4 +147,21 @@ public class AsyncConfig {
         executor.initialize();
         return executor;
     }
+
+    /**
+     * 가입 인증 코드 메일 전용 풀(EmailVerificationService). 화면은 메일을 기다리지 않고 바로 다음으로 간다.
+     * SMTP가 멈춰도 다른 메일 풀과 요청 스레드를 잡지 않게 따로 둔다.
+     */
+    @Bean
+    public Executor accountMailExecutor() {
+        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
+        executor.setCorePoolSize(2);
+        executor.setMaxPoolSize(4);
+        executor.setQueueCapacity(50);
+        executor.setThreadNamePrefix("account-mail-");
+        executor.setWaitForTasksToCompleteOnShutdown(true);
+        executor.setAwaitTerminationSeconds(30);
+        executor.initialize();
+        return executor;
+    }
 }
