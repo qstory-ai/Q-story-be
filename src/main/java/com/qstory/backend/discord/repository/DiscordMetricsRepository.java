@@ -12,9 +12,15 @@ import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 /**
- * 디스코드 알림에 넣을 숫자만 센다 - 이름·연락처·아이 정보·후기 본문은 읽지 않는다. 퍼널 이벤트는 story_sessions.traffic_type이
- * DEV·QA인 세션을 뺀다(Grafana 대시보드와 같은 기준).
- * 1분 후기도 traffic_type이 DEV·QA면 빼고, 마이페이지 요청은 QA·STAFF 계정이 남긴 것을 뺀다. GA 숫자는 grafana.ga_daily_traffic(db/schema/085)이 있을 때만.
+ * 디스코드 알림에 넣을 숫자만 센다 - 이름·연락처·아이 정보·후기 본문은 읽지 않는다.
+ * 팀 내부·테스트를 빼는 기준은 그라파나 뷰와 같게 맞춘다(12-23). 디스코드와 그라파나 숫자가 따로 놀지 않게 뷰를 그대로 읽는다.
+ * <ul>
+ *   <li>퍼널: grafana.session_traffic(182) - 기록된 traffic_type이 BETA여도 qa·dev 표시가 한 번이라도 있었거나 팀·테스트 계정이
+ *       쓴 세션은 내부로 본다. 자동화 브라우저(navigator.webdriver)는 프론트가 dev로 보낸다.</li>
+ *   <li>가입: QA 테스트 계정과 테스트처럼 보이는 계정(grafana.looks_like_test, 093)을 뺀다.</li>
+ *   <li>출시 알림 신청·1분 후기: grafana.launch_requests·survey_answers의 is_test를 뺀다.</li>
+ *   <li>마이페이지 요청은 QA·STAFF 계정이 남긴 것을 뺀다. GA 숫자는 grafana.ga_daily_traffic(085)이 있을 때만.</li>
+ * </ul>
  */
 @Repository
 public class DiscordMetricsRepository {
@@ -24,6 +30,7 @@ public class DiscordMetricsRepository {
             select role, count(*) as n from public.app_user
             where created_at >= :from and created_at < :to and role in ('PARENT', 'TUTOR', 'DIRECTOR')
               and not qa_test_account
+              and not grafana.looks_like_test(array[login_id, display_name, child_name], email)
             group by role
             """;
 
@@ -33,14 +40,16 @@ public class DiscordMetricsRepository {
                 count(distinct e.session_id) filter (where e.event_name = 'STORY_COMPLETED') as completions,
                 count(distinct e.session_id) filter (where e.event_name in ('PARENT_REPORT_OPENED', 'REPORT_VIEWED')) as reports
             from public.story_events e
-            join public.story_sessions s on s.id = e.session_id
+            join grafana.session_traffic st on st.session_id = e.session_id
             where e.occurred_at >= :from and e.occurred_at < :to
               and e.event_name in ('STORY_STARTED', 'STORY_COMPLETED', 'PARENT_REPORT_OPENED', 'REPORT_VIEWED')
-              and s.traffic_type not in ('DEV', 'QA')
+              and st.traffic_type not in ('DEV', 'QA')
             """;
 
-    static final String LAUNCH_NOTIFICATIONS =
-            "select count(*) from public.launch_notification_requests where created_at >= :from and created_at < :to";
+    static final String LAUNCH_NOTIFICATIONS = """
+            select count(*) from grafana.launch_requests
+            where created_at >= :from and created_at < :to and not is_test
+            """;
 
     /** 마이페이지 기능 제안·오류 제보(앱이 message 앞에 [기능 제안]/[오류 제보]를 붙인다). 30분 묶음에 미리보기로 넣는다. */
     static final String FEEDBACK = """
@@ -60,8 +69,8 @@ public class DiscordMetricsRepository {
 
     static final String SURVEYS = """
             select count(*) as n, avg(child_engagement) as engagement, avg(report_helpfulness) as helpfulness
-            from public.completion_surveys where created_at >= :from and created_at < :to
-              and traffic_type not in ('DEV', 'QA')
+            from grafana.survey_answers where created_at >= :from and created_at < :to
+              and not is_test
             """;
 
     /** QA 공용 테스트 기관(원장이 qa_test_account)은 뺀다. */
