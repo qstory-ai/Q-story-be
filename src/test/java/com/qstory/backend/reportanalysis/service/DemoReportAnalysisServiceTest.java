@@ -31,7 +31,7 @@ class DemoReportAnalysisServiceTest {
 
     @Test
     void startQueuesTheSessionsOwnStory() {
-        when(playSessions.anonymousStoryId(SESSION, BETA)).thenReturn(Optional.of("HG"));
+        when(playSessions.anonymousStoryIdForAnalysis(SESSION, BETA)).thenReturn(Optional.of("HG"));
         when(store.find(SESSION)).thenReturn(null);
 
         Map<String, Object> analysis = service.start(SESSION, BETA, "HG-F01", "HG-F10");
@@ -43,6 +43,7 @@ class DemoReportAnalysisServiceTest {
     @Test
     void someoneElsesSessionIsNotFound() {
         when(playSessions.anonymousStoryId(SESSION, BETA)).thenReturn(Optional.empty());
+        when(playSessions.anonymousStoryIdForAnalysis(SESSION, BETA)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> service.start(SESSION, BETA, null, null)).isInstanceOf(ApiException.class);
         assertThatThrownBy(() -> service.find(SESSION, BETA)).isInstanceOf(ApiException.class);
