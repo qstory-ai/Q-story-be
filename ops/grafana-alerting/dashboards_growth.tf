@@ -335,7 +335,7 @@ locals {
     }
     q4_promo_channels = {
       title       = "홍보 채널별 성과"
-      description = "홍보 링크 끝에 붙인 utm_source를 채널 이름으로 묶었다(friend 지인 소개, momcafe 맘카페, kakao_openchat 오카방, daangn 당근, instagram 인스타그램, threads 스레드, qr QR 전단, dbdlab 디비디랩, email 회원 메일). 목록에 없는 값은 '기타: 값'으로 나온다. 방문~리포트는 통계 세션 수, 가입 이후는 가입일이 기간 안인 계정 수(가입 직후 남긴 첫 유입 기준). utm 없이 온 방문은 '(utm 없음)'에 모인다."
+      description = "홍보 링크 끝에 붙인 utm_source를 채널 이름으로 묶었다(friend 지인 소개, momcafe 맘카페, kakao_openchat 오카방, daangn 당근, instagram 인스타그램, threads 스레드, qr·flyer 전단지, dbdlab 디비디랩, email 회원 메일, interview 기존 인터뷰). 목록에 없는 값은 '기타: 값'으로 나온다. 방문~리포트는 통계 세션 수, 가입 이후는 가입일이 기간 안인 계정 수(가입 직후 남긴 첫 유입 기준). utm 없이 온 방문은 '(utm 없음)'에 모인다."
       type        = "table"
       format      = "table"
       sql         = <<-SQL
@@ -346,8 +346,8 @@ locals {
             ('kakao_openchat', '오카방'), ('openchat', '오카방'), ('kakao', '오카방'),
             ('daangn', '당근'), ('karrot', '당근'),
             ('instagram', '인스타그램'), ('ig', '인스타그램'),
-            ('threads', '스레드'), ('qr', 'QR 전단'),
-            ('dbdlab', '디비디랩'), ('email', '회원 메일')
+            ('threads', '스레드'), ('qr', '전단지'), ('flyer', '전단지'),
+            ('dbdlab', '디비디랩'), ('email', '회원 메일'), ('interview', '기존 인터뷰')
           ) v(src, channel)),
         f as (
           select coalesce(m.channel, case when e.utm_source is null then '(utm 없음)' else '기타: ' || e.utm_source end) as channel,
