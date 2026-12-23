@@ -108,6 +108,11 @@ public class AdminMailRepository {
                 """, key, subject, body, enabled, image, imageType, by);
     }
 
+    /** 자동 메일 문구를 지워 기본 문구로 되돌린다(SystemMail). */
+    public void deleteMailTemplate(String key) {
+        jdbc.update("delete from public.mail_template where template_key = ?", key);
+    }
+
     /** 보내는 중인 메일이 있으면 true. 서버가 재시작돼 멈춘 기록이 계속 막지 않게 최근 2시간만 본다. */
     public boolean sendingInProgress() {
         Boolean busy = jdbc.queryForObject("""

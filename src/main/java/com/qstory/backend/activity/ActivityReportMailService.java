@@ -1,5 +1,8 @@
 package com.qstory.backend.activity;
 
+import com.qstory.backend.adminmail.SystemMail;
+import com.qstory.backend.adminmail.SystemMailTemplates;
+
 import com.qstory.backend.identity.entity.AppUser;
 import com.qstory.backend.identity.repository.AppUserRepository;
 import com.qstory.backend.parent.child.repository.ChildRepository;
@@ -9,6 +12,7 @@ import jakarta.mail.internet.MimeMessage;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.Executor;
@@ -16,6 +20,7 @@ import java.util.concurrent.RejectedExecutionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
@@ -59,6 +64,8 @@ public class ActivityReportMailService {
     /** SES 구성 세트 이름. 비어 있으면 헤더를 붙이지 않는다. 이벤트(반송·수신 거부)를 SNS로 받으려면 필요하다. */
     private String configurationSet = "";
 
+    private SystemMailTemplates templates;
+
     public ActivityReportMailService(ActivityWorkRecordRepository works, ActivityReportMailRepository mails,
             AppUserRepository users, ChildRepository children, TutorStudentRepository students, ActivityReportPdf pdf,
             ObjectProvider<JavaMailSender> mailSender, @Qualifier("reportMailExecutor") Executor executor,
@@ -70,6 +77,12 @@ public class ActivityReportMailService {
         this.transaction = new TransactionTemplate(transactionManager);
         this.host = host == null ? "" : host.trim();
         this.from = from == null ? "" : from.trim();
+    }
+
+    /** 메일 문구. 테스트처럼 없으면 기본 문구를 쓴다. */
+    @Autowired(required = false)
+    void setTemplates(SystemMailTemplates templates) {
+        this.templates = templates;
     }
 
     @Value("${SES_CONFIGURATION_SET:}")
@@ -147,8 +160,9 @@ public class ActivityReportMailService {
             MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
             if (!from.isEmpty()) helper.setFrom(from, "큐스토리");
             helper.setTo(to.email());
-            helper.setSubject(subject(to.reporterName()));
-            helper.setText(body(to.reporterName(), work.getTitle()), false);
+            SystemMail.Text text = text(to.reporterName(), work.getTitle());
+            helper.setSubject(text.subject());
+            helper.setText(text.body(), false);
             // SES SMTP가 읽는 헤더. 구성 세트로 이벤트를 SNS에 보내고, 태그로 어느 행의 메일인지 되찾는다(SesEventService).
             if (!configurationSet.isEmpty()) message.setHeader("X-SES-CONFIGURATION-SET", configurationSet);
             message.setHeader("X-SES-MESSAGE-TAGS", SesEventService.MAIL_TAG + "=" + mailId);
@@ -193,18 +207,12 @@ public class ActivityReportMailService {
         return new Recipient(parent.getId(), email.trim(), reporterName, null);
     }
 
-    static String subject(String reporterName) {
-        return reporterName == null || reporterName.isBlank()
-                ? "[큐스토리] 꼬마 기자단 기사가 도착했어요"
-                : "[큐스토리] " + reporterName + " 기자의 꼬마 기자단 기사가 도착했어요";
-    }
-
-    static String body(String reporterName, String title) {
-        String who = reporterName == null || reporterName.isBlank() ? "오늘 아이가" : "오늘 " + reporterName + " 기자가";
-        return who + " 책 속 친구를 인터뷰하고 기사를 썼어요.\n\n"
-                + "기사 제목: " + title + "\n\n"
-                + "기사 전체는 첨부한 PDF에서 볼 수 있어요. 아이와 함께 읽어 보며 어떤 질문을 했는지 이야기 나눠 보세요.\n\n"
-                + "큐스토리 드림";
+    /** 관리자 화면에서 고친 문구(없으면 기본 문구)에 기자 이름과 기사 제목을 채운다. */
+    SystemMail.Text text(String reporterName, String title) {
+        String who = reporterName == null || reporterName.isBlank() ? "우리 아이" : reporterName.trim() + " 기자";
+        Map<String, String> values = Map.of("기자", who, "기사제목", title == null ? "" : title);
+        return templates == null ? SystemMail.REPORTER_ARTICLE.fill(SystemMail.REPORTER_ARTICLE.defaults(), values)
+                : templates.render(SystemMail.REPORTER_ARTICLE, values);
     }
 
     private void finish(UUID mailId, UUID recipientUserId, ActivityReportMail.Status status, String reason) {
