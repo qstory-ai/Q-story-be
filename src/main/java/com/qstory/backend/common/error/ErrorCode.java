@@ -45,6 +45,8 @@ public enum ErrorCode {
     /** 에디터가 스토리를 불러온 이후 그 스토리가 다시 수정된 상태에서 시도된 저작(authoring) 쓰기 작업. */
     STALE_REVISION(409),
     ENTITLEMENT_REQUIRED(402),
+    /** 공개일(story.opens_at) 전이라 아직 열 수 없는 이야기. */
+    STORY_NOT_YET_OPEN(403),
 
     PAYLOAD_TOO_LARGE(413),
     INVALID_PAYLOAD(400),
