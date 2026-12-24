@@ -15,7 +15,7 @@ class MailEventTest {
     void winterSeedIsValidAndReadsLikeTheFigmaCopy() {
         MailEvent w = winter();
         w.validate();
-        assertThat(w.block().eyebrow()).isEqualTo("겨울방학 그림책 모험대 1기 · 5~7세");
+        assertThat(w.block().eyebrow()).isEqualTo("겨울방학 그림책 모험대 1기 · 4~9세");
         assertThat(w.block().schedule()).extracting(MailEvent.ScheduleItem::label).containsExactly("월", "수", "금");
         assertThat(w.block().icon()).isEqualTo("snow");
         assertThat(w.phases()).extracting(MailEvent.Phase::name).containsExactly("사전 신청 예고", "사전 신청");
@@ -54,6 +54,18 @@ class MailEventTest {
                 assertThat(newPhases.get(i).get(key)).isEqualTo(oldPhases.get(i).get(key));
             }
         }
+    }
+
+    /** 186은 177까지 돌린 머리 라벨과 글자가 같아야 운영 DB에서 바뀐다. 바뀌는 건 나이뿐이다. */
+    @Test
+    void ageMigrationMatchesTheFigmaCopyEyebrow() throws Exception {
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        List<String> copy = jsonLiterals(java.nio.file.Files.readString(FIGMA_COPY), "update public.mail_event");
+        String before = mapper.readTree(copy.get(0)).get("eyebrow").asText();
+        List<String> age = ageMigration();
+        assertThat(age).hasSize(2);
+        assertThat(age.get(1)).isEqualTo(before);
+        assertThat(age.get(0)).isEqualTo(before.replace("5~7세", "4~9세"));
     }
 
     @Test
