@@ -109,4 +109,11 @@ public class Story {
      */
     @Column(name = "published_at")
     private Instant publishedAt;
+
+    /**
+     * 이 시각부터 내용을 열 수 있다(db/schema/185). null이면 바로 열린다.
+     * story.yaml의 access.opensAt으로 정하고, 다시 임포트하면 그 값으로 바뀐다.
+     */
+    @Column(name = "opens_at")
+    private Instant opensAt;
 }

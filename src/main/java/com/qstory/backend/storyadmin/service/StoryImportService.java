@@ -127,6 +127,35 @@ public class StoryImportService {
             String storyId, int scenesImported, int segmentsImported, int fallbacksImported,
             int fallbackSegmentsImported, int assetsImported) {}
 
+    /**
+     * story.yaml의 access 블록. 블록이 있으면 이용권 필요 여부와 공개일을 둘 다 그 값으로 맞춘다(opensAt이 없으면 null).
+     * 블록이 없으면 손대지 않는다. 그래서 access를 안 쓰는 예전 이야기(HG 등)는 관리자가 정한 값이 그대로 남는다.
+     */
+    static void applyAccess(Story story, JsonNode access) {
+        if (access == null || access.isMissingNode() || access.isNull()) return;
+        if (!access.isObject()) throw invalidAccess();
+        JsonNode requires = access.path("requiresEntitlement");
+        if (!requires.isMissingNode() && !requires.isBoolean()) {
+            throw invalidAccess();
+        }
+        story.setRequiresEntitlement(requires.asBoolean(false));
+        JsonNode opensAt = access.path("opensAt");
+        if (opensAt.isMissingNode() || opensAt.isNull()) {
+            story.setOpensAt(null);
+        } else {
+            try {
+                story.setOpensAt(java.time.OffsetDateTime.parse(opensAt.asText()).toInstant());
+            } catch (java.time.format.DateTimeParseException e) {
+                throw invalidAccess();
+            }
+        }
+    }
+
+    /** access 값이 틀린 경우. opensAt은 2027-01-04T00:00:00+09:00처럼 시간대가 붙어야 한다. */
+    private static ApiException invalidAccess() {
+        return ApiException.contractError(ErrorCode.INVALID_PAYLOAD, "story.yaml의 access 값이 올바르지 않아요.");
+    }
+
     @Transactional
     public ImportResult importStory(JsonNode body) {
         JsonNode generatedContent = requireObject(body, "generatedContent");
@@ -147,6 +176,7 @@ public class StoryImportService {
         story.setCastVersion(requireText(cast, "castVersion"));
         // 서재 최신순 정렬 기준(db/schema/118). 처음 올라온 때만 적고 다시 임포트해도 그대로 둔다.
         if (story.getPublishedAt() == null) story.setPublishedAt(java.time.Instant.now());
+        applyAccess(story, storyNode.path("access"));
 
         Map<String, Object> extras = new LinkedHashMap<>();
         extras.put("source", toMap(generatedContent.path("source")));

@@ -14,8 +14,12 @@ import com.qstory.backend.story.StoryManifest;
 import com.qstory.backend.storyreport.repository.StoryCompletionRepository;
 import com.qstory.backend.tutor.repository.ParentClassSeat;
 import com.qstory.backend.tutor.repository.TutorStudentRepository;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.Set;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 /**
@@ -35,6 +39,9 @@ import org.springframework.stereotype.Service;
  *
  * <p>전체 무료 개방(qstory.beta.open-access-all)이 켜져 있으면 위 규칙보다 먼저 로그인한 모든 호출자를 통과시킨다. 구독 데이터는
  * 읽지도 바꾸지도 않으므로 스위치를 끄면 위 규칙이 그대로 다시 적용된다. 비로그인 호출자는 여전히 402다.
+ *
+ * <p>공개일(StoryManifest.opensAt)은 이용권보다 먼저 본다. 그 시각 전에는 이용권이 있어도, 전체 무료 개방 중이어도
+ * 403 STORY_NOT_YET_OPEN이다. 미리 확인해야 하는 운영 계정(STAFF)과 승인된 QA 계정만 예외다.
  */
 @Service
 public class EntitlementService {
@@ -45,11 +52,25 @@ public class EntitlementService {
     private final OrganizationTutorRepository organizationTutorRepository;
     private final BetaProperties beta;
     private final StoryCompletionRepository completions;
+    private final Clock clock;
 
+    private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+
+    // 앱에는 Clock 빈이 없다. 테스트만 시계를 넣는다(AcquisitionService와 같은 모양).
+    @Autowired
     public EntitlementService(
             OrganizationRepository organizationRepository, AppUserRepository appUserRepository,
             TutorStudentRepository tutorStudentRepository, OrganizationTutorRepository organizationTutorRepository,
             BetaProperties beta, StoryCompletionRepository completions) {
+        this(organizationRepository, appUserRepository, tutorStudentRepository, organizationTutorRepository,
+                beta, completions, Clock.systemUTC());
+    }
+
+    EntitlementService(
+            OrganizationRepository organizationRepository, AppUserRepository appUserRepository,
+            TutorStudentRepository tutorStudentRepository, OrganizationTutorRepository organizationTutorRepository,
+            BetaProperties beta, StoryCompletionRepository completions, Clock clock) {
+        this.clock = clock;
         this.organizationRepository = organizationRepository;
         this.appUserRepository = appUserRepository;
         this.tutorStudentRepository = tutorStudentRepository;
@@ -59,13 +80,35 @@ public class EntitlementService {
     }
 
     public void assertAccessible(StoryManifest story, CurrentUser callerOrNull) {
-        if (!story.requiresEntitlement()) {
+        assertOpened(story, callerOrNull);
+        // 운영 계정은 이용권 없이도 잠긴 이야기를 연다. staff 장면표가 같은 내용 API를 쓴다.
+        if (!story.requiresEntitlement() || (callerOrNull != null && callerOrNull.role() == Role.STAFF)) {
             return;
         }
         if (callerOrNull == null || !(freeAccess() || betaOpen(callerOrNull.role()) || orgGrantsAccess(callerOrNull)
                 || personalGrantsAccess(callerOrNull) || homeExperienceStoryIds(callerOrNull).contains(story.storyId()))) {
             throw ApiException.contractError(ErrorCode.ENTITLEMENT_REQUIRED, "이 이야기는 이용권이 있어야 열려요.", 402);
         }
+    }
+
+    /** 공개일 전이면 막는다. 운영 계정과 승인된 QA 계정은 미리 볼 수 있다. */
+    private void assertOpened(StoryManifest story, CurrentUser callerOrNull) {
+        Instant opensAt = story.opensAt();
+        if (opensAt == null || !clock.instant().isBefore(opensAt) || canPreview(callerOrNull)) {
+            return;
+        }
+        ZonedDateTime day = opensAt.atZone(KST);
+        throw ApiException.contractError(ErrorCode.STORY_NOT_YET_OPEN,
+                day.getMonthValue() + "월 " + day.getDayOfMonth() + "일에 열려요.", 403);
+    }
+
+    private boolean canPreview(CurrentUser callerOrNull) {
+        if (callerOrNull == null) return false;
+        if (callerOrNull.role() == Role.STAFF) return true;
+        return appUserRepository.findById(callerOrNull.userId())
+                .filter(user -> user.getDeletedAt() == null)
+                .map(user -> user.getQaAccessStatus() == com.qstory.backend.identity.QaAccessStatus.APPROVED)
+                .orElse(false);
     }
 
     /** 수업 기록으로 열리는 동화만. 전체 이용권(hasAccess)에는 합치지 않는다. */
