@@ -83,7 +83,8 @@ public class StoryCatalogService {
                 assetUrls.forCover(story.slug(), story.coverImageUrl()), story.description(), story.category(),
                 story.requiresEntitlement(),
                 catalog.author(), catalog.keywords(), catalog.chapters().size(), activitiesOf(catalog),
-                stats == null ? null : stats.getPopularity(), stats == null ? null : stats.getPublishedAt(), homeExperience);
+                stats == null ? null : stats.getPopularity(), stats == null ? null : stats.getPublishedAt(), homeExperience,
+                story.opensAt());
     }
 
     /** 책 상세의 챕터 보기. 장면 제목만 내려가고 본문은 /content에서만 받는다. 404와 402는 단건 조회와 같다. */
