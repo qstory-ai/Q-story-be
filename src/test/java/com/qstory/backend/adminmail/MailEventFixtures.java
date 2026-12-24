@@ -31,8 +31,23 @@ final class MailEventFixtures {
     /** 피그마 시안 문구로 바꾸는 마이그레이션(177). 174 원문 그대로인 행만 바꾼다. */
     static final Path FIGMA_COPY = Path.of("src/main/resources/db/schema/177-mail-event-figma-copy.sql");
 
+    /** 대상 나이를 4~9세로 바꾸는 마이그레이션(186). block.eyebrow 한 칸만 바꾼다. */
+    static final Path AGE_4_9 = Path.of("src/main/resources/db/schema/186-mail-event-age-4-9.sql");
+
+    /** 186의 바꿀 값(첫째)과 조건 값(둘째). */
+    static List<String> ageMigration() throws java.io.IOException {
+        String sql = Files.readString(AGE_4_9);
+        List<String> out = new ArrayList<>();
+        Matcher set = Pattern.compile("to_jsonb\\('((?:[^']|'')*)'::text\\)").matcher(sql);
+        if (set.find()) out.add(set.group(1).replace("''", "'"));
+        Matcher where = Pattern.compile("block ->> 'eyebrow' = '((?:[^']|'')*)'").matcher(sql);
+        if (where.find()) out.add(where.group(1).replace("''", "'"));
+        return out;
+    }
+
     /**
-     * 새 DB에 마이그레이션을 다 돌린 뒤의 Winter 1기. 174 시드에 177의 block, phases를 덮어 저장소와 같은 방법(MailEventRepository)으로 읽는다.
+     * 새 DB에 마이그레이션을 다 돌린 뒤의 Winter 1기. 174 시드에 177의 block, phases를 덮고 186의 머리 라벨을 넣어
+     * 저장소와 같은 방법(MailEventRepository)으로 읽는다.
      */
     static MailEvent winter() {
         try {
@@ -40,6 +55,8 @@ final class MailEventFixtures {
             List<String> copy = jsonLiterals(Files.readString(FIGMA_COPY), "update public.mail_event");
             ObjectMapper mapper = new ObjectMapper();
             Map<String, Object> block = mapper.readValue(copy.isEmpty() ? seed.get(0) : copy.get(0), new TypeReference<>() {});
+            List<String> age = ageMigration();
+            if (age.size() == 2 && age.get(1).equals(block.get("eyebrow"))) block.put("eyebrow", age.get(0));
             List<Map<String, Object>> phases = mapper.readValue(copy.isEmpty() ? seed.get(1) : copy.get(2), new TypeReference<>() {});
             return new MailEvent(WINTER_ID, "winter-2027-1", "겨울방학 그림책 모험대 1기", true, WINTER_START, WINTER_END,
                     MailEventRepository.block(block), MailEventRepository.phases(phases), WINTER_START, WINTER_START);

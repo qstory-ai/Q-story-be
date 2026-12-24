@@ -16,7 +16,7 @@ class WelcomeMailRendererTest {
     private static final String SUBJECT = "[Q-Story] 가입을 환영해요! 우리 아이 서재가 열렸어요 📚";
     private static final String LIBRARY = "href=\"https://demo.qstory.ai.kr/login?next=/library\"";
     private static final String PROGRAM = "href=\"https://demo.qstory.ai.kr/login?next=/&amp;from=email\"";
-    private static final String WINTER = "겨울방학 그림책 모험대 1기 · 5~7세";
+    private static final String WINTER = "겨울방학 그림책 모험대 1기 · 4~9세";
     /** 티켓 제목. HTML에서는 날짜가 노란 굵은 글씨이고 시안대로 줄이 바뀐다. */
     private static final String PRE = "회원 홈에서<br>사전 신청을 시작해요.";
     private static final String PRE_TEXT = "12월 28일, 회원 홈에서\n사전 신청을 시작해요.";
