@@ -19,7 +19,20 @@ public record StoryManifest(
         String description,
         String category,
         StoryCatalogExtras catalog,
-        java.util.List<StoryKnowledgeBoundary> knowledgeBoundaries) {
+        java.util.List<StoryKnowledgeBoundary> knowledgeBoundaries,
+        java.time.Instant opensAt) {
+
+    /** 공개일 없이 만든다. 바로 열리는 이야기다. */
+    public StoryManifest(
+            String storyId, String slug, String title, String contentVersion, String availability,
+            String routePromptVersion, String routePolicyVersion, String responseTextNormalizationVersion,
+            Map<String, Anchor> anchors, String castVersion, Map<String, CastEntry> cast,
+            boolean requiresEntitlement, String coverImageUrl, String description, String category,
+            StoryCatalogExtras catalog, java.util.List<StoryKnowledgeBoundary> knowledgeBoundaries) {
+        this(storyId, slug, title, contentVersion, availability, routePromptVersion, routePolicyVersion,
+                responseTextNormalizationVersion, anchors, castVersion, cast, requiresEntitlement,
+                coverImageUrl, description, category, catalog, knowledgeBoundaries, null);
+    }
 
     public StoryManifest(
             String storyId, String slug, String title, String contentVersion, String availability,

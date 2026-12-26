@@ -78,7 +78,7 @@ public class StoryContentRepository {
                 // 표지는 DB에 /story/<slug>/... 상대 경로로 남은 것이 있다. 독서 전 대화가 표지를 AI에 보낼 때
                 // 상대 경로면 OpenRouter가 400을 돌려주므로 여기서 삽화 버킷 URL로 바꿔 둔다(카탈로그와 같은 규칙).
                 assetUrls.forCover(storyEntity.getSlug(), storyEntity.getCoverImageUrl()), storyEntity.getDescription(), storyEntity.getCategory(),
-                catalogOf(storyEntity), knowledgeBoundaries(storyEntity));
+                catalogOf(storyEntity), knowledgeBoundaries(storyEntity), storyEntity.getOpensAt());
     }
 
     private List<com.qstory.backend.story.StoryKnowledgeBoundary> knowledgeBoundaries(Story story) {
