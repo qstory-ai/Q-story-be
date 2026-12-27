@@ -38,7 +38,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>관리자가 통장을 보고 입금 확인을 누르면 PAID가 되고 이용권이 열린다. 입금 대기 주문이 기한을 넘기면 5분마다 도는
  *       정리 작업이 EXPIRED로 바꾼다. 보호자가 내 주문을 볼 때도 그 자리에서 바꾼다.</li>
  *   <li>사전신청한 계정(WinterPreregService.mine)이면 discount만큼 깎는다. 금액은 주문할 때 값을 남긴다.</li>
- *   <li>반은 주문 시각으로 정한다. encore-from(기본 1월 7일 0시) 전이면 정규반, 그 뒤면 앵콜반이다.</li>
+ *   <li>반은 주문 시각으로 정한다. encore-from(기본 1월 7일 0시) 전이면 정규반, 그 뒤면 앵콜반이다. 반은 기록으로만 남는다.</li>
+ *   <li>이용 기간은 가정마다 다르다(WinterAdventure). 입금을 확인한 날이 1일 차이고 28일 차까지 쓴다. regular-starts-on
+ *       (기본 1월 4일) 전에 확인하면 그날이 1일 차다. 주문할 때 적어 두는 기간은 오늘 확인한다고 쳤을 때의 미리보기다.</li>
  *   <li>주문 기간은 opens-at ~ closes-at이다. QA 테스트 계정은 기간과 상관없이 주문할 수 있다(dev QA용).</li>
  * </ul>
  *
@@ -68,15 +70,17 @@ public class WinterOrderService {
     private final WinterPreregService prereg;
     private final QaAccessService access;
     private final WinterOrderMailer mailer;
+    private final WinterAdventureService adventure;
     private final TransactionTemplate tx;
     private final Settings settings;
     private final Clock clock;
 
     @Autowired
     public WinterOrderService(WinterOrderRepository repository, AppUserRepository users, WinterPreregService prereg,
-            QaAccessService access, WinterOrderMailer mailer, PlatformTransactionManager txManager,
+            QaAccessService access, WinterOrderMailer mailer, WinterAdventureService adventure,
+            PlatformTransactionManager txManager,
             @Value("${qstory.winter-order.opens-at:2027-01-04T00:00:00+09:00}") String opensAt,
-            @Value("${qstory.winter-order.closes-at:2027-01-18T00:00:00+09:00}") String closesAt,
+            @Value("${qstory.winter-order.closes-at:2027-01-12T00:00:00+09:00}") String closesAt,
             @Value("${qstory.winter-order.encore-from:2027-01-07T00:00:00+09:00}") String encoreFrom,
             @Value("${qstory.winter-order.regular-starts-on:2027-01-04}") String regularStartsOn,
             @Value("${qstory.winter-order.regular-ends-on:2027-02-03}") String regularEndsOn,
@@ -88,7 +92,7 @@ public class WinterOrderService {
             @Value("${qstory.winter-order.bank-name:}") String bankName,
             @Value("${qstory.winter-order.bank-account:}") String bankAccount,
             @Value("${qstory.winter-order.bank-holder:}") String bankHolder) {
-        this(repository, users, prereg, access, mailer, txManager, new Settings(
+        this(repository, users, prereg, access, mailer, adventure, txManager, new Settings(
                 OffsetDateTime.parse(opensAt.trim()).toInstant(), OffsetDateTime.parse(closesAt.trim()).toInstant(),
                 OffsetDateTime.parse(encoreFrom.trim()).toInstant(), LocalDate.parse(regularStartsOn.trim()),
                 LocalDate.parse(regularEndsOn.trim()), LocalDate.parse(encoreStartsOn.trim()),
@@ -97,8 +101,9 @@ public class WinterOrderService {
     }
 
     WinterOrderService(WinterOrderRepository repository, AppUserRepository users, WinterPreregService prereg,
-            QaAccessService access, WinterOrderMailer mailer, PlatformTransactionManager txManager, Settings settings,
-            Clock clock) {
+            QaAccessService access, WinterOrderMailer mailer, WinterAdventureService adventure,
+            PlatformTransactionManager txManager, Settings settings, Clock clock) {
+        this.adventure = adventure;
         this.repository = repository;
         this.users = users;
         this.prereg = prereg;
@@ -287,6 +292,10 @@ public class WinterOrderService {
                     }
                     row.setStatus(WinterOrderStatus.PAID);
                     row.setPaidAt(now);
+                    // 늦게 사도 4주를 온전히 쓴다. 입금을 확인한 날이 1일 차다.
+                    LocalDate first = WinterAdventure.firstDay(LocalDate.ofInstant(now, KST), settings.regularStartsOn());
+                    row.setAccessStartsOn(first);
+                    row.setAccessEndsOn(WinterAdventure.lastDay(first));
                     row.setConfirmedBy(manager.getId());
                     paid[0] = true;
                 }
@@ -304,12 +313,20 @@ public class WinterOrderService {
                     row.setStatus(WinterOrderStatus.REFUNDED);
                     row.setRefundedAt(now);
                 }
+                case SET_START -> {
+                    if (!WinterOrderStatus.PASS_OPEN.contains(from)) {
+                        throw state("이용권이 열린 주문만 1일 차를 바꿀 수 있어요.");
+                    }
+                    if (request.startsOn() == null) throw invalid("1일 차로 할 날짜를 골라 주세요.");
+                    row.setAccessStartsOn(request.startsOn());
+                    row.setAccessEndsOn(WinterAdventure.lastDay(request.startsOn()));
+                }
             }
             if (note != null) row.setAdminNote(note);
             row.setUpdatedAt(now);
             repository.saveAndFlush(row);
-            log.info("winter-order.admin id={} action={} from={} to={} by={}", row.getId(), request.action(), from,
-                    row.getStatus(), manager.getId());
+            log.info("winter-order.admin id={} action={} from={} to={} startsOn={} by={}", row.getId(), request.action(),
+                    from, row.getStatus(), row.getAccessStartsOn(), manager.getId());
             return row;
         });
         if (paid[0]) {
@@ -317,6 +334,30 @@ public class WinterOrderService {
             if (!qa) mailer.sendPaid(order);
         }
         return adminView(order);
+    }
+
+    /**
+     * 오늘 이용 중인 가정과 몇 일 차인지. 안내 메일과 주간 리포트를 사람이 챙길 때 본다.
+     * 오늘 활동이 열린 가정이 위로 오고, 그다음은 1일 차가 빠른 순서다.
+     */
+    public WinterOrderDtos.TodayList adminToday() {
+        access.requireManager();
+        LocalDate today = LocalDate.ofInstant(clock.instant(), KST);
+        List<WinterOrder> rows = tx.execute(s -> repository.findInUse(WinterPreregService.EVENT_CODE,
+                WinterOrderStatus.PASS_OPEN, today));
+        java.util.Set<UUID> qa = new java.util.HashSet<>();
+        users.findAllById(rows.stream().map(WinterOrder::getUserId).toList()).forEach(user -> {
+            if (user.isQaTestAccount()) qa.add(user.getId());
+        });
+        List<WinterOrderDtos.TodayItem> items = rows.stream()
+                .map(o -> new WinterOrderDtos.TodayItem(o.getId(), o.getOrderNo(), o.getAccountEmail(),
+                        o.getAccessStartsOn(), o.getAccessEndsOn(),
+                        (int) WinterAdventure.dayNumber(o.getAccessStartsOn(), today), adventure.openedToday(o),
+                        qa.contains(o.getUserId())))
+                .sorted(java.util.Comparator.comparing((WinterOrderDtos.TodayItem i) -> i.openedToday().isEmpty())
+                        .thenComparing(WinterOrderDtos.TodayItem::startsOn))
+                .toList();
+        return new WinterOrderDtos.TodayList(today, items);
     }
 
     /** 입금 기한이 지난 입금 대기 주문을 EXPIRED로 바꾼다. */
@@ -343,7 +384,7 @@ public class WinterOrderService {
         WinterCohort cohort = now.isBefore(settings.encoreFrom()) ? WinterCohort.REGULAR : WinterCohort.ENCORE;
         return new WinterOrderDtos.Quote(open(user, now), kst(settings.opensAt()), kst(settings.closesAt()), PRODUCT,
                 settings.listPrice(), discount, settings.listPrice() - discount, applied,
-                WinterPreregService.accountEmail(user), cohort, startsOn(cohort), endsOn(cohort),
+                WinterPreregService.accountEmail(user), cohort, previewStart(now), WinterAdventure.lastDay(previewStart(now)),
                 settings.depositHours());
     }
 
@@ -414,11 +455,12 @@ public class WinterOrderService {
     }
 
     private WinterOrderDtos.Mine mine(WinterOrder order, Instant now) {
-        if (order == null) return new WinterOrderDtos.Mine(null, null, false);
+        if (order == null) return new WinterOrderDtos.Mine(null, null, false, null);
         boolean showBank = WinterOrderStatus.AWAITING_DEPOSIT.contains(order.getStatus())
                 || order.getStatus() == WinterOrderStatus.EXPIRED;
-        return new WinterOrderDtos.Mine(view(order), showBank ? bank() : null,
-                passOpen(order, LocalDate.ofInstant(now, KST)));
+        boolean open = passOpen(order, LocalDate.ofInstant(now, KST));
+        return new WinterOrderDtos.Mine(view(order), showBank ? bank() : null, open,
+                open ? adventure.schedule(order) : null);
     }
 
     private static boolean passOpen(WinterOrder order, LocalDate today) {
@@ -434,12 +476,9 @@ public class WinterOrderService {
         return settings.bankName() + " " + settings.bankAccount() + " (" + settings.bankHolder() + ")";
     }
 
-    private LocalDate startsOn(WinterCohort cohort) {
-        return cohort == WinterCohort.REGULAR ? settings.regularStartsOn() : settings.encoreStartsOn();
-    }
-
-    private LocalDate endsOn(WinterCohort cohort) {
-        return cohort == WinterCohort.REGULAR ? settings.regularEndsOn() : settings.encoreEndsOn();
+    /** 오늘 입금을 확인한다고 쳤을 때의 1일 차. 주문 화면과 주문서에 미리 보여 주는 값이다. */
+    private LocalDate previewStart(Instant now) {
+        return WinterAdventure.firstDay(LocalDate.ofInstant(now, KST), settings.regularStartsOn());
     }
 
     private AppUser requireParent(UUID userId) {

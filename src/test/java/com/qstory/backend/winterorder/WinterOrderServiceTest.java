@@ -67,13 +67,17 @@ class WinterOrderServiceTest {
                 "(주)큐스토리");
     }
 
+    private WinterAdventureService adventureAt(Instant now) {
+        return new WinterAdventureService(repo, List.of("SN"), Clock.fixed(now, ZoneOffset.UTC));
+    }
+
     private WinterOrderService at(Instant now) {
-        return new WinterOrderService(repo, users, prereg, access, mailer, txManager, settings("큐스토리은행"),
+        return new WinterOrderService(repo, users, prereg, access, mailer, adventureAt(now), txManager, settings("큐스토리은행"),
                 Clock.fixed(now, ZoneOffset.UTC));
     }
 
     private WinterOrderService noBankAt(Instant now) {
-        return new WinterOrderService(repo, users, prereg, access, mailer, txManager, settings(""),
+        return new WinterOrderService(repo, users, prereg, access, mailer, adventureAt(now), txManager, settings(""),
                 Clock.fixed(now, ZoneOffset.UTC));
     }
 
@@ -135,8 +139,9 @@ class WinterOrderServiceTest {
         assertFalse(quote.preregApplied());
         assertEquals("parent@example.com", quote.accountEmail());
         assertEquals(WinterCohort.REGULAR, quote.cohort());
-        assertEquals(LocalDate.of(2027, 1, 4), quote.accessStartsOn());
-        assertEquals(LocalDate.of(2027, 2, 3), quote.accessEndsOn());
+        // 오늘 입금을 확인한다고 쳤을 때의 미리보기다. 1월 5일부터 28일 차인 2월 1일까지.
+        assertEquals(LocalDate.of(2027, 1, 5), quote.accessStartsOn());
+        assertEquals(LocalDate.of(2027, 2, 1), quote.accessEndsOn());
         assertEquals(24, quote.depositHours());
         assertEquals("2027-01-04T00:00+09:00", quote.opensAt().toString());
     }
@@ -156,8 +161,111 @@ class WinterOrderServiceTest {
         assertEquals(WinterCohort.REGULAR, last.cohort());
         WinterOrderDtos.Quote encore = at(ENCORE_TIME).quote(userId);
         assertEquals(WinterCohort.ENCORE, encore.cohort());
-        assertEquals(LocalDate.of(2027, 1, 11), encore.accessStartsOn());
-        assertEquals(LocalDate.of(2027, 2, 10), encore.accessEndsOn());
+        assertEquals(LocalDate.of(2027, 1, 7), encore.accessStartsOn());
+        assertEquals(LocalDate.of(2027, 2, 3), encore.accessEndsOn());
+    }
+
+    @Test
+    void beforeTheProgramStartsTheFirstDayIsJanuaryFourth() {
+        parent.setQaTestAccount(true);
+        WinterOrderDtos.Quote quote = at(Instant.parse("2026-12-28T03:00:00Z")).quote(userId);
+        assertEquals(LocalDate.of(2027, 1, 4), quote.accessStartsOn());
+        assertEquals(LocalDate.of(2027, 1, 31), quote.accessEndsOn());
+    }
+
+    private UUID paidOn(Instant when) {
+        WinterOrderService service = at(when);
+        UUID id = service.place(userId, agreed()).order().id();
+        service.adminAct(id, new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.CONFIRM,
+                WinterOrderStatus.PENDING, null, null));
+        return id;
+    }
+
+    @Test
+    void lateBuyerGetsFullFourWeeksFromTheDayThePaymentIsConfirmed() {
+        // 1월 12일 밤에 주문하고 1월 13일에 입금 확인. 1월 13일이 1일 차다.
+        WinterOrderService service = at(Instant.parse("2027-01-12T13:00:00Z"));
+        UUID id = service.place(userId, agreed()).order().id();
+        at(Instant.parse("2027-01-13T01:00:00Z")).adminAct(id, new WinterOrderDtos.AdminAction(
+                WinterOrderDtos.AdminActionType.CONFIRM, WinterOrderStatus.PENDING, null, null));
+        assertEquals(LocalDate.of(2027, 1, 13), table.get(0).getAccessStartsOn());
+        assertEquals(LocalDate.of(2027, 2, 9), table.get(0).getAccessEndsOn());
+
+        WinterOrderDtos.Schedule first = at(Instant.parse("2027-01-13T01:00:00Z")).mine(userId).schedule();
+        assertEquals(1, first.day());
+        assertEquals(4, first.weeks().size());
+        assertEquals("SN", first.weeks().get(0).storyId());
+        assertNull(first.weeks().get(1).storyId());
+        assertTrue(first.weeks().get(0).steps().get(0).open());
+        assertEquals(WinterAdventure.Step.TALK, first.next().step());
+        assertEquals(LocalDate.of(2027, 1, 15), first.next().opensOn());
+
+        // 3일 차에 대화, 6일 차에 리포트, 8일 차에 2주차 그림책.
+        WinterOrderDtos.Schedule third = at(Instant.parse("2027-01-15T00:00:00Z")).mine(userId).schedule();
+        assertEquals(3, third.day());
+        assertTrue(third.weeks().get(0).steps().get(1).open());
+        assertEquals(WinterAdventure.Step.CREATE, third.next().step());
+        WinterOrderDtos.Schedule eighth = at(Instant.parse("2027-01-20T00:00:00Z")).mine(userId).schedule();
+        assertTrue(eighth.weeks().get(0).steps().get(3).open());
+        assertTrue(eighth.weeks().get(1).steps().get(0).open());
+        assertEquals(new WinterOrderDtos.NextStep(2, WinterAdventure.Step.TALK, "대화", LocalDate.of(2027, 1, 22)),
+                eighth.next());
+
+        // 28일 차까지 열려 있고 29일 차에 닫힌다.
+        WinterOrderDtos.Mine last = at(Instant.parse("2027-02-09T14:00:00Z")).mine(userId);
+        assertTrue(last.passOpen());
+        assertEquals(28, last.schedule().day());
+        assertNull(last.schedule().next());
+        WinterOrderDtos.Mine after = at(Instant.parse("2027-02-09T15:00:00Z")).mine(userId);
+        assertFalse(after.passOpen());
+        assertNull(after.schedule());
+    }
+
+    @Test
+    void scheduleIsOnlyShownWhileThePassIsOpen() {
+        WinterOrderService service = at(REGULAR_TIME);
+        service.place(userId, agreed());
+        assertNull(service.mine(userId).schedule());
+    }
+
+    @Test
+    void managerCanMoveTheFirstDayOfAnOpenPass() {
+        UUID id = paidOn(REGULAR_TIME);
+        WinterOrderService service = at(REGULAR_TIME);
+        WinterOrderDtos.AdminItem item = service.adminAct(id, new WinterOrderDtos.AdminAction(
+                WinterOrderDtos.AdminActionType.SET_START, WinterOrderStatus.PAID, "QA 7일 차 확인", LocalDate.of(2026, 12, 30)));
+        assertEquals(LocalDate.of(2026, 12, 30), item.accessStartsOn());
+        assertEquals(LocalDate.of(2027, 1, 26), item.accessEndsOn());
+        assertEquals(7, service.mine(userId).schedule().day());
+
+        ApiException noDate = assertThrows(ApiException.class, () -> service.adminAct(id, new WinterOrderDtos.AdminAction(
+                WinterOrderDtos.AdminActionType.SET_START, WinterOrderStatus.PAID, null, null)));
+        assertEquals(ErrorCode.VALIDATION_FAILED, noDate.code());
+    }
+
+    @Test
+    void firstDayCannotBeMovedBeforePayment() {
+        WinterOrderService service = at(REGULAR_TIME);
+        UUID id = service.place(userId, agreed()).order().id();
+        ApiException error = assertThrows(ApiException.class, () -> service.adminAct(id, new WinterOrderDtos.AdminAction(
+                WinterOrderDtos.AdminActionType.SET_START, WinterOrderStatus.PENDING, null, LocalDate.of(2027, 1, 5))));
+        assertEquals(ErrorCode.WINTER_ORDER_STATE, error.code());
+    }
+
+    @Test
+    void todayListShowsTheDayAndWhatOpenedToday() {
+        paidOn(Instant.parse("2027-01-13T01:00:00Z"));
+        when(repo.findInUse(anyString(), any(), any())).thenAnswer(i -> table.stream()
+                .filter(r -> WinterOrderStatus.PASS_OPEN.contains(r.getStatus())).toList());
+        when(users.findAllById(any())).thenReturn(List.of(parent));
+        WinterOrderDtos.TodayList list = at(Instant.parse("2027-01-15T00:00:00Z")).adminToday();
+        assertEquals(LocalDate.of(2027, 1, 15), list.today());
+        assertEquals(1, list.items().size());
+        assertEquals(3, list.items().get(0).day());
+        assertEquals(List.of("1주차 대화"), list.items().get(0).openedToday());
+        assertFalse(list.items().get(0).qaAccount());
+        WinterOrderDtos.TodayList quiet = at(Instant.parse("2027-01-16T00:00:00Z")).adminToday();
+        assertEquals(List.of(), quiet.items().get(0).openedToday());
     }
 
     @Test
@@ -291,7 +399,7 @@ class WinterOrderServiceTest {
         WinterOrderService service = at(REGULAR_TIME);
         UUID id = service.place(userId, agreed()).order().id();
         WinterOrderDtos.AdminItem item = service.adminAct(id,
-                new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.CONFIRM, WinterOrderStatus.PENDING, "국민 김큐스"));
+                new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.CONFIRM, WinterOrderStatus.PENDING, "국민 김큐스", null));
         assertEquals(WinterOrderStatus.PAID, item.status());
         assertEquals(managerId, table.get(0).getConfirmedBy());
         assertEquals("국민 김큐스", table.get(0).getAdminNote());
@@ -310,10 +418,10 @@ class WinterOrderServiceTest {
         WinterOrderService service = at(REGULAR_TIME);
         UUID id = service.place(userId, agreed()).order().id();
         ApiException stale = assertThrows(ApiException.class, () -> service.adminAct(id,
-                new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.CONFIRM, WinterOrderStatus.CHECKING, null)));
+                new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.CONFIRM, WinterOrderStatus.CHECKING, null, null)));
         assertEquals(ErrorCode.WINTER_ORDER_STATE, stale.code());
         ApiException refundUnpaid = assertThrows(ApiException.class, () -> service.adminAct(id,
-                new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.REFUND, WinterOrderStatus.PENDING, null)));
+                new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.REFUND, WinterOrderStatus.PENDING, null, null)));
         assertEquals(ErrorCode.WINTER_ORDER_STATE, refundUnpaid.code());
     }
 
@@ -325,12 +433,12 @@ class WinterOrderServiceTest {
         at(later).expireOverdue();
         at(later).place(userId, agreed());
         ApiException blocked = assertThrows(ApiException.class, () -> at(later).adminAct(expiredId,
-                new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.CONFIRM, WinterOrderStatus.EXPIRED, null)));
+                new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.CONFIRM, WinterOrderStatus.EXPIRED, null, null)));
         assertEquals(ErrorCode.WINTER_ORDER_STATE, blocked.code());
 
         at(later).cancel(userId);
         WinterOrderDtos.AdminItem paid = at(later).adminAct(expiredId,
-                new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.CONFIRM, WinterOrderStatus.EXPIRED, null));
+                new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.CONFIRM, WinterOrderStatus.EXPIRED, null, null));
         assertEquals(WinterOrderStatus.PAID, paid.status());
     }
 
@@ -339,13 +447,13 @@ class WinterOrderServiceTest {
         WinterOrderService service = at(REGULAR_TIME);
         UUID id = service.place(userId, agreed()).order().id();
         service.adminAct(id,
-                new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.CONFIRM, WinterOrderStatus.PENDING, null));
+                new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.CONFIRM, WinterOrderStatus.PENDING, null, null));
         WinterOrderDtos.Mine requested = service.requestRefund(userId);
         assertEquals(WinterOrderStatus.REFUND_REQUESTED, requested.order().status());
         assertTrue(requested.passOpen());
 
         service.adminAct(id,
-                new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.REFUND, WinterOrderStatus.REFUND_REQUESTED, null));
+                new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.REFUND, WinterOrderStatus.REFUND_REQUESTED, null, null));
         assertEquals(WinterOrderStatus.REFUNDED, table.get(0).getStatus());
         assertFalse(service.passOpen(userId));
     }
