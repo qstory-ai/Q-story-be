@@ -275,10 +275,10 @@ qstory:
   winter-prereg:
     opens-at: ${QSTORY_WINTER_PREREG_OPENS_AT:2026-12-28T00:00:00+09:00}
     closes-at: ${QSTORY_WINTER_PREREG_CLOSES_AT:2027-01-04T00:00:00+09:00}
-  # 겨울방학 모험대 1기 계좌이체 주문(189). encore-from 이후 주문은 앵콜반이다. 계좌 세 값이 다 있어야 입금 안내가 보인다.
+  # 겨울방학 모험대 1기 계좌이체 주문(189). 1월 11일까지 판다. encore-from 이후 주문은 앵콜반이다. 계좌 세 값이 다 있어야 입금 안내가 보인다.
   winter-order:
     opens-at: ${QSTORY_WINTER_ORDER_OPENS_AT:2027-01-04T00:00:00+09:00}
-    closes-at: ${QSTORY_WINTER_ORDER_CLOSES_AT:2027-01-18T00:00:00+09:00}
+    closes-at: ${QSTORY_WINTER_ORDER_CLOSES_AT:2027-01-12T00:00:00+09:00}
     encore-from: ${QSTORY_WINTER_ORDER_ENCORE_FROM:2027-01-07T00:00:00+09:00}
     regular-starts-on: 2027-01-04
     regular-ends-on: 2027-02-03

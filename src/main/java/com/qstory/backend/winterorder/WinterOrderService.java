@@ -80,7 +80,7 @@ public class WinterOrderService {
             QaAccessService access, WinterOrderMailer mailer, WinterAdventureService adventure,
             PlatformTransactionManager txManager,
             @Value("${qstory.winter-order.opens-at:2027-01-04T00:00:00+09:00}") String opensAt,
-            @Value("${qstory.winter-order.closes-at:2027-01-18T00:00:00+09:00}") String closesAt,
+            @Value("${qstory.winter-order.closes-at:2027-01-12T00:00:00+09:00}") String closesAt,
             @Value("${qstory.winter-order.encore-from:2027-01-07T00:00:00+09:00}") String encoreFrom,
             @Value("${qstory.winter-order.regular-starts-on:2027-01-04}") String regularStartsOn,
             @Value("${qstory.winter-order.regular-ends-on:2027-02-03}") String regularEndsOn,

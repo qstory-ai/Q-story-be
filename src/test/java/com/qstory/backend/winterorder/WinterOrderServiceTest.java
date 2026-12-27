@@ -200,7 +200,7 @@ class WinterOrderServiceTest {
         assertEquals(WinterAdventure.Step.TALK, first.next().step());
         assertEquals(LocalDate.of(2027, 1, 15), first.next().opensOn());
 
-        // 3일 차에 대화, 7일 차에 리포트, 8일 차에 2주차 그림책.
+        // 3일 차에 대화, 6일 차에 리포트, 8일 차에 2주차 그림책.
         WinterOrderDtos.Schedule third = at(Instant.parse("2027-01-15T00:00:00Z")).mine(userId).schedule();
         assertEquals(3, third.day());
         assertTrue(third.weeks().get(0).steps().get(1).open());

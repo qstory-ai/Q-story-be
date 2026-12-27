@@ -8,7 +8,7 @@ import java.time.temporal.ChronoUnit;
  *
  * <ul>
  *   <li>4주 동안 쓴다. 1일 차부터 28일 차까지다.</li>
- *   <li>주마다 1일 차에 그림책, 3일 차에 대화, 5일 차에 창작, 7일 차에 리포트·모험록이 열린다.</li>
+ *   <li>주마다 1일 차에 그림책, 3일 차에 대화, 5일 차에 창작, 6일 차에 리포트·모험록이 열린다. 6·7일 차 이틀 동안 리포트를 보고 전달한다.</li>
  *   <li>한 번 열린 활동은 이용 기간 안에서 계속 열려 있다. 늦게 들어와도 지난 활동을 할 수 있다.</li>
  *   <li>형제자매는 보호자 계정 하나의 일정을 같이 쓴다. 진행 기록은 원래대로 아이마다 따로 쌓인다.</li>
  * </ul>
@@ -25,7 +25,7 @@ public final class WinterAdventure {
         READ(1, "그림책"),
         TALK(3, "대화"),
         CREATE(5, "창작"),
-        REVIEW(7, "리포트·모험록");
+        REVIEW(6, "리포트·모험록");
 
         public final int day;
         public final String label;
