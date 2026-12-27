@@ -38,6 +38,7 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>겨울방학 사전신청(187)의 비회원 신청도 같은 코드와 토큰을 쓴다. send에 purpose=winter-prereg를 주면 가입 설정과 상관없이
  * 메일 서버만 있으면 코드를 보내고, 신청은 consumeStrict로 토큰을 꼭 쓴다. 가입 경로(consume)는 그대로다.
+ * 사전신청 코드는 이미 가입된 이메일에도 보낸다. 이 브라우저에 로그인하지 않은 기존 회원도 이메일 인증만으로 신청하게 하려는 것이다.
  */
 @Service
 public class EmailVerificationService {
@@ -106,8 +107,9 @@ public class EmailVerificationService {
             throw ApiException.contractError(ErrorCode.EMAIL_VERIFICATION_UNAVAILABLE, "지금은 이메일 인증을 쓸 수 없어요.", 503);
         }
         String email = normalize(rawEmail);
-        // 이미 가입된 이메일에는 코드를 보내지 않는다. 남의 주소로 메일이 계속 가는 것도 막는다.
-        if (users.existsActiveEmail(email)) {
+        // 가입 인증은 이미 가입된 이메일에 코드를 보내지 않는다. 사전신청은 기존 회원도 받으니 보낸다.
+        // 같은 주소로 계속 보내는 것은 아래 재전송 간격과 시간당 횟수가 막는다.
+        if (!prereg && users.existsActiveEmail(email)) {
             throw ApiException.contractError(ErrorCode.EMAIL_ALREADY_REGISTERED, EMAIL_TAKEN_MESSAGE);
         }
         Instant now = Instant.now();

@@ -236,14 +236,14 @@ class WinterPreregServiceTest {
     }
 
     @Test
-    void guestWithARegisteredEmailIsToldToLogIn() {
+    void guestWithARegisteredEmailCanApplyWithEmailVerification() {
+        // 이 브라우저에 로그인하지 않은 기존 회원. 인증 토큰만 맞으면 받고, 로그인하면 GET /me가 계정에 이어 붙인다.
         when(users.existsActiveEmail("parent@example.com")).thenReturn(true);
-        ApiException e = assertThrows(ApiException.class,
-                () -> service.applyGuest(guestRequest("Parent@Example.com", "tok")));
-        assertEquals(ErrorCode.EMAIL_ALREADY_REGISTERED, e.code());
-        assertEquals(409, e.statusCode());
-        verify(verification, never()).consumeStrict(anyString(), any());
-        assertTrue(table.isEmpty());
+        var result = service.applyGuest(guestRequest("Parent@Example.com", "tok"));
+        assertTrue(result.created());
+        assertEquals("parent@example.com", result.application().email());
+        verify(verification).consumeStrict("parent@example.com", "tok");
+        assertEquals(1, table.size());
     }
 
     @Test
