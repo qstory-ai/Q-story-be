@@ -37,8 +37,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <ul>
  *   <li>회원 - 로그인한 계정의 이메일로 신청한다. 신청은 계정에 바로 이어진다.</li>
- *   <li>비회원 - 이메일 인증 코드로 받은 토큰을 꼭 써야 한다(EmailVerificationService.consumeStrict). 이미 가입된 이메일이면
- *       로그인해서 신청하라고 거절한다. 나중에 같은 이메일로 가입하거나 로그인하면 GET /me가 계정에 이어 붙인다.</li>
+ *   <li>비회원 - 이메일 인증 코드로 받은 토큰을 꼭 써야 한다(EmailVerificationService.consumeStrict). 이미 가입된 이메일이어도
+ *       받는다(이 브라우저에 로그인하지 않은 기존 회원). 나중에 같은 이메일로 가입하거나 로그인하면 GET /me가 계정에 이어 붙인다.</li>
  *   <li>이미 신청했으면 새로 만들지 않고 그 신청을 돌려준다(created=false). 취소하면 다시 신청할 수 있고 새 행이 생긴다.</li>
  * </ul>
  *
@@ -56,7 +56,6 @@ public class WinterPreregService {
     static final int SEND_TRIES = 2;
     private static final Pattern TAG_DISALLOWED = Pattern.compile("[^0-9A-Za-z가-힣._-]");
     static final String PARENT_ONLY_MESSAGE = "사전신청은 보호자 계정에서만 할 수 있어요.";
-    static final String EMAIL_TAKEN_MESSAGE = "이미 가입된 이메일이에요. 로그인한 뒤 사전신청해 주세요.";
 
     private final WinterPreregRepository repository;
     private final AppUserRepository users;
@@ -147,9 +146,6 @@ public class WinterPreregService {
             throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "올바른 이메일 주소를 입력해 주세요.");
         }
         String email = in.email().trim().toLowerCase(Locale.ROOT);
-        if (users.existsActiveEmail(email)) {
-            throw ApiException.contractError(ErrorCode.EMAIL_ALREADY_REGISTERED, EMAIL_TAKEN_MESSAGE);
-        }
         Draft draft = new Draft(email, null, product, Boolean.TRUE.equals(in.purchaseMailOptIn()), tag(in.entryFrom()),
                 tag(in.utmSource()), now);
         // 토큰을 먼저 쓴다. 그래야 인증하지 않은 사람이 남의 이메일로 신청 내역을 들여다볼 수 없다.
