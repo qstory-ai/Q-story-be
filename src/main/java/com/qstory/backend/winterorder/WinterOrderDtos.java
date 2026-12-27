@@ -35,8 +35,37 @@ public final class WinterOrderDtos {
                         @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime paidAt,
                         @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime refundRequestedAt) {}
 
-    /** order는 이 계정의 가장 최근 주문이다(없으면 null). bank는 입금을 기다리거나 기한이 지난 주문에만 붙는다. */
-    public record Mine(Order order, Bank bank, boolean passOpen) {}
+    /**
+     * order는 이 계정의 가장 최근 주문이다(없으면 null). bank는 입금을 기다리거나 기한이 지난 주문에만 붙는다.
+     * schedule은 이용권이 열려 있을 때만 붙는 가정별 4주 일정이다(WinterAdventure).
+     */
+    public record Mine(Order order, Bank bank, boolean passOpen, Schedule schedule) {}
+
+    /**
+     * 가정별 4주 일정. startsOn이 1일 차, endsOn이 28일 차다. day는 오늘이 몇 일 차인지이고 기간 밖이면 null이다.
+     * next는 다음에 열릴 활동이고 다 열렸으면 null이다. 홈의 "다음 활동은 ○일에 열려요"가 이 값을 쓴다.
+     */
+    public record Schedule(@JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate startsOn,
+                           @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate endsOn,
+                           @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate today,
+                           Integer day, List<ScheduleWeek> weeks, NextStep next) {}
+
+    /** storyId는 그 주의 그림책이다. 아직 정하지 않은 주차는 null이다. */
+    public record ScheduleWeek(int week, String storyId, List<ScheduleStep> steps) {}
+
+    public record ScheduleStep(WinterAdventure.Step step, String label,
+                               @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate opensOn, boolean open) {}
+
+    public record NextStep(int week, WinterAdventure.Step step, String label,
+                           @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate opensOn) {}
+
+    /** 관리자 "오늘 몇 일 차" 목록 한 줄. openedToday는 오늘 열린 활동(예: 1주차 대화)이고 없으면 빈 목록이다. */
+    public record TodayItem(UUID id, String orderNo, String accountEmail,
+                            @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate startsOn,
+                            @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate endsOn,
+                            int day, List<String> openedToday, boolean qaAccount) {}
+
+    public record TodayList(@JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate today, List<TodayItem> items) {}
 
     /** termsAgreed는 이용 기간·금액·취소·환불 규정 동의(PAY-02 필수). */
     public record PlaceRequest(Boolean termsAgreed) {}
@@ -60,8 +89,12 @@ public final class WinterOrderDtos {
 
     public record AdminPage(List<AdminItem> items, boolean hasNext) {}
 
-    /** CONFIRM(입금 확인), CANCEL(주문 취소), REFUND(환불 끝). expectedStatus가 지금 상태와 다르면 409다. */
-    public enum AdminActionType { CONFIRM, CANCEL, REFUND }
+    /**
+     * CONFIRM(입금 확인), CANCEL(주문 취소), REFUND(환불 끝), SET_START(1일 차 바꾸기). expectedStatus가 지금 상태와 다르면 409다.
+     * SET_START는 이용권이 열린 주문에서 startsOn을 꼭 보낸다. 끝나는 날은 서버가 28일 차로 다시 맞춘다.
+     */
+    public enum AdminActionType { CONFIRM, CANCEL, REFUND, SET_START }
 
-    public record AdminAction(AdminActionType action, WinterOrderStatus expectedStatus, String note) {}
+    public record AdminAction(AdminActionType action, WinterOrderStatus expectedStatus, String note,
+                              @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate startsOn) {}
 }

@@ -27,6 +27,12 @@ public interface WinterOrderRepository extends JpaRepository<WinterOrder, UUID> 
     /** 입금 기한이 지난 입금 대기 주문. */
     List<WinterOrder> findByStatusAndDepositDeadlineAtBefore(WinterOrderStatus status, Instant now);
 
+    /** 오늘 이용 중인 주문. 1일 차가 오늘 이전이고 마지막 날이 오늘 이후다. */
+    @Query("select o from WinterOrder o where o.eventCode = :eventCode and o.status in :statuses"
+            + " and o.accessStartsOn <= :today and o.accessEndsOn >= :today order by o.accessStartsOn")
+    List<WinterOrder> findInUse(@Param("eventCode") String eventCode,
+            @Param("statuses") Collection<WinterOrderStatus> statuses, @Param("today") java.time.LocalDate today);
+
     @Query(value = "select nextval('public.winter_order_no_seq')", nativeQuery = true)
     long nextOrderNo();
 
