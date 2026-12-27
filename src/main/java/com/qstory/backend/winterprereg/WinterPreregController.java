@@ -59,7 +59,8 @@ public class WinterPreregController {
     @Operation(summary = "Apply as a guest",
             description = "No auth. Body {email, verificationToken, product?, privacyAgreed, purchaseMailOptIn, entryFrom?, "
                     + "utmSource?}. Needs an unused token from POST /v1/auth/email-verification/confirm for the same email. "
-                    + "409 EMAIL_ALREADY_REGISTERED when the email has an account (log in instead).")
+                    + "An email that already has an account is accepted too (a member not logged in on this browser); "
+                    + "the application is linked to that account on the next GET /me after login.")
     @PostMapping("/v1/winter-prereg/guest")
     public ResponseEntity<WinterPreregDtos.SubmitResult> applyGuest(
             @RequestBody(required = false) WinterPreregDtos.GuestRequest request) {
