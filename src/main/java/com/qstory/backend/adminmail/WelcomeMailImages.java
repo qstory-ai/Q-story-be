@@ -24,6 +24,9 @@ public final class WelcomeMailImages {
             Map.entry("thumb-author", "thumb-author.jpg"), Map.entry("playroom", "playroom.jpg"),
             Map.entry("winter-photo", "winter-photo.jpg"), Map.entry("week-top", "week-top.jpg"),
             Map.entry("ticket-perf", "ticket-perf.png"), Map.entry("village", "village.jpg"),
+            Map.entry("week-flake", "week-flake.png"), Map.entry("week-trees", "week-trees.png"),
+            Map.entry("ticket-flake-tl", "ticket-flake-tl.png"), Map.entry("ticket-flake-tr", "ticket-flake-tr.png"),
+            Map.entry("ticket-flake-bl", "ticket-flake-bl.png"), Map.entry("ticket-flake-br", "ticket-flake-br.png"),
             Map.entry("closing-top", "closing-top.jpg"), Map.entry("footer-logo", "footer-logo.png"));
 
     private static volatile Map<String, AdminMailSender.Image> loaded;
