@@ -3,12 +3,15 @@ package com.qstory.backend.reportanalysis.service;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.node.TextNode;
 import com.qstory.backend.common.error.ProviderErrorCode;
 import com.qstory.backend.config.AppProperties;
 import com.qstory.backend.storyreport.SessionKind;
 import com.qstory.backend.common.util.RequestDeadline;
 import com.qstory.backend.provider.openrouter.util.OpenRouterClient;
+import com.qstory.backend.provider.openrouter.util.ResponseTextNormalizer;
 import com.qstory.backend.story.ChildFacingTerms;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -42,7 +45,7 @@ public class ReportAnalysisService {
 
     private static final Logger log = LoggerFactory.getLogger(ReportAnalysisService.class);
 
-    public static final String PROMPT_VERSION = "report-v5-activity";
+    public static final String PROMPT_VERSION = "report-v6-common-lang";
 
     static final Pattern TRAIT_WORDS = Pattern.compile(
             "성향|성격|기질|발달|능력|잘하는|뛰어난|타고난|좋아하는 아이|점수|향상|천재|똑똑|적극성|적극적|지혜로운|창의적|공감 능력|사고력|큰 호기심|친근감을 느끼|보여줘요|모습이 드러나");
@@ -93,7 +96,8 @@ public class ReportAnalysisService {
             주어진 장면마다: openingLine(처음 꺼낼 말, 아이에게 반말) 1개와 followUps 4개(type: RECALL 이야기 돌아보기, REASON 이유 살펴보기, POSSIBILITY 다른 가능성, EXPERIENCE 자기 경험 각 1개).
             읽지 않은 장면 내용은 쓰지 않는다. 교훈 강요·정답 유도 없이.
             '노파'라는 말은 쓰지 않는다. 과자집 주인은 정체가 드러나기 전 장면이면 '할머니', 드러난 뒤 장면이면 '마녀'라고 쓴다.
-            actualPaths에 그 장면에서 실제로 진행된 행동이 있으면 그 길을 기준으로 쓴다(기본 줄거리가 아니라). 한국어로만.""";
+            actualPaths에 그 장면에서 실제로 진행된 행동이 있으면 그 길을 기준으로 쓴다(기본 줄거리가 아니라).
+            한국어로만 쓴다. 외국어 단어를 섞지 않는다. avoid 목록이 있으면 그 문제를 고친다.""";
 
     private static final String CLASSIFY_SYSTEM = """
             너는 아동 질문 연구의 코더다. 동화를 읽으며 아이가 한 말 하나하나를 분류한다.
@@ -267,7 +271,7 @@ public class ReportAnalysisService {
             payload.set("story", storyContext);
             payload.set("sceneIds", objectMapper.valueToTree(commonFor));
             payload.set("actualPaths", actualPaths(input.turns(), story));
-            JsonNode common = call(usedModels, COMMON_SYSTEM, payload, commonSchema(), "q39_common", 2500);
+            JsonNode common = commonWithoutForeignWords(usedModels, payload);
             for (JsonNode scene : common.path("scenes")) {
                 if (!commonFor.contains(scene.path("sceneId").asText())) continue;
                 commonScenes.add(objectMapper.convertValue(scene, Map.class));
@@ -561,6 +565,40 @@ public class ReportAnalysisService {
         }
         if (TRAIT_WORDS.matcher(observation.path("observation").asText("")).find()) problems.add("성향·능력 일반화 표현");
         return problems;
+    }
+
+    /**
+     * 장면 대화 거리(함께 살펴보기). 운영 12-27 체험 리포트에 "davvero 진짜로"처럼 외국어가 섞여 나갔다.
+     * 대화 카드처럼 검사해서 문제가 있으면 avoid를 붙여 한 번 더 만든다.
+     * 그래도 외국어가 남으면 리포트 전체를 실패시키지 않고 그 단어만 지운다.
+     */
+    private JsonNode commonWithoutForeignWords(Set<String> usedModels, ObjectNode payload) {
+        JsonNode common = call(usedModels, COMMON_SYSTEM, payload, commonSchema(), "q39_common", 2500);
+        List<String> problems = textProblems(common);
+        if (problems.isEmpty()) return common;
+        payload.set("avoid", objectMapper.valueToTree(problems));
+        common = call(usedModels, COMMON_SYSTEM, payload, commonSchema(), "q39_common", 2500);
+        List<String> left = textProblems(common);
+        if (left.isEmpty()) return common;
+        log.warn("report-analysis.common-still-has-problems problems={}", left);
+        return withoutForeignWords(common);
+    }
+
+    /** 키·type·sceneId 값은 두고 글 값에서만 외국어 단어를 지운다. */
+    static JsonNode withoutForeignWords(JsonNode node) {
+        if (node.isTextual()) return TextNode.valueOf(ResponseTextNormalizer.withoutForeignWords(node.asText()));
+        if (node.isArray()) {
+            ArrayNode out = JsonNodeFactory.instance.arrayNode();
+            node.forEach(child -> out.add(withoutForeignWords(child)));
+            return out;
+        }
+        if (node.isObject()) {
+            ObjectNode out = JsonNodeFactory.instance.objectNode();
+            node.fields().forEachRemaining(field -> out.set(field.getKey(),
+                    Set.of("key", "type", "sceneId").contains(field.getKey()) ? field.getValue() : withoutForeignWords(field.getValue())));
+            return out;
+        }
+        return node;
     }
 
     /** 생성 글의 값들에서 외국어 단어 섞임과 성향 일반화를 찾는다(키·type 값은 빼고). */
