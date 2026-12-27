@@ -105,7 +105,13 @@ public enum ErrorCode {
     /** 겨울방학 사전신청 기간이 아니다(187). 열리기 전이거나 이미 마감됐다. */
     WINTER_PREREG_CLOSED(409),
     /** 계정에 이메일이 없어 사전신청을 이어 붙일 곳이 없다(187). 내 정보에서 이메일을 넣어야 한다. */
-    WINTER_PREREG_EMAIL_MISSING(409);
+    WINTER_PREREG_EMAIL_MISSING(409),
+    /** 겨울방학 모험대 주문 기간이 아니다(189). */
+    WINTER_ORDER_CLOSED(409),
+    /** 이미 이용권이 있어 다시 주문할 수 없다(189, ERR-02). */
+    WINTER_ORDER_EXISTS(409),
+    /** 주문이 지금 상태에서는 할 수 없는 요청이다(189). 다른 관리자가 먼저 바꿨거나 이미 끝난 주문이다. */
+    WINTER_ORDER_STATE(409);
 
     private final int defaultStatus;
 

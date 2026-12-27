@@ -54,6 +54,8 @@ class AccountErasureCoverageTest {
             Map.entry("lesson.tutor_id", "개인 수업 삭제, 기관 반 수업은 보존"),
             Map.entry("notifications.user_id", "삭제"),
             Map.entry("payment_order.user_id", "보존 - 결제 기록 5년"),
+            Map.entry("winter_order.user_id", "보존 - 겨울 모험대 계좌이체 주문, 결제 기록 5년"),
+            Map.entry("winter_order.confirmed_by", "보존 - 입금 확인한 관리자 기록, 계정은 익명화"),
             Map.entry("class_group.tutor_id", "개인 반 삭제, 기관 반은 담임 해제"),
             Map.entry("voice_research_preferences.user_id", "보호자는 철회 기록, 그 밖의 역할은 삭제"),
             Map.entry("voice_research_consents.user_id", "보호자 철회 때 녹음과 함께 삭제"),
