@@ -43,7 +43,7 @@ public class WinterOrderController {
     }
 
     @Operation(summary = "Place a bank transfer order",
-            description = "Body {termsAgreed:true}. 201 {created:true, order, bank} or 200 {created:false, ...} when an order "
+            description = "Body {termsAgreed:true, entryFrom?, utmSource?, utmMedium?, utmCampaign?}. 201 {created:true, order, bank} or 200 {created:false, ...} when an order "
                     + "is already waiting for the deposit. 409 WINTER_ORDER_CLOSED outside the window, 409 WINTER_ORDER_EXISTS "
                     + "when the pass is already open.")
     @PostMapping("/v1/winter-order")
