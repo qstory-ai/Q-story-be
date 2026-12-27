@@ -30,6 +30,15 @@ class SystemMailTest {
     }
 
     @Test
+    void winterPreregConfirmedHasHistoryLink() {
+        SystemMail.Text t = SystemMail.WINTER_PREREG_CONFIRMED.fill(SystemMail.WINTER_PREREG_CONFIRMED.defaults(),
+                Map.of("이메일", "parent@example.com", "구매안내", "받기로 하셨어요", "링크", "https://demo.qstory.ai.kr/winter"));
+        assertThat(t.body()).contains("신청 내역 보기: https://demo.qstory.ai.kr/winter\n\n");
+        // 관리자 미리보기에 쓰는 샘플 값에도 링크가 있다.
+        assertThat(SystemMail.WINTER_PREREG_CONFIRMED.samples()).containsEntry("링크", "https://demo.qstory.ai.kr/winter");
+    }
+
+    @Test
     void everyDefaultPassesItsOwnCheck() {
         for (SystemMail m : SystemMail.values()) {
             assertThat(m.problem(m.defaultSubject(), m.defaultBody())).as(m.key()).isNull();
