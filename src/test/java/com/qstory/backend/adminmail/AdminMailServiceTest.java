@@ -140,7 +140,7 @@ class AdminMailServiceTest {
         verify(sender).send(eq("j@example.com"),
                 argThat(m -> m.subject().startsWith("(광고) [Q-Story]") && m.html().contains("회원 홈에서<br>사전 신청을 시작해요.")
                         && m.html().contains("사전 신청 시, 1월 4일부터 4주 이용권을<br>할인가로") && !m.html().contains("4주 프로그램과 할인 혜택 보기")),
-                argThat(images -> images.containsKey("welcome-winter-photo") && images.size() == 18), eq("qstoryai@gmail.com"));
+                argThat(images -> images.containsKey("welcome-winter-photo") && images.size() == 24), eq("qstoryai@gmail.com"));
     }
 
     @Test

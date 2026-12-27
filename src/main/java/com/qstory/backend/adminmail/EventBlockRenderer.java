@@ -70,9 +70,9 @@ public final class EventBlockRenderer {
             if (line.isBlank()) continue;
             boolean left = n++ % 2 == 0;
             in.append(table("", "margin:0 0 12px", "<tr><td align=\"" + (left ? "left" : "right") + "\" style=\""
-                    + (left ? "padding:0 40px 0 8px" : "padding:0 8px 0 40px") + "\">"
+                    + "padding:0 28px\">"
                     + "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr><td bgcolor=\"#ffffff\" style=\"background:#ffffff;"
-                    + "border-radius:" + (left ? "28px 28px 28px 4px" : "28px 28px 4px 28px") + ";padding:12px 24px;font-size:23px;line-height:34px;"
+                    + "border-radius:" + (left ? "28px 28px 28px 4px" : "28px 28px 4px 28px") + ";padding:16px 28px;font-size:28px;line-height:40px;"
                     + "font-weight:800;color:" + INK + ";letter-spacing:-0.4px\">" + MailHtml.format(line.strip(), BRAND)
                     + "</td></tr></table></td></tr>"));
         }
@@ -113,69 +113,97 @@ public final class EventBlockRenderer {
         return p(para, BODY + ";text-align:center", INK);
     }
 
+    /**
+     * 흰 카드 안 요일 목록. 줄마다 표를 따로 둬서 첫 줄 오른쪽에 눈송이, 마지막 줄 오른쪽 아래에 눈 언덕과 나무 그림을 붙인다.
+     * 나무 그림은 점선 상자 오른쪽 아래 모서리에 딱 붙도록 상자 안쪽 여백을 오른쪽과 아래만 0으로 둔다.
+     */
     private static String schedule(List<MailEvent.ScheduleItem> items, String who) {
         StringBuilder rows = new StringBuilder();
+        int last = items.size() - 1;
         for (int i = 0; i < items.size(); i++) {
             MailEvent.ScheduleItem item = items.get(i);
             String[] dot = DOTS[i % DOTS.length];
-            String border = i < items.size() - 1 ? "border-bottom:1px solid " + LINE + ";" : "";
-            rows.append("<tr><td width=\"56\" valign=\"middle\" style=\"").append(border).append("padding:16px 14px 16px 0\">")
-                    .append("<div style=\"width:56px;height:56px;line-height:56px;border-radius:28px;background:").append(dot[0])
-                    .append(";color:").append(dot[1]).append(";text-align:center;font-size:20px;font-weight:800\">")
-                    .append(esc(item.label().strip())).append("</div></td>")
-                    .append("<td valign=\"middle\" style=\"").append(border).append("padding:16px 0;font-size:17px;line-height:26px;font-weight:700;color:")
-                    .append(INK).append("\">").append(multi(item.text(), who, BRAND)).append("</td></tr>");
+            String border = i < last ? "border-bottom:1px solid " + LINE : "";
+            String side = i == 0
+                    ? "<td width=\"90\" valign=\"top\" style=\"padding:6px 0 0;font-size:0;line-height:0\">" + img("week-flake", "", 90, 74) + "</td>"
+                    : i == last
+                    ? "<td width=\"146\" valign=\"bottom\" style=\"font-size:0;line-height:0\">" + img("week-trees", "", 146, 103) + "</td>"
+                    : "";
+            String row = "<tr><td width=\"64\" valign=\"middle\" style=\"padding:20px 20px 20px 0\">"
+                    + "<div style=\"width:64px;height:64px;line-height:64px;border-radius:32px;background:" + dot[0]
+                    + ";color:" + dot[1] + ";text-align:center;font-size:26px;font-weight:800\">" + esc(item.label().strip()) + "</div></td>"
+                    + "<td valign=\"middle\" style=\"padding:" + (side.isEmpty() ? "20px 18px 20px 0" : "20px 0")
+                    + ";font-size:20px;line-height:30px;font-weight:700;color:" + INK + "\">" + multi(item.text(), who, BRAND) + "</td>"
+                    + side + "</tr>";
+            rows.append("<tr><td style=\"").append(border).append("\">").append(table("", "", row)).append("</td></tr>");
         }
-        return framed(table("", "", rows.toString()), "8px 22px");
+        return framed(table("", "", rows.toString()), "2px 0 0 18px");
     }
 
-    /** 하늘색 굵은 테두리 안에 점선 테두리가 한 겹 더 있는 흰 카드. */
+    /** 하늘색 굵은 테두리 안에 점선 테두리가 한 겹 더 있는 흰 카드. 시안은 점선이 바깥 테두리 안쪽 9px에 있다. */
     private static String framed(String inner, String padding) {
         return table(" bgcolor=\"#ffffff\"", "background:#ffffff;border:3px solid " + SKY_LINE + ";border-radius:32px",
-                "<tr><td style=\"padding:6px\">" + table("", "border:1.5px dashed " + SKY_LINE + ";border-radius:24px",
+                "<tr><td style=\"padding:9px\">" + table("", "border:1.5px dashed " + SKY_LINE + ";border-radius:20px",
                         "<tr><td style=\"padding:" + padding + "\">" + inner + "</td></tr>") + "</td></tr>");
     }
 
-    /** "4주 뒤" 카드. 위쪽(눈사람, 책 읽는 큐돌이, 테두리 윗부분)은 그림이고 아래는 같은 테두리로 이어 그린다. */
+    /** "4주 뒤" 카드. 위쪽(책 읽는 큐돌이, 눈송이, 테두리 윗부분)은 그림이고 아래는 같은 테두리로 이어 그린다. */
     private static String week(List<String> paras) {
         StringBuilder body = new StringBuilder();
         for (int i = 0; i < paras.size(); i++) {
             body.append(i == 0
-                    ? p(paras.get(i), "font-size:18px;line-height:28px;color:" + INK + ";text-align:center", BRAND)
-                    : p(paras.get(i), "font-size:15px;line-height:24px;color:" + TEXT + ";text-align:center", INK));
+                    ? p(paras.get(i), "font-size:20px;line-height:30px;color:" + INK + ";text-align:center", BRAND)
+                    : p(paras.get(i), "font-size:18px;line-height:28px;color:" + TEXT + ";text-align:center", INK));
         }
-        // 시안 점선 상자는 왼쪽 9px, 오른쪽 14px 안쪽에 있다(그림 week-top과 이어지게 맞춘다).
-        return "<div style=\"font-size:0;line-height:0\">" + img("week-top", "", WIDTH, 215) + "</div>"
+        // 시안 점선 상자는 바깥 테두리 안쪽 9px에 있다(그림 week-top과 이어지게 맞춘다).
+        return "<div style=\"font-size:0;line-height:0\">" + img("week-top", "", WIDTH, 220) + "</div>"
                 + table(" bgcolor=\"#ffffff\"", "background:#ffffff;border:3px solid " + SKY_LINE + ";border-top:0;border-radius:0 0 32px 32px",
-                        "<tr><td style=\"padding:0 11px 6px 6px\">" + table("", "border:1.5px dashed " + SKY_LINE + ";border-top:0;border-radius:0 0 24px 24px",
-                                "<tr><td align=\"center\" style=\"padding:0 20px 12px\">" + body + "</td></tr>") + "</td></tr>");
+                        "<tr><td style=\"padding:0 9px 9px\">" + table("", "border:1.5px dashed " + SKY_LINE + ";border-top:0;border-radius:0 0 20px 20px",
+                                "<tr><td align=\"center\" style=\"padding:0 18px 6px\">" + body + "</td></tr>") + "</td></tr>");
     }
 
-    /** 보라 티켓. 첫 문단이 제목이고, 아래 글이나 버튼이 있으면 점선(그림 ticket-perf)으로 나눈다. */
+    /**
+     * 보라 티켓. 첫 문단이 제목이고, 아래 글이나 버튼이 있으면 점선(그림 ticket-perf, 양옆 홈 포함)으로 나눈다.
+     * 네 귀퉁이 눈송이는 제목 줄과 아래 줄 양옆 칸에 그림으로 넣는다.
+     */
     private static String ticket(MailEvent.Phase phase, String who) {
         List<String> paras = paragraphs(phase.notice(), who);
         String head = paras.isEmpty() ? "" : paras.get(0);
         StringBuilder rest = new StringBuilder();
         for (String para : paras.subList(Math.min(1, paras.size()), paras.size())) {
-            rest.append(p(para, "font-size:16px;line-height:26px;color:#ffffff;text-align:center", HIGHLIGHT));
+            rest.append(p(para, "font-size:18px;line-height:28px;color:#ffffff;text-align:center", HIGHLIGHT));
         }
         if (phase.hasButton()) {
-            rest.append("<div style=\"padding:4px 0 0\">").append(WelcomeStyle.pill(phase.buttonLabel(), buttonHref(phase.buttonUrl()), who, "#ffffff", ACTION)).append("</div>");
+            rest.append("<div style=\"padding:4px 0 16px\">").append(WelcomeStyle.pill(phase.buttonLabel(), buttonHref(phase.buttonUrl()), who, "#ffffff", ACTION)).append("</div>");
         }
         String purple = "bgcolor=\"" + ACTION + "\" align=\"center\" style=\"background:" + ACTION + ";";
-        String headCell = "font-size:24px;line-height:34px;font-weight:800;color:#ffffff;letter-spacing:-0.4px\">"
-                + MailHtml.format(head, HIGHLIGHT);
+        String headStyle = "font-size:28px;line-height:40px;font-weight:800;color:#ffffff;letter-spacing:-0.4px";
+        String headHtml = MailHtml.format(head, HIGHLIGHT);
         if (rest.isEmpty()) {
-            return table("", "", "<tr><td " + purple + "border-radius:32px;padding:32px 28px;" + headCell + "</td></tr>");
+            return table("", "", "<tr><td " + purple + "border-radius:32px;padding:0\">"
+                    + table("", "", "<tr>" + flake("tl", "24px 0 0 24px", 86) + "<td align=\"center\" style=\"padding:36px 0;" + headStyle + "\">"
+                            + headHtml + "</td>" + flake("tr", "24px 24px 0 0", 86) + "</tr>") + "</td></tr>");
         }
         StringBuilder t = new StringBuilder();
         if (!head.isEmpty()) {
-            t.append("<tr><td ").append(purple).append("border-radius:32px 32px 0 0;padding:32px 28px 14px;").append(headCell).append("</td></tr>")
-                    .append("<tr><td style=\"font-size:0;line-height:0\">").append(img("ticket-perf", "", WIDTH, 33)).append("</td></tr>");
+            t.append("<tr><td ").append(purple).append("border-radius:32px 32px 0 0;padding:0\">")
+                    .append(table("", "", "<tr>" + flake("tl", "24px 0 0 24px", 86) + "<td align=\"center\" style=\"padding:36px 0 12px;" + headStyle + "\">"
+                            + headHtml + "</td>" + flake("tr", "24px 24px 0 0", 86) + "</tr>"))
+                    .append("</td></tr>")
+                    .append("<tr><td style=\"font-size:0;line-height:0\">").append(img("ticket-perf", "", WIDTH, 32)).append("</td></tr>");
         }
-        t.append("<tr><td ").append(purple).append(head.isEmpty() ? "border-radius:32px;padding:32px 28px 18px" : "border-radius:0 0 32px 32px;padding:14px 28px 18px")
-                .append("\">").append(rest).append("</td></tr>");
+        t.append("<tr><td ").append(purple).append(head.isEmpty() ? "border-radius:32px;padding:0" : "border-radius:0 0 32px 32px;padding:0").append("\">")
+                .append(table("", "", "<tr>" + flake("bl", (head.isEmpty() ? "36px" : "12px") + " 0 0 24px", 78)
+                        + "<td align=\"center\" style=\"padding:" + (head.isEmpty() ? "36px" : "12px") + " 0 20px\">" + rest + "</td>"
+                        + flake("br", (head.isEmpty() ? "36px" : "12px") + " 24px 0 0", 78) + "</tr>"))
+                .append("</td></tr>");
         return table("", "", t.toString());
+    }
+
+    /** 티켓 귀퉁이 눈송이 칸. 그림은 시안 티켓에서 잘라 낸 76px 폭이고, 칸 여백으로 시안 자리에 맞춘다. */
+    private static String flake(String corner, String padding, int height) {
+        return "<td width=\"100\" valign=\"top\" style=\"padding:" + padding + ";font-size:0;line-height:0\">"
+                + img("ticket-flake-" + corner, "", 76, height) + "</td>";
     }
 
     /** 메일에서 누른 사람을 따로 세려고 단계 버튼 주소에 붙이는 출처 값. 앱과 랜딩이 사전 신청 출처(entry_from)로 남긴다. */
