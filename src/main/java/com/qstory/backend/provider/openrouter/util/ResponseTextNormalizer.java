@@ -40,7 +40,7 @@ public class ResponseTextNormalizer {
     }
 
     /** 한글이 있는 문장에서만 외국어 단어를 지운다. 지운 자리의 겹친 공백과 문장부호 앞 공백을 정리한다. */
-    static String withoutForeignWords(String text) {
+    public static String withoutForeignWords(String text) {
         if (text == null || !text.matches("(?s).*[가-힣].*")) return text;
         if (LATIN_WORD.matcher(text).results().noneMatch(word -> isForeignWord(word.group()))) return text;
         return LATIN_WORD.matcher(text).replaceAll(word -> isForeignWord(word.group()) ? "" : Matcher.quoteReplacement(word.group()))
