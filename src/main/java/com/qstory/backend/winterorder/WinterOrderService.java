@@ -159,7 +159,7 @@ public class WinterOrderService {
                         return new WinterOrderDtos.PlaceResult(false, view(existing), bank());
                     }
                 }
-                WinterOrder row = newOrder(user, quote, preregId, now);
+                WinterOrder row = newOrder(user, quote, preregId, request, now);
                 repository.saveAndFlush(row);
                 created[0] = row;
                 return new WinterOrderDtos.PlaceResult(true, view(row), bank());
@@ -411,7 +411,8 @@ public class WinterOrderService {
         return mine.applied() && mine.application() != null ? mine.application().id() : null;
     }
 
-    private WinterOrder newOrder(AppUser user, WinterOrderDtos.Quote quote, UUID preregId, Instant now) {
+    private WinterOrder newOrder(AppUser user, WinterOrderDtos.Quote quote, UUID preregId,
+                                 WinterOrderDtos.PlaceRequest request, Instant now) {
         WinterOrder row = new WinterOrder();
         row.setId(UUID.randomUUID());
         row.setOrderNo(String.format(Locale.ROOT, "W%04d", repository.nextOrderNo()));
@@ -429,6 +430,10 @@ public class WinterOrderService {
         row.setStatus(WinterOrderStatus.PENDING);
         row.setTermsAgreedAt(now);
         row.setDepositDeadlineAt(now.plus(Duration.ofHours(settings.depositHours())));
+        row.setEntryFrom(WinterPreregService.tag(request.entryFrom()));
+        row.setUtmSource(WinterPreregService.tag(request.utmSource()));
+        row.setUtmMedium(WinterPreregService.tag(request.utmMedium()));
+        row.setUtmCampaign(WinterPreregService.tag(request.utmCampaign()));
         row.setCreatedAt(now);
         row.setUpdatedAt(now);
         return row;
@@ -519,6 +524,7 @@ public class WinterOrderService {
         return new WinterOrderDtos.AdminItem(o.getId(), o.getOrderNo(), o.getStatus(), o.getAccountEmail(), o.getAmount(),
                 o.getDiscount(), o.getCohort(), o.getAccessStartsOn(), o.getAccessEndsOn(), kst(o.getCreatedAt()),
                 kst(o.getDepositDeadlineAt()), o.getDepositorName(), o.getDepositedAtText(), o.getDepositedAmountText(),
-                kst(o.getPaidAt()), kst(o.getRefundRequestedAt()), o.getAdminNote());
+                kst(o.getPaidAt()), kst(o.getRefundRequestedAt()), o.getAdminNote(), o.getEntryFrom(), o.getUtmSource(),
+                o.getUtmMedium(), o.getUtmCampaign());
     }
 }

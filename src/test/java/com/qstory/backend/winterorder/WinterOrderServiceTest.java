@@ -130,6 +130,26 @@ class WinterOrderServiceTest {
     }
 
     @Test
+    void placeKeepsFlyerUtmOnTheOrder() {
+        at(REGULAR_TIME).place(userId, new WinterOrderDtos.PlaceRequest(true, null, " Flyer ", "offline",
+                "winter_beta<script>"));
+        WinterOrder row = table.get(0);
+        assertNull(row.getEntryFrom());
+        assertEquals("flyer", row.getUtmSource());
+        assertEquals("offline", row.getUtmMedium());
+        assertEquals("winter_betascript", row.getUtmCampaign());
+        WinterOrderDtos.AdminItem item = WinterOrderService.adminView(row);
+        assertEquals("flyer", item.utmSource());
+    }
+
+    @Test
+    void placeWithoutEntryLeavesUtmEmpty() {
+        at(REGULAR_TIME).place(userId, agreed());
+        assertNull(table.get(0).getUtmSource());
+        assertNull(table.get(0).getEntryFrom());
+    }
+
+    @Test
     void quoteBeforePreregShowsListPriceAndRegularCohort() {
         WinterOrderDtos.Quote quote = at(REGULAR_TIME).quote(userId);
         assertTrue(quote.open());

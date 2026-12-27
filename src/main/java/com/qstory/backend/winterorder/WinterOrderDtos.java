@@ -67,8 +67,16 @@ public final class WinterOrderDtos {
 
     public record TodayList(@JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate today, List<TodayItem> items) {}
 
-    /** termsAgreed는 이용 기간·금액·취소·환불 규정 동의(PAY-02 필수). */
-    public record PlaceRequest(Boolean termsAgreed) {}
+    /**
+     * termsAgreed는 이용 기간·금액·취소·환불 규정 동의(PAY-02 필수).
+     * entryFrom과 utm은 구매 화면에 들어온 경로다. 없어도 된다. 서버가 글자를 정리해서 주문에 남긴다.
+     */
+    public record PlaceRequest(Boolean termsAgreed, String entryFrom, String utmSource, String utmMedium,
+                               String utmCampaign) {
+        public PlaceRequest(Boolean termsAgreed) {
+            this(termsAgreed, null, null, null, null);
+        }
+    }
 
     /** created=false면 이미 입금을 기다리는 주문을 그대로 돌려준 것이다. */
     public record PlaceResult(boolean created, Order order, Bank bank) {}
@@ -85,7 +93,8 @@ public final class WinterOrderDtos {
                             String depositorName, String depositedAt, String depositedAmount,
                             @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime paidAt,
                             @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime refundRequestedAt,
-                            String adminNote) {}
+                            String adminNote, String entryFrom, String utmSource, String utmMedium,
+                            String utmCampaign) {}
 
     public record AdminPage(List<AdminItem> items, boolean hasNext) {}
 

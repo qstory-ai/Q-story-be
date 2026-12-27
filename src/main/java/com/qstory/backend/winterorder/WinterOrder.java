@@ -104,6 +104,19 @@ public class WinterOrder {
     @Column(name = "admin_note", columnDefinition = "text")
     private String adminNote;
 
+    /** 구매 화면에 들어온 경로(email, home_banner 등)와 utm. 전단지 QR은 utm_source=flyer다. */
+    @Column(name = "entry_from", columnDefinition = "text")
+    private String entryFrom;
+
+    @Column(name = "utm_source", columnDefinition = "text")
+    private String utmSource;
+
+    @Column(name = "utm_medium", columnDefinition = "text")
+    private String utmMedium;
+
+    @Column(name = "utm_campaign", columnDefinition = "text")
+    private String utmCampaign;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
