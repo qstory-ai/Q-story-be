@@ -43,9 +43,11 @@ public class StoryCatalogService {
     public List<StoryCatalogEntry> list(CurrentUser callerOrNull) {
         Map<String, StoryRepository.CatalogStats> stats = stats();
         var homeStories = entitlementService.homeExperienceStoryIds(callerOrNull);
+        var adventure = entitlementService.adventureOpens(callerOrNull);
         return registry.all().stream()
                 .filter(story -> !StoryAvailability.RETIRED.equals(story.availability()))
-                .map(story -> toEntry(story, stats.get(story.storyId()), homeStories.contains(story.storyId())))
+                .map(story -> toEntry(story, stats.get(story.storyId()), homeStories.contains(story.storyId()),
+                        adventure.get(story.storyId())))
                 .sorted(Comparator.comparing(StoryCatalogEntry::storyId))
                 .toList();
     }
@@ -57,7 +59,8 @@ public class StoryCatalogService {
             throw ApiException.contractError(ErrorCode.STORY_NOT_REGISTERED, "요청한 작품이 등록되어 있지 않아요.");
         }
         entitlementService.assertAccessible(story, callerOrNull);
-        return toEntry(story, stats().get(storyId), entitlementService.homeExperienceStoryIds(callerOrNull).contains(storyId));
+        return toEntry(story, stats().get(storyId), entitlementService.homeExperienceStoryIds(callerOrNull).contains(storyId),
+                entitlementService.adventureOpens(callerOrNull).get(storyId));
     }
 
     /**
@@ -74,8 +77,12 @@ public class StoryCatalogService {
         return result;
     }
 
-    /** 커버 이미지는 DB의 예전 public/ 경로가 아니라 삽화 버킷의 공개 URL로 내려간다(StoryAssetUrls.forCover). */
-    private StoryCatalogEntry toEntry(StoryManifest story, StoryRepository.CatalogStats stats, boolean homeExperience) {
+    /**
+     * 커버 이미지는 DB의 예전 public/ 경로가 아니라 삽화 버킷의 공개 URL로 내려간다(StoryAssetUrls.forCover).
+     * adventureOpensOn은 모험대 이용권이 열린 보호자에게 이 이야기가 열리는 날이다. 있으면 공통 공개일 대신 쓴다.
+     */
+    private StoryCatalogEntry toEntry(StoryManifest story, StoryRepository.CatalogStats stats, boolean homeExperience,
+            java.time.LocalDate adventureOpensOn) {
         StoryCatalogExtras catalog = story.catalog();
         return new StoryCatalogEntry(
                 story.storyId(), story.slug(), story.title(), story.availability(),
@@ -84,7 +91,8 @@ public class StoryCatalogService {
                 story.requiresEntitlement(),
                 catalog.author(), catalog.keywords(), catalog.chapters().size(), activitiesOf(catalog),
                 stats == null ? null : stats.getPopularity(), stats == null ? null : stats.getPublishedAt(), homeExperience,
-                story.opensAt());
+                adventureOpensOn == null ? story.opensAt() : entitlementService.adventureOpensAt(adventureOpensOn),
+                adventureOpensOn != null);
     }
 
     /** 책 상세의 챕터 보기. 장면 제목만 내려가고 본문은 /content에서만 받는다. 404와 402는 단건 조회와 같다. */

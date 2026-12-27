@@ -1,0 +1,125 @@
+package com.qstory.backend.winterorder;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.UUID;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+import lombok.Setter;
+
+/** 겨울방학 그림책 모험대 1기 주문 한 건(189). 금액·반·이용 기간은 주문할 때 값을 남긴다. */
+@Entity
+@Table(name = "winter_order")
+@Getter
+@Setter
+@NoArgsConstructor
+public class WinterOrder {
+
+    @Id
+    private UUID id;
+
+    @Column(name = "order_no", nullable = false, unique = true, columnDefinition = "text")
+    private String orderNo;
+
+    @Column(name = "event_code", nullable = false, columnDefinition = "text")
+    private String eventCode;
+
+    @Column(name = "user_id", nullable = false)
+    private UUID userId;
+
+    @Column(name = "account_email", length = 320)
+    private String accountEmail;
+
+    @Column(nullable = false, columnDefinition = "text")
+    private String product;
+
+    @Column(name = "list_price", nullable = false)
+    private int listPrice;
+
+    @Column(nullable = false)
+    private int discount;
+
+    @Column(nullable = false)
+    private int amount;
+
+    @Column(name = "prereg_id")
+    private UUID preregId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, columnDefinition = "text")
+    private WinterCohort cohort;
+
+    @Column(name = "access_starts_on", nullable = false)
+    private LocalDate accessStartsOn;
+
+    @Column(name = "access_ends_on", nullable = false)
+    private LocalDate accessEndsOn;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, columnDefinition = "text")
+    private WinterOrderStatus status;
+
+    @Column(name = "terms_agreed_at", nullable = false)
+    private Instant termsAgreedAt;
+
+    @Column(name = "deposit_deadline_at", nullable = false)
+    private Instant depositDeadlineAt;
+
+    @Column(name = "depositor_name", columnDefinition = "text")
+    private String depositorName;
+
+    @Column(name = "deposited_at_text", columnDefinition = "text")
+    private String depositedAtText;
+
+    @Column(name = "deposited_amount_text", columnDefinition = "text")
+    private String depositedAmountText;
+
+    @Column(name = "check_requested_at")
+    private Instant checkRequestedAt;
+
+    @Column(name = "paid_at")
+    private Instant paidAt;
+
+    @Column(name = "confirmed_by")
+    private UUID confirmedBy;
+
+    @Column(name = "canceled_at")
+    private Instant canceledAt;
+
+    @Column(name = "expired_at")
+    private Instant expiredAt;
+
+    @Column(name = "refund_requested_at")
+    private Instant refundRequestedAt;
+
+    @Column(name = "refunded_at")
+    private Instant refundedAt;
+
+    @Column(name = "admin_note", columnDefinition = "text")
+    private String adminNote;
+
+    /** 구매 화면에 들어온 경로(email, home_banner 등)와 utm. 전단지 QR은 utm_source=flyer다. */
+    @Column(name = "entry_from", columnDefinition = "text")
+    private String entryFrom;
+
+    @Column(name = "utm_source", columnDefinition = "text")
+    private String utmSource;
+
+    @Column(name = "utm_medium", columnDefinition = "text")
+    private String utmMedium;
+
+    @Column(name = "utm_campaign", columnDefinition = "text")
+    private String utmCampaign;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+}

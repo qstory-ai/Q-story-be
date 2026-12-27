@@ -354,7 +354,7 @@ public class WinterPreregService {
     }
 
     /** 유입 경로·utm 이름. 영문·숫자·한글과 - _ . 만 남기고 80자로 자른다(AcquisitionService와 같은 규칙). */
-    static String tag(String raw) {
+    public static String tag(String raw) {
         if (raw == null) return null;
         String cleaned = TAG_DISALLOWED.matcher(raw.trim()).replaceAll("");
         if (cleaned.length() > MAX_TAG_LENGTH) cleaned = cleaned.substring(0, MAX_TAG_LENGTH);
@@ -368,7 +368,7 @@ public class WinterPreregService {
     }
 
     /** 계정 이메일(소문자). email 칸이 비었으면 이메일 모양의 아이디를 쓴다. 둘 다 없으면 null. */
-    static String accountEmail(AppUser user) {
+    public static String accountEmail(AppUser user) {
         String email = user.getEmail();
         if (!AuthValidator.isValidEmail(email)) email = user.getLoginId();
         if (!AuthValidator.isValidEmail(email)) return null;
