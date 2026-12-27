@@ -68,6 +68,22 @@ class MailEventTest {
         assertThat(age.get(0)).isEqualTo(before.replace("5~7세", "4~9세"));
     }
 
+    /** 188은 177까지 돌린 사전 신청 단계 이름, 주소와 글자가 같아야 운영 DB에서 바뀐다. 바뀌는 건 버튼 주소뿐이다. */
+    @Test
+    void winterPageMigrationMatchesThePresalePhase() throws Exception {
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        List<String> copy = jsonLiterals(java.nio.file.Files.readString(FIGMA_COPY), "update public.mail_event");
+        var presale = mapper.readTree(copy.get(2)).get(1);
+        List<String> page = winterPageMigration();
+        assertThat(page).containsExactly("https://demo.qstory.ai.kr/winter",
+                presale.get("name").asText(), presale.get("buttonUrl").asText());
+        MailEvent.Phase after = winter().phases().get(1);
+        assertThat(after.buttonUrl()).isEqualTo("https://demo.qstory.ai.kr/winter");
+        assertThat(after.buttonLabel()).isEqualTo(presale.get("buttonLabel").asText());
+        assertThat(after.notice()).isEqualTo(presale.get("notice").asText());
+        assertThat(winter().phases().get(0).buttonUrl()).isEmpty();
+    }
+
     @Test
     void winterPhaseFollowsTheClock() {
         MailEvent w = winter();
