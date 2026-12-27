@@ -37,7 +37,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>보호자가 주문하면 입금 대기(PENDING)다. 입금 기한은 주문 시각부터 deposit-hours(기본 24시간)다.</li>
  *   <li>관리자가 통장을 보고 입금 확인을 누르면 PAID가 되고 이용권이 열린다. 입금 대기 주문이 기한을 넘기면 5분마다 도는
  *       정리 작업이 EXPIRED로 바꾼다. 보호자가 내 주문을 볼 때도 그 자리에서 바꾼다.</li>
- *   <li>사전신청한 계정(WinterPreregService.mine)이면 discount만큼 깎는다. 금액은 주문할 때 값을 남긴다.</li>
+ *   <li>상품은 기본형(BASIC)과 프리미엄(PREMIUM)이다. 주문 본문 product가 없으면 기본형이다.</li>
+ *   <li>사전신청한 계정(WinterPreregService.mine)이면 상품마다 정한 discount만큼 깎는다. 금액은 주문할 때 값을 남긴다.</li>
  *   <li>반은 주문 시각으로 정한다. encore-from(기본 1월 7일 0시) 전이면 정규반, 그 뒤면 앵콜반이다. 반은 기록으로만 남는다.</li>
  *   <li>이용 기간은 가정마다 다르다(WinterAdventure). 입금을 확인한 날이 1일 차이고 28일 차까지 쓴다. regular-starts-on
  *       (기본 1월 4일) 전에 확인하면 그날이 1일 차다. 주문할 때 적어 두는 기간은 오늘 확인한다고 쳤을 때의 미리보기다.</li>
@@ -52,13 +53,23 @@ public class WinterOrderService {
     private static final Logger log = LoggerFactory.getLogger(WinterOrderService.class);
     static final ZoneId KST = ZoneId.of("Asia/Seoul");
     static final String PRODUCT = "BASIC";
+    static final String PREMIUM = "PREMIUM";
     static final int MAX_TEXT = 100;
     static final int ADMIN_PAGE_SIZE = 50;
     static final String PARENT_ONLY = "그림책 모험대는 보호자 계정에서 구매할 수 있어요.";
 
     public record Settings(Instant opensAt, Instant closesAt, Instant encoreFrom, LocalDate regularStartsOn,
                            LocalDate regularEndsOn, LocalDate encoreStartsOn, LocalDate encoreEndsOn, int listPrice,
-                           int preregDiscount, int depositHours, String bankName, String bankAccount, String bankHolder) {
+                           int preregDiscount, int depositHours, String bankName, String bankAccount, String bankHolder,
+                           int premiumListPrice, int premiumPreregDiscount) {
+
+        int listPrice(String product) {
+            return PREMIUM.equals(product) ? premiumListPrice : listPrice;
+        }
+
+        int preregDiscount(String product) {
+            return PREMIUM.equals(product) ? premiumPreregDiscount : preregDiscount;
+        }
 
         boolean bankReady() {
             return !bankName.isBlank() && !bankAccount.isBlank() && !bankHolder.isBlank();
@@ -91,13 +102,16 @@ public class WinterOrderService {
             @Value("${qstory.winter-order.deposit-hours:24}") int depositHours,
             @Value("${qstory.winter-order.bank-name:}") String bankName,
             @Value("${qstory.winter-order.bank-account:}") String bankAccount,
-            @Value("${qstory.winter-order.bank-holder:}") String bankHolder) {
+            @Value("${qstory.winter-order.bank-holder:}") String bankHolder,
+            @Value("${qstory.winter-order.premium-list-price:59900}") int premiumListPrice,
+            @Value("${qstory.winter-order.premium-prereg-discount:10000}") int premiumPreregDiscount) {
         this(repository, users, prereg, access, mailer, adventure, txManager, new Settings(
                 OffsetDateTime.parse(opensAt.trim()).toInstant(), OffsetDateTime.parse(closesAt.trim()).toInstant(),
                 OffsetDateTime.parse(encoreFrom.trim()).toInstant(), LocalDate.parse(regularStartsOn.trim()),
                 LocalDate.parse(regularEndsOn.trim()), LocalDate.parse(encoreStartsOn.trim()),
                 LocalDate.parse(encoreEndsOn.trim()), listPrice, preregDiscount, depositHours,
-                bankName.trim(), bankAccount.trim(), bankHolder.trim()), Clock.systemUTC());
+                bankName.trim(), bankAccount.trim(), bankHolder.trim(), premiumListPrice, premiumPreregDiscount),
+                Clock.systemUTC());
     }
 
     WinterOrderService(WinterOrderRepository repository, AppUserRepository users, WinterPreregService prereg,
@@ -140,7 +154,8 @@ public class WinterOrderService {
         if (request == null || !Boolean.TRUE.equals(request.termsAgreed())) {
             throw invalid("이용 기간과 금액, 취소·환불 규정을 확인해 주세요.");
         }
-        WinterOrderDtos.Quote quote = quote(user, now);
+        String product = product(request.product());
+        WinterOrderDtos.Quote quote = quote(user, now, product);
         UUID preregId = quote.preregApplied() ? preregId(user.getId()) : null;
         WinterOrder[] created = new WinterOrder[1];
         WinterOrderDtos.PlaceResult result;
@@ -159,7 +174,7 @@ public class WinterOrderService {
                         return new WinterOrderDtos.PlaceResult(false, view(existing), bank());
                     }
                 }
-                WinterOrder row = newOrder(user, quote, preregId, request, now);
+                WinterOrder row = newOrder(user, quote, product, preregId, request, now);
                 repository.saveAndFlush(row);
                 created[0] = row;
                 return new WinterOrderDtos.PlaceResult(true, view(row), bank());
@@ -172,8 +187,8 @@ public class WinterOrderService {
             return new WinterOrderDtos.PlaceResult(false, view(existing), bank());
         }
         if (created[0] != null) {
-            log.info("winter-order.created id={} orderNo={} amount={} discount={} cohort={}", created[0].getId(),
-                    created[0].getOrderNo(), created[0].getAmount(), created[0].getDiscount(), created[0].getCohort());
+            log.info("winter-order.created id={} orderNo={} product={} amount={} discount={} cohort={}", created[0].getId(),
+                    created[0].getOrderNo(), created[0].getProduct(), created[0].getAmount(), created[0].getDiscount(), created[0].getCohort());
             if (settings.bankReady() && !user.isQaTestAccount()) mailer.sendPlaced(created[0], bankLine());
         }
         return result;
@@ -379,13 +394,36 @@ public class WinterOrderService {
     // ---------------------------------------------------------------- 안쪽
 
     WinterOrderDtos.Quote quote(AppUser user, Instant now) {
+        return quote(user, now, PRODUCT);
+    }
+
+    /**
+     * product의 금액을 맨 위 칸에 싣고, 고를 수 있는 상품 전부를 products에 싣는다.
+     * 예전 화면은 맨 위 칸(기본형)만 읽는다.
+     */
+    private WinterOrderDtos.Quote quote(AppUser user, Instant now, String product) {
         boolean applied = preregApplied(user.getId());
-        int discount = applied ? Math.min(settings.preregDiscount(), settings.listPrice()) : 0;
         WinterCohort cohort = now.isBefore(settings.encoreFrom()) ? WinterCohort.REGULAR : WinterCohort.ENCORE;
-        return new WinterOrderDtos.Quote(open(user, now), kst(settings.opensAt()), kst(settings.closesAt()), PRODUCT,
-                settings.listPrice(), discount, settings.listPrice() - discount, applied,
+        List<WinterOrderDtos.ProductPrice> products = List.of(price(PRODUCT, applied), price(PREMIUM, applied));
+        WinterOrderDtos.ProductPrice chosen = price(product, applied);
+        return new WinterOrderDtos.Quote(open(user, now), kst(settings.opensAt()), kst(settings.closesAt()), product,
+                chosen.listPrice(), chosen.discount(), chosen.amount(), applied,
                 WinterPreregService.accountEmail(user), cohort, previewStart(now), WinterAdventure.lastDay(previewStart(now)),
-                settings.depositHours());
+                settings.depositHours(), products);
+    }
+
+    private WinterOrderDtos.ProductPrice price(String product, boolean applied) {
+        int list = settings.listPrice(product);
+        int discount = applied ? Math.min(settings.preregDiscount(product), list) : 0;
+        return new WinterOrderDtos.ProductPrice(product, list, discount, list - discount);
+    }
+
+    /** 주문 본문의 상품. 비면 기본형, 모르는 값은 400이다. */
+    static String product(String raw) {
+        if (raw == null || raw.isBlank()) return PRODUCT;
+        String value = raw.strip().toUpperCase(Locale.ROOT);
+        if (PRODUCT.equals(value) || PREMIUM.equals(value)) return value;
+        throw invalid("기본형이나 프리미엄 중에서 골라 주세요.");
     }
 
     private boolean open(AppUser user, Instant now) {
@@ -411,7 +449,7 @@ public class WinterOrderService {
         return mine.applied() && mine.application() != null ? mine.application().id() : null;
     }
 
-    private WinterOrder newOrder(AppUser user, WinterOrderDtos.Quote quote, UUID preregId,
+    private WinterOrder newOrder(AppUser user, WinterOrderDtos.Quote quote, String product, UUID preregId,
                                  WinterOrderDtos.PlaceRequest request, Instant now) {
         WinterOrder row = new WinterOrder();
         row.setId(UUID.randomUUID());
@@ -419,7 +457,7 @@ public class WinterOrderService {
         row.setEventCode(WinterPreregService.EVENT_CODE);
         row.setUserId(user.getId());
         row.setAccountEmail(quote.accountEmail());
-        row.setProduct(PRODUCT);
+        row.setProduct(product);
         row.setListPrice(quote.listPrice());
         row.setDiscount(quote.discount());
         row.setAmount(quote.amount());
@@ -525,6 +563,6 @@ public class WinterOrderService {
                 o.getDiscount(), o.getCohort(), o.getAccessStartsOn(), o.getAccessEndsOn(), kst(o.getCreatedAt()),
                 kst(o.getDepositDeadlineAt()), o.getDepositorName(), o.getDepositedAtText(), o.getDepositedAmountText(),
                 kst(o.getPaidAt()), kst(o.getRefundRequestedAt()), o.getAdminNote(), o.getEntryFrom(), o.getUtmSource(),
-                o.getUtmMedium(), o.getUtmCampaign());
+                o.getUtmMedium(), o.getUtmCampaign(), o.getProduct());
     }
 }
