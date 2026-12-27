@@ -47,6 +47,20 @@ public class EmailVerificationMailer {
         sendPlain(to, mail.subject(), mail.body());
     }
 
+    /** 겨울방학 사전신청 비회원 인증 코드(187). 실패하면 예외를 던진다. */
+    public void sendWinterPreregCode(String to, String code, long validMinutes) throws Exception {
+        SystemMail.Text mail = templates.render(SystemMail.WINTER_PREREG_CODE,
+                Map.of("코드", code, "분", String.valueOf(validMinutes)));
+        sendPlain(to, mail.subject(), mail.body());
+    }
+
+    /** 겨울방학 사전신청 확인 메일(187). 광고가 아닌 신청 내역 안내다. 실패하면 예외를 던진다. */
+    public void sendWinterPreregConfirmed(String to, boolean purchaseMailOptIn) throws Exception {
+        SystemMail.Text mail = templates.render(SystemMail.WINTER_PREREG_CONFIRMED,
+                Map.of("이메일", to, "구매안내", purchaseMailOptIn ? "받기로 하셨어요" : "받지 않기로 하셨어요"));
+        sendPlain(to, mail.subject(), mail.body());
+    }
+
     /** 비밀번호 재설정 링크 메일. 실패하면 예외를 던진다. */
     public void sendPasswordReset(String to, String link, long validMinutes) throws Exception {
         SystemMail.Text mail = templates.render(SystemMail.PASSWORD_RESET,
