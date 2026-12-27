@@ -101,7 +101,11 @@ public enum ErrorCode {
     /** 메일 서버가 설정되지 않았거나 보내기에 실패했다(158). */
     EMAIL_VERIFICATION_UNAVAILABLE(503),
     /** 이미 가입된 이메일로 새 계정을 만들려 했다(158). 탈퇴한 계정의 이메일은 다시 쓸 수 있다. */
-    EMAIL_ALREADY_REGISTERED(409);
+    EMAIL_ALREADY_REGISTERED(409),
+    /** 겨울방학 사전신청 기간이 아니다(187). 열리기 전이거나 이미 마감됐다. */
+    WINTER_PREREG_CLOSED(409),
+    /** 계정에 이메일이 없어 사전신청을 이어 붙일 곳이 없다(187). 내 정보에서 이메일을 넣어야 한다. */
+    WINTER_PREREG_EMAIL_MISSING(409);
 
     private final int defaultStatus;
 

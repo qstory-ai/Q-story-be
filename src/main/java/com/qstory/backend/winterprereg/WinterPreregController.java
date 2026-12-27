@@ -1,0 +1,78 @@
+package com.qstory.backend.winterprereg;
+
+import com.qstory.backend.identity.security.CurrentUserResolver;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
+import org.springframework.web.bind.annotation.RestController;
+
+/**
+ * 겨울방학 그림책 모험대 1기 사전신청(187). 상태 조회와 비회원 신청은 로그인 없이, 나머지는 로그인한 계정으로 부른다.
+ * 새로 신청하면 201, 이미 신청했으면 200과 그 신청(created=false)을 돌려준다.
+ */
+@Tag(name = "Winter pre-registration", description = "겨울방학 그림책 모험대 1기 사전신청")
+@RestController
+public class WinterPreregController {
+
+    private final WinterPreregService service;
+    private final CurrentUserResolver currentUserResolver;
+
+    public WinterPreregController(WinterPreregService service, CurrentUserResolver currentUserResolver) {
+        this.service = service;
+        this.currentUserResolver = currentUserResolver;
+    }
+
+    @Operation(summary = "Pre-registration window",
+            description = "No auth. {eventCode, open, opensAt, closesAt, guestVerificationAvailable}. "
+                    + "guestVerificationAvailable is false when the server cannot send email codes.")
+    @GetMapping("/v1/winter-prereg/status")
+    public WinterPreregDtos.Status status() {
+        return service.status();
+    }
+
+    @Operation(summary = "My pre-registration",
+            description = "Matches by account id or account email. A guest application made with the same email is linked "
+                    + "to this account. Non-parent accounts always get applied=false. {applied, application}.")
+    @GetMapping("/v1/winter-prereg/me")
+    public WinterPreregDtos.Mine mine() {
+        return service.mine(currentUserResolver.require().userId());
+    }
+
+    @Operation(summary = "Apply as a logged-in member",
+            description = "Parent accounts only (403 FORBIDDEN otherwise). Uses the account email. Body {product?, privacyAgreed, purchaseMailOptIn, entryFrom?, utmSource?}. "
+                    + "201 {created:true, application} or 200 {created:false, application} when already applied. "
+                    + "409 WINTER_PREREG_CLOSED outside the window, 400 VALIDATION_FAILED without privacy consent.")
+    @PostMapping("/v1/winter-prereg")
+    public ResponseEntity<WinterPreregDtos.SubmitResult> apply(
+            @RequestBody(required = false) WinterPreregDtos.MemberRequest request) {
+        WinterPreregDtos.SubmitResult result = service.applyMember(currentUserResolver.require().userId(), request);
+        return respond(result);
+    }
+
+    @Operation(summary = "Apply as a guest",
+            description = "No auth. Body {email, verificationToken, product?, privacyAgreed, purchaseMailOptIn, entryFrom?, "
+                    + "utmSource?}. Needs an unused token from POST /v1/auth/email-verification/confirm for the same email. "
+                    + "409 EMAIL_ALREADY_REGISTERED when the email has an account (log in instead).")
+    @PostMapping("/v1/winter-prereg/guest")
+    public ResponseEntity<WinterPreregDtos.SubmitResult> applyGuest(
+            @RequestBody(required = false) WinterPreregDtos.GuestRequest request) {
+        return respond(service.applyGuest(request));
+    }
+
+    @Operation(summary = "Cancel my pre-registration", description = "204 even when there is nothing to cancel.")
+    @DeleteMapping("/v1/winter-prereg/me")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void cancel() {
+        service.cancel(currentUserResolver.require().userId());
+    }
+
+    private static ResponseEntity<WinterPreregDtos.SubmitResult> respond(WinterPreregDtos.SubmitResult result) {
+        return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK).body(result);
+    }
+}
