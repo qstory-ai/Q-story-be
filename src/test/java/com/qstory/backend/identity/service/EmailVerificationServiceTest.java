@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -231,10 +232,11 @@ class EmailVerificationServiceTest {
     }
 
     @Test
-    void preregPurposeStillNeedsMailAndRefusesRegisteredEmail() throws Exception {
+    void preregPurposeSendsToRegisteredEmailButStillNeedsMail() throws Exception {
         when(users.existsActiveEmail("taken@b.co")).thenReturn(true);
-        assertEquals(ErrorCode.EMAIL_ALREADY_REGISTERED,
-                assertThrows(ApiException.class, () -> signupOff.send("taken@b.co", "winter-prereg")).code());
+        signupOff.send("taken@b.co", "winter-prereg");
+        verify(mailer).sendWinterPreregCode(eq("taken@b.co"), anyString(), eq(10L));
+        clearInvocations(repo);
         when(mailer.available()).thenReturn(false);
         assertEquals(ErrorCode.EMAIL_VERIFICATION_UNAVAILABLE,
                 assertThrows(ApiException.class, () -> signupOff.send("a@b.co", "winter-prereg")).code());
