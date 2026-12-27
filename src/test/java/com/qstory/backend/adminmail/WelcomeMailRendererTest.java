@@ -25,7 +25,8 @@ class WelcomeMailRendererTest {
     private static final String BENEFIT = "사전 신청 시, 1월 4일부터 4주 이용권을<br>할인가로 구매할 수 있어요.";
     private static final String BENEFIT_TEXT = "사전 신청 시, 1월 4일부터 4주 이용권을\n할인가로 구매할 수 있어요.";
     /** 이벤트 섹션(04)에만 쓰는 시안 그림. */
-    private static final List<String> EVENT_IMAGES = List.of("winter-photo", "week-top", "ticket-perf", "village");
+    private static final List<String> EVENT_IMAGES = List.of("winter-photo", "week-flake", "week-trees", "week-top",
+            "ticket-flake-tl", "ticket-flake-tr", "ticket-perf", "ticket-flake-bl", "ticket-flake-br", "village");
     private static final String PROGRAM_BUTTON = "4주 프로그램과 할인 혜택 보기";
     private static final String BUSINESS = "큐스토리 | qstoryai@gmail.com";
 
