@@ -18,7 +18,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** 가정별 일정: 1·3·5·7일 차 공개, 주차별 이야기 공개일, 활동 잠금, 이용권이 없을 때. */
+/** 가정별 일정: 1·3·5·6일 차 공개, 주차별 이야기 공개일, 활동 잠금, 이용권이 없을 때. */
 class WinterAdventureServiceTest {
 
     private final WinterOrderRepository repo = mock(WinterOrderRepository.class);
@@ -39,13 +39,13 @@ class WinterAdventureServiceTest {
     }
 
     @Test
-    void stepsOpenOnDaysOneThreeFiveSevenOfEachWeek() {
+    void stepsOpenOnDaysOneThreeFiveSixOfEachWeek() {
         LocalDate first = LocalDate.of(2027, 1, 13);
         assertEquals(LocalDate.of(2027, 1, 13), WinterAdventure.opensOn(first, 1, WinterAdventure.Step.READ));
         assertEquals(LocalDate.of(2027, 1, 15), WinterAdventure.opensOn(first, 1, WinterAdventure.Step.TALK));
         assertEquals(LocalDate.of(2027, 1, 17), WinterAdventure.opensOn(first, 1, WinterAdventure.Step.CREATE));
-        assertEquals(LocalDate.of(2027, 1, 19), WinterAdventure.opensOn(first, 1, WinterAdventure.Step.REVIEW));
-        assertEquals(LocalDate.of(2027, 2, 9), WinterAdventure.opensOn(first, 4, WinterAdventure.Step.REVIEW));
+        assertEquals(LocalDate.of(2027, 1, 18), WinterAdventure.opensOn(first, 1, WinterAdventure.Step.REVIEW));
+        assertEquals(LocalDate.of(2027, 2, 8), WinterAdventure.opensOn(first, 4, WinterAdventure.Step.REVIEW));
         assertEquals(LocalDate.of(2027, 2, 9), WinterAdventure.lastDay(first));
         assertEquals(LocalDate.of(2027, 1, 4), WinterAdventure.firstDay(LocalDate.of(2027, 1, 2), LocalDate.of(2027, 1, 4)));
     }
