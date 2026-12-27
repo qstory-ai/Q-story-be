@@ -286,6 +286,9 @@ qstory:
     encore-ends-on: 2027-02-10
     list-price: ${QSTORY_WINTER_ORDER_LIST_PRICE:24900}
     prereg-discount: ${QSTORY_WINTER_ORDER_PREREG_DISCOUNT:5000}
+    # 프리미엄(맞춤 PDF와 실물책 1권 배송 포함). 2026-12-27 확정 59,900원, 사전신청 할인 10,000원.
+    premium-list-price: ${QSTORY_WINTER_ORDER_PREMIUM_LIST_PRICE:59900}
+    premium-prereg-discount: ${QSTORY_WINTER_ORDER_PREMIUM_PREREG_DISCOUNT:10000}
     deposit-hours: ${QSTORY_WINTER_ORDER_DEPOSIT_HOURS:24}
     bank-name: ${QSTORY_WINTER_BANK_NAME:}
     bank-account: ${QSTORY_WINTER_BANK_ACCOUNT:}

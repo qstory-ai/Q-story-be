@@ -64,7 +64,7 @@ class WinterOrderServiceTest {
         return new WinterOrderService.Settings(Instant.parse("2027-01-03T15:00:00Z"),
                 Instant.parse("2027-01-17T15:00:00Z"), ENCORE_TIME, LocalDate.of(2027, 1, 4), LocalDate.of(2027, 2, 3),
                 LocalDate.of(2027, 1, 11), LocalDate.of(2027, 2, 10), 24900, 5000, 24, bankName, "000-0000-0000",
-                "(주)큐스토리");
+                "(주)큐스토리", 59900, 10000);
     }
 
     private WinterAdventureService adventureAt(Instant now) {
@@ -140,6 +140,47 @@ class WinterOrderServiceTest {
         assertEquals("winter_betascript", row.getUtmCampaign());
         WinterOrderDtos.AdminItem item = WinterOrderService.adminView(row);
         assertEquals("flyer", item.utmSource());
+    }
+
+    @Test
+    void quoteListsBothProductsWithTheirPreregDiscount() {
+        preregistered();
+        WinterOrderDtos.Quote quote = at(REGULAR_TIME).quote(userId);
+        assertEquals("BASIC", quote.product());
+        assertEquals(19900, quote.amount());
+        assertEquals(2, quote.products().size());
+        WinterOrderDtos.ProductPrice premium = quote.products().get(1);
+        assertEquals("PREMIUM", premium.product());
+        assertEquals(59900, premium.listPrice());
+        assertEquals(10000, premium.discount());
+        assertEquals(49900, premium.amount());
+    }
+
+    @Test
+    void placePremiumChargesPremiumPrice() {
+        preregistered();
+        WinterOrderDtos.PlaceResult result = at(REGULAR_TIME).place(userId,
+                new WinterOrderDtos.PlaceRequest(true, null, null, null, null, "premium"));
+        assertEquals("PREMIUM", result.order().product());
+        assertEquals(59900, result.order().listPrice());
+        assertEquals(10000, result.order().discount());
+        assertEquals(49900, result.order().amount());
+        assertEquals("PREMIUM", WinterOrderService.adminView(table.get(0)).product());
+    }
+
+    @Test
+    void placePremiumWithoutPreregChargesListPrice() {
+        WinterOrderDtos.PlaceResult result = at(REGULAR_TIME).place(userId,
+                new WinterOrderDtos.PlaceRequest(true, null, null, null, null, "PREMIUM"));
+        assertEquals(59900, result.order().amount());
+        assertEquals(0, result.order().discount());
+    }
+
+    @Test
+    void placeRejectsUnknownProduct() {
+        assertThrows(ApiException.class, () -> at(REGULAR_TIME).place(userId,
+                new WinterOrderDtos.PlaceRequest(true, null, null, null, null, "DELUXE")));
+        assertTrue(table.isEmpty());
     }
 
     @Test
