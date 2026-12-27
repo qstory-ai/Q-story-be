@@ -24,6 +24,11 @@ public class WinterOrderAdminController {
         return service.adminList(status, q, page);
     }
 
+    @GetMapping("/v1/admin/winter-orders/today")
+    public WinterOrderDtos.TodayList today() {
+        return service.adminToday();
+    }
+
     @PostMapping("/v1/admin/winter-orders/{id}/actions")
     public WinterOrderDtos.AdminItem act(@PathVariable UUID id,
             @RequestBody(required = false) WinterOrderDtos.AdminAction request) {

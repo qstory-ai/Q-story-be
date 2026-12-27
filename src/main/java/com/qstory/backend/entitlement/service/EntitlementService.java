@@ -14,10 +14,13 @@ import com.qstory.backend.story.StoryManifest;
 import com.qstory.backend.storyreport.repository.StoryCompletionRepository;
 import com.qstory.backend.tutor.repository.ParentClassSeat;
 import com.qstory.backend.tutor.repository.TutorStudentRepository;
+import com.qstory.backend.winterorder.WinterAdventureService;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -42,6 +45,10 @@ import org.springframework.stereotype.Service;
  *
  * <p>공개일(StoryManifest.opensAt)은 이용권보다 먼저 본다. 그 시각 전에는 이용권이 있어도, 전체 무료 개방 중이어도
  * 403 STORY_NOT_YET_OPEN이다. 미리 확인해야 하는 운영 계정(STAFF)과 승인된 QA 계정만 예외다.
+ *
+ * <p>그림책 모험대 이야기(qstory.winter-adventure.story-ids)는 모험대 이용권이 열린 보호자에게 가정별 일정으로 열린다.
+ * 그 보호자에게는 공통 공개일과 이용권 검사 대신 "그 주차 1일 차가 됐는가"만 본다(WinterAdventureService).
+ * 이용권이 없거나 끝난 계정은 위의 원래 규칙을 그대로 따른다.
  */
 @Service
 public class EntitlementService {
@@ -55,6 +62,14 @@ public class EntitlementService {
     private final Clock clock;
 
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+
+    /** 모험대 일정. 테스트처럼 빈이 없으면 모험대 규칙 없이 원래대로 판단한다. */
+    private WinterAdventureService adventure;
+
+    @Autowired(required = false)
+    void setAdventure(WinterAdventureService adventure) {
+        this.adventure = adventure;
+    }
 
     // 앱에는 Clock 빈이 없다. 테스트만 시계를 넣는다(AcquisitionService와 같은 모양).
     @Autowired
@@ -80,6 +95,7 @@ public class EntitlementService {
     }
 
     public void assertAccessible(StoryManifest story, CurrentUser callerOrNull) {
+        if (adventureAllows(story, callerOrNull)) return;
         assertOpened(story, callerOrNull);
         // 운영 계정은 이용권 없이도 잠긴 이야기를 연다. staff 장면표가 같은 내용 API를 쓴다.
         if (!story.requiresEntitlement() || (callerOrNull != null && callerOrNull.role() == Role.STAFF)) {
@@ -89,6 +105,38 @@ public class EntitlementService {
                 || personalGrantsAccess(callerOrNull) || homeExperienceStoryIds(callerOrNull).contains(story.storyId()))) {
             throw ApiException.contractError(ErrorCode.ENTITLEMENT_REQUIRED, "이 이야기는 이용권이 있어야 열려요.", 402);
         }
+    }
+
+    /**
+     * 모험대 이용권이 열린 보호자가 모험대 이야기를 여는가. 그 주차 1일 차 전이면 403, 됐으면 true다.
+     * 이용권이 없으면 false를 돌려 원래 규칙으로 넘긴다.
+     */
+    private boolean adventureAllows(StoryManifest story, CurrentUser callerOrNull) {
+        if (adventure == null || callerOrNull == null || callerOrNull.role() != Role.PARENT
+                || !adventure.isAdventureStory(story.storyId())) {
+            return false;
+        }
+        LocalDate opensOn = adventure.storyOpens(callerOrNull.userId()).get(story.storyId());
+        if (opensOn == null) return false;
+        if (adventure.today().isBefore(opensOn) && !canPreview(callerOrNull)) {
+            throw ApiException.contractError(ErrorCode.STORY_NOT_YET_OPEN,
+                    opensOn.getMonthValue() + "월 " + opensOn.getDayOfMonth() + "일에 열려요.", 403);
+        }
+        return true;
+    }
+
+    /**
+     * 서재가 보여 줄 모험대 이야기별 공개일. 이용권이 열린 보호자만 값이 있다. 키는 storyId, 값은 그 가정에서 열리는 날이다.
+     */
+    public Map<String, LocalDate> adventureOpens(CurrentUser callerOrNull) {
+        if (adventure == null || callerOrNull == null || callerOrNull.role() != Role.PARENT) return Map.of();
+        return adventure.storyOpens(callerOrNull.userId());
+    }
+
+    /** 가정별 공개일을 서재 opensAt 모양(그날 0시 KST)으로 바꾼다. 이미 열렸으면 null이다. */
+    public Instant adventureOpensAt(LocalDate opensOn) {
+        LocalDate today = adventure == null ? LocalDate.now(KST) : adventure.today();
+        return today.isBefore(opensOn) ? opensOn.atStartOfDay(KST).toInstant() : null;
     }
 
     /** 공개일 전이면 막는다. 운영 계정과 승인된 QA 계정은 미리 볼 수 있다. */
