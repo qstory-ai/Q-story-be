@@ -14,13 +14,18 @@ public final class WinterOrderDtos {
     /**
      * 주문 확인 화면(PAY-02)이 처음 부른다. open은 지금 이 계정이 주문할 수 있는 기간인지다(QA 테스트 계정은 늘 true).
      * preregApplied가 true면 discount가 붙는다. cohort와 이용 기간은 지금 주문하면 받는 값이다.
+     * product·listPrice·discount·amount는 기본형 값이다. 고를 수 있는 상품 전부의 금액은 products에 있다.
      */
     public record Quote(boolean open, @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime opensAt,
                         @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime closesAt,
                         String product, int listPrice, int discount, int amount, boolean preregApplied,
                         String accountEmail, WinterCohort cohort,
                         @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate accessStartsOn,
-                        @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate accessEndsOn, int depositHours) {}
+                        @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate accessEndsOn, int depositHours,
+                        List<ProductPrice> products) {}
+
+    /** 상품 하나의 금액. product는 BASIC 또는 PREMIUM이다. */
+    public record ProductPrice(String product, int listPrice, int discount, int amount) {}
 
     /** 입금 계좌. 서버 설정(QSTORY_WINTER_BANK_*)이 비어 있으면 ready=false이고 나머지는 null이다. */
     public record Bank(boolean ready, String bankName, String accountNumber, String holder) {}
@@ -70,11 +75,17 @@ public final class WinterOrderDtos {
     /**
      * termsAgreed는 이용 기간·금액·취소·환불 규정 동의(PAY-02 필수).
      * entryFrom과 utm은 구매 화면에 들어온 경로다. 없어도 된다. 서버가 글자를 정리해서 주문에 남긴다.
+     * product는 BASIC 또는 PREMIUM이다. 없으면 BASIC이다.
      */
     public record PlaceRequest(Boolean termsAgreed, String entryFrom, String utmSource, String utmMedium,
-                               String utmCampaign) {
+                               String utmCampaign, String product) {
         public PlaceRequest(Boolean termsAgreed) {
-            this(termsAgreed, null, null, null, null);
+            this(termsAgreed, null, null, null, null, null);
+        }
+
+        public PlaceRequest(Boolean termsAgreed, String entryFrom, String utmSource, String utmMedium,
+                            String utmCampaign) {
+            this(termsAgreed, entryFrom, utmSource, utmMedium, utmCampaign, null);
         }
     }
 
@@ -94,7 +105,7 @@ public final class WinterOrderDtos {
                             @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime paidAt,
                             @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime refundRequestedAt,
                             String adminNote, String entryFrom, String utmSource, String utmMedium,
-                            String utmCampaign) {}
+                            String utmCampaign, String product) {}
 
     public record AdminPage(List<AdminItem> items, boolean hasNext) {}
 

@@ -28,7 +28,8 @@ public class WinterOrderController {
 
     @Operation(summary = "Price and period before ordering",
             description = "Parent accounts only. {open, opensAt, closesAt, product, listPrice, discount, amount, preregApplied, "
-                    + "accountEmail, cohort, accessStartsOn, accessEndsOn, depositHours}. QA test accounts are always open.")
+                    + "accountEmail, cohort, accessStartsOn, accessEndsOn, depositHours, products[{product, listPrice, discount, amount}]}. "
+                    + "Top-level prices are BASIC. QA test accounts are always open.")
     @GetMapping("/v1/winter-order/quote")
     public WinterOrderDtos.Quote quote() {
         return service.quote(currentUserResolver.require().userId());
@@ -43,7 +44,7 @@ public class WinterOrderController {
     }
 
     @Operation(summary = "Place a bank transfer order",
-            description = "Body {termsAgreed:true, entryFrom?, utmSource?, utmMedium?, utmCampaign?}. 201 {created:true, order, bank} or 200 {created:false, ...} when an order "
+            description = "Body {termsAgreed:true, product?: BASIC|PREMIUM, entryFrom?, utmSource?, utmMedium?, utmCampaign?}. 201 {created:true, order, bank} or 200 {created:false, ...} when an order "
                     + "is already waiting for the deposit. 409 WINTER_ORDER_CLOSED outside the window, 409 WINTER_ORDER_EXISTS "
                     + "when the pass is already open.")
     @PostMapping("/v1/winter-order")
