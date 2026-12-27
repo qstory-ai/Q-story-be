@@ -35,6 +35,9 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>qstory.email-verification.required가 켜져 있고 메일 서버가 설정돼 있을 때만 가입이 토큰을 요구한다. 그래서 FE와 BE를
  * 어느 순서로 배포해도 가입이 막히지 않는다. 코드·토큰 원본과 받는 주소는 로그에 남기지 않는다.
+ *
+ * <p>겨울방학 사전신청(187)의 비회원 신청도 같은 코드와 토큰을 쓴다. send에 purpose=winter-prereg를 주면 가입 설정과 상관없이
+ * 메일 서버만 있으면 코드를 보내고, 신청은 consumeStrict로 토큰을 꼭 쓴다. 가입 경로(consume)는 그대로다.
  */
 @Service
 public class EmailVerificationService {
@@ -46,6 +49,8 @@ public class EmailVerificationService {
     static final int HOURLY_SEND_LIMIT = 5;
     static final int MAX_ATTEMPTS = 5;
     private static final Duration RETENTION = Duration.ofDays(1);
+    /** send의 purpose. 이 값이면 사전신청 인증 코드로 보낸다. */
+    public static final String PURPOSE_WINTER_PREREG = "winter-prereg";
     static final String EMAIL_TAKEN_MESSAGE = "이미 가입된 이메일이에요. 로그인하거나 비밀번호 찾기를 이용해 주세요.";
 
     private final EmailVerificationRepository verifications;
@@ -73,6 +78,11 @@ public class EmailVerificationService {
         return required && mailer.available();
     }
 
+    /** 메일 서버가 있어 코드를 보낼 수 있는지. 사전신청 비회원 인증은 이것만 본다. */
+    public boolean mailAvailable() {
+        return mailer.available();
+    }
+
     public EmailVerificationResponses.Status status() {
         return new EmailVerificationResponses.Status(enabled());
     }
@@ -83,7 +93,16 @@ public class EmailVerificationService {
      * 그래서 기다리지 않고, 멈추거나 실패하면 한 번 더 보낸다. 두 번 다 실패하면 행을 지워 다시 받기 횟수에 세지 않는다.
      */
     public EmailVerificationResponses.Sent send(String rawEmail) {
-        if (!enabled()) {
+        return send(rawEmail, null);
+    }
+
+    /**
+     * purpose가 winter-prereg면 가입 인증 설정(required)을 보지 않고 메일 서버만 확인한다. 메일 문구도 사전신청용이다.
+     * 그 밖의 값이나 null은 지금까지의 가입 인증과 같다.
+     */
+    public EmailVerificationResponses.Sent send(String rawEmail, String purpose) {
+        boolean prereg = isWinterPrereg(purpose);
+        if (prereg ? !mailer.available() : !enabled()) {
             throw ApiException.contractError(ErrorCode.EMAIL_VERIFICATION_UNAVAILABLE, "지금은 이메일 인증을 쓸 수 없어요.", 503);
         }
         String email = normalize(rawEmail);
@@ -111,7 +130,7 @@ public class EmailVerificationService {
         row.setCreatedAt(now);
         verifications.saveAndFlush(row);
         try {
-            mailExecutor.execute(() -> deliver(row.getId(), email, code));
+            mailExecutor.execute(() -> deliver(row.getId(), email, code, prereg));
         } catch (RejectedExecutionException full) {
             verifications.deleteById(row.getId());
             log.warn("email-verification.queue-full");
@@ -125,10 +144,18 @@ public class EmailVerificationService {
 
     /** 메일 풀에서 돈다. 받는 주소와 코드는 로그에 남기지 않고, 실패 원인은 가장 안쪽 예외의 종류와 문구만 남긴다. */
     void deliver(UUID rowId, String email, String code) {
+        deliver(rowId, email, code, false);
+    }
+
+    void deliver(UUID rowId, String email, String code, boolean prereg) {
         long started = System.nanoTime();
         for (int attempt = 1; attempt <= SEND_TRIES; attempt++) {
             try {
-                mailer.send(email, code, CODE_TTL.toMinutes());
+                if (prereg) {
+                    mailer.sendWinterPreregCode(email, code, CODE_TTL.toMinutes());
+                } else {
+                    mailer.send(email, code, CODE_TTL.toMinutes());
+                }
                 log.info("email-verification.sent attempt={} ms={}", attempt, (System.nanoTime() - started) / 1_000_000);
                 return;
             } catch (Exception error) {
@@ -201,6 +228,32 @@ public class EmailVerificationService {
         }
         row.setConsumedAt(now);
         return row.getVerifiedAt();
+    }
+
+    /**
+     * 사전신청 비회원 신청 때 부른다(같은 트랜잭션). 가입 인증 설정과 상관없이 토큰을 꼭 요구한다.
+     * 토큰이 없으면 400, 다른 주소의 것이거나 만료·사용됐으면 410으로 거절한다. 신청이 실패하면 함께 되돌아가 다시 쓸 수 있다.
+     */
+    @Transactional
+    public Instant consumeStrict(String rawEmail, String token) {
+        if (token == null || token.isBlank()) {
+            throw ApiException.contractError(ErrorCode.EMAIL_VERIFICATION_REQUIRED, "이메일 인증을 먼저 해 주세요.");
+        }
+        String email = rawEmail == null ? "" : rawEmail.trim().toLowerCase(Locale.ROOT);
+        Instant now = Instant.now();
+        EmailVerification row = verifications.lockByTokenHash(DigestUtil.sha256Hex(token.trim())).orElse(null);
+        boolean usable = row != null && row.getEmail().equals(email) && row.getConsumedAt() == null
+                && row.getTokenExpiresAt() != null && row.getTokenExpiresAt().isAfter(now);
+        if (!usable) {
+            throw ApiException.contractError(
+                    ErrorCode.EMAIL_VERIFICATION_EXPIRED, "이메일 인증이 만료됐어요. 인증 코드를 다시 받아 주세요.", 410);
+        }
+        row.setConsumedAt(now);
+        return row.getVerifiedAt();
+    }
+
+    static boolean isWinterPrereg(String purpose) {
+        return purpose != null && PURPOSE_WINTER_PREREG.equalsIgnoreCase(purpose.trim());
     }
 
     /** 하루 지난 인증 기록을 지운다 - 가입하지 않은 사람의 이메일을 오래 들고 있지 않는다. */

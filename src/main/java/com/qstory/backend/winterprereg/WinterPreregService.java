@@ -1,0 +1,355 @@
+package com.qstory.backend.winterprereg;
+
+import com.qstory.backend.common.error.ApiException;
+import com.qstory.backend.common.error.ErrorCode;
+import com.qstory.backend.identity.Role;
+import com.qstory.backend.identity.entity.AppUser;
+import com.qstory.backend.identity.repository.AppUserRepository;
+import com.qstory.backend.identity.service.EmailVerificationMailer;
+import com.qstory.backend.identity.service.EmailVerificationService;
+import com.qstory.backend.identity.util.AuthValidator;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 겨울방학 그림책 모험대 1기 사전신청(187).
+ *
+ * <ul>
+ *   <li>회원 - 로그인한 계정의 이메일로 신청한다. 신청은 계정에 바로 이어진다.</li>
+ *   <li>비회원 - 이메일 인증 코드로 받은 토큰을 꼭 써야 한다(EmailVerificationService.consumeStrict). 이미 가입된 이메일이면
+ *       로그인해서 신청하라고 거절한다. 나중에 같은 이메일로 가입하거나 로그인하면 GET /me가 계정에 이어 붙인다.</li>
+ *   <li>이미 신청했으면 새로 만들지 않고 그 신청을 돌려준다(created=false). 취소하면 다시 신청할 수 있고 새 행이 생긴다.</li>
+ * </ul>
+ *
+ * <p>신청 기간은 qstory.winter-prereg.opens-at, closes-at이다. 새로 신청하면 확인 메일을 accountMailExecutor에서 보낸다.
+ * 응답은 메일을 기다리지 않고, 실패하면 받는 주소 없이 신청 id만 로그에 남긴다.
+ */
+@Service
+public class WinterPreregService {
+
+    private static final Logger log = LoggerFactory.getLogger(WinterPreregService.class);
+    public static final String EVENT_CODE = "winter-2027-1";
+    static final ZoneId KST = ZoneId.of("Asia/Seoul");
+    static final Set<String> PRODUCTS = Set.of("BASIC", "PREMIUM", "UNDECIDED");
+    static final int MAX_TAG_LENGTH = 80;
+    static final int SEND_TRIES = 2;
+    private static final Pattern TAG_DISALLOWED = Pattern.compile("[^0-9A-Za-z가-힣._-]");
+    static final String PARENT_ONLY_MESSAGE = "사전신청은 보호자 계정에서만 할 수 있어요.";
+    static final String EMAIL_TAKEN_MESSAGE = "이미 가입된 이메일이에요. 로그인한 뒤 사전신청해 주세요.";
+
+    private final WinterPreregRepository repository;
+    private final AppUserRepository users;
+    private final EmailVerificationService verification;
+    private final EmailVerificationMailer mailer;
+    private final TransactionTemplate tx;
+    private final Executor mailExecutor;
+    private final Instant opensAt;
+    private final Instant closesAt;
+    private final Clock clock;
+
+    @Autowired
+    public WinterPreregService(WinterPreregRepository repository, AppUserRepository users,
+            EmailVerificationService verification, EmailVerificationMailer mailer, PlatformTransactionManager txManager,
+            @Qualifier("accountMailExecutor") Executor mailExecutor,
+            @Value("${qstory.winter-prereg.opens-at:2026-12-28T00:00:00+09:00}") String opensAt,
+            @Value("${qstory.winter-prereg.closes-at:2027-01-04T00:00:00+09:00}") String closesAt) {
+        this(repository, users, verification, mailer, txManager, mailExecutor, opensAt, closesAt, Clock.systemUTC());
+    }
+
+    // 앱에는 Clock 빈이 없다. 테스트만 시계를 넣는다(AcquisitionService와 같은 모양).
+    WinterPreregService(WinterPreregRepository repository, AppUserRepository users,
+            EmailVerificationService verification, EmailVerificationMailer mailer, PlatformTransactionManager txManager,
+            Executor mailExecutor, String opensAt, String closesAt, Clock clock) {
+        this.repository = repository;
+        this.users = users;
+        this.verification = verification;
+        this.mailer = mailer;
+        this.tx = new TransactionTemplate(txManager);
+        this.mailExecutor = mailExecutor;
+        this.opensAt = OffsetDateTime.parse(opensAt.trim()).toInstant();
+        this.closesAt = OffsetDateTime.parse(closesAt.trim()).toInstant();
+        this.clock = clock;
+    }
+
+    public WinterPreregDtos.Status status() {
+        return new WinterPreregDtos.Status(EVENT_CODE, isOpen(clock.instant()), kst(opensAt), kst(closesAt),
+                verification.mailAvailable());
+    }
+
+    /** 내 신청. 계정 id로 먼저 찾고, 없으면 계정 이메일로 찾는다. 이메일로 찾은 비회원 신청은 이 계정에 이어 붙인다. */
+    public WinterPreregDtos.Mine mine(UUID userId) {
+        AppUser user = requireUser(userId);
+        // 보호자 계정만 신청할 수 있다. 다른 역할은 같은 이메일의 비회원 신청이 있어도 이어 붙이지 않는다.
+        if (user.getRole() != Role.PARENT) return new WinterPreregDtos.Mine(false, null);
+        String email = accountEmail(user);
+        WinterPrereg row = tx.execute(status -> {
+            WinterPrereg found = findActive(userId, email).orElse(null);
+            if (found != null) linkIfGuest(found, userId);
+            return found;
+        });
+        return new WinterPreregDtos.Mine(row != null, row == null ? null : view(row));
+    }
+
+    public WinterPreregDtos.SubmitResult applyMember(UUID userId, WinterPreregDtos.MemberRequest request) {
+        WinterPreregDtos.MemberRequest in = request == null
+                ? new WinterPreregDtos.MemberRequest(null, null, null, null, null) : request;
+        Instant now = clock.instant();
+        requireOpen(now);
+        requirePrivacy(in.privacyAgreed());
+        String product = product(in.product());
+        AppUser user = requireUser(userId);
+        if (user.getRole() != Role.PARENT) {
+            throw ApiException.contractError(ErrorCode.FORBIDDEN, PARENT_ONLY_MESSAGE, 403);
+        }
+        String email = accountEmail(user);
+        if (email == null) {
+            throw ApiException.contractError(ErrorCode.WINTER_PREREG_EMAIL_MISSING,
+                    "계정에 이메일이 없어 사전신청을 할 수 없어요. 비회원 신청에서 이메일을 인증해 주세요.");
+        }
+        Draft draft = new Draft(email, userId, product, Boolean.TRUE.equals(in.purchaseMailOptIn()), tag(in.entryFrom()),
+                tag(in.utmSource()), now);
+        return submit(draft, () -> {
+            Optional<WinterPrereg> existing = findActive(userId, email);
+            existing.ifPresent(row -> linkIfGuest(row, userId));
+            return existing;
+        });
+    }
+
+    public WinterPreregDtos.SubmitResult applyGuest(WinterPreregDtos.GuestRequest request) {
+        WinterPreregDtos.GuestRequest in = request == null
+                ? new WinterPreregDtos.GuestRequest(null, null, null, null, null, null, null) : request;
+        Instant now = clock.instant();
+        requireOpen(now);
+        requirePrivacy(in.privacyAgreed());
+        String product = product(in.product());
+        if (!AuthValidator.isValidEmail(in.email())) {
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "올바른 이메일 주소를 입력해 주세요.");
+        }
+        String email = in.email().trim().toLowerCase(Locale.ROOT);
+        if (users.existsActiveEmail(email)) {
+            throw ApiException.contractError(ErrorCode.EMAIL_ALREADY_REGISTERED, EMAIL_TAKEN_MESSAGE);
+        }
+        Draft draft = new Draft(email, null, product, Boolean.TRUE.equals(in.purchaseMailOptIn()), tag(in.entryFrom()),
+                tag(in.utmSource()), now);
+        // 토큰을 먼저 쓴다. 그래야 인증하지 않은 사람이 남의 이메일로 신청 내역을 들여다볼 수 없다.
+        // 이미 신청한 이메일이어도 토큰은 쓰인 채로 끝난다(신청 내역만 돌려준다).
+        return submit(draft, () -> {
+            verification.consumeStrict(email, in.verificationToken());
+            return repository.findFirstByEventCodeAndEmailAndCanceledAtIsNull(EVENT_CODE, email);
+        });
+    }
+
+    /** 내 신청을 취소한다. 신청이 없어도 조용히 끝난다. 취소하면 다시 신청할 수 있다. */
+    public void cancel(UUID userId) {
+        AppUser user = requireUser(userId);
+        String email = accountEmail(user);
+        Instant now = clock.instant();
+        tx.executeWithoutResult(status -> {
+            List<WinterPrereg> rows = new ArrayList<>(
+                    repository.findByEventCodeAndUserIdAndCanceledAtIsNullOrderByCreatedAtDesc(EVENT_CODE, userId));
+            if (email != null) {
+                repository.findFirstByEventCodeAndEmailAndCanceledAtIsNull(EVENT_CODE, email)
+                        .filter(row -> rows.stream().noneMatch(r -> r.getId().equals(row.getId())))
+                        .ifPresent(rows::add);
+            }
+            for (WinterPrereg row : rows) {
+                row.setCanceledAt(now);
+                repository.save(row);
+                log.info("winter-prereg.canceled id={}", row.getId());
+            }
+        });
+    }
+
+    private record Draft(String email, UUID userId, String product, boolean purchaseMailOptIn, String entryFrom,
+                         String utmSource, Instant now) {}
+
+    /**
+     * 한 트랜잭션에서 이미 한 신청을 찾고(lookup), 없으면 새로 만든다. 같은 이메일로 동시에 들어와 유일 인덱스에 걸리면
+     * 그 트랜잭션은 되돌리고, 먼저 들어간 신청을 created=false로 돌려준다.
+     */
+    private WinterPreregDtos.SubmitResult submit(Draft draft, java.util.function.Supplier<Optional<WinterPrereg>> lookup) {
+        WinterPreregDtos.SubmitResult result;
+        WinterPrereg[] created = new WinterPrereg[1];
+        try {
+            result = tx.execute(status -> {
+                Optional<WinterPrereg> existing = lookup.get();
+                if (existing.isPresent()) return new WinterPreregDtos.SubmitResult(false, view(existing.get()));
+                WinterPrereg row = newRow(draft);
+                repository.saveAndFlush(row);
+                created[0] = row;
+                return new WinterPreregDtos.SubmitResult(true, view(row));
+            });
+        } catch (DataIntegrityViolationException raced) {
+            WinterPrereg existing = tx.execute(status ->
+                    repository.findFirstByEventCodeAndEmailAndCanceledAtIsNull(EVENT_CODE, draft.email()).orElse(null));
+            if (existing == null) throw raced;
+            return new WinterPreregDtos.SubmitResult(false, view(existing));
+        }
+        if (created[0] != null) {
+            log.info("winter-prereg.created id={} member={} product={} optIn={}", created[0].getId(),
+                    created[0].getUserId() != null, created[0].getProduct(), created[0].isPurchaseMailOptIn());
+            sendConfirmation(created[0]);
+        }
+        return result;
+    }
+
+    private static WinterPrereg newRow(Draft draft) {
+        WinterPrereg row = new WinterPrereg();
+        row.setId(UUID.randomUUID());
+        row.setEventCode(EVENT_CODE);
+        row.setEmail(draft.email());
+        row.setUserId(draft.userId());
+        row.setProduct(draft.product());
+        row.setPrivacyAgreedAt(draft.now());
+        row.setPurchaseMailOptIn(draft.purchaseMailOptIn());
+        row.setPurchaseMailOptInAt(draft.purchaseMailOptIn() ? draft.now() : null);
+        row.setEntryFrom(draft.entryFrom());
+        row.setUtmSource(draft.utmSource());
+        row.setCreatedAt(draft.now());
+        return row;
+    }
+
+    /** 신청 확인 메일. 메일 풀에서 보내고 두 번까지 시도한다. 받는 주소는 로그에 남기지 않는다. */
+    void sendConfirmation(WinterPrereg row) {
+        UUID id = row.getId();
+        String to = row.getEmail();
+        boolean optIn = row.isPurchaseMailOptIn();
+        if (!mailer.available()) {
+            log.warn("winter-prereg.confirmation-skipped id={} reason=mail-unavailable", id);
+            return;
+        }
+        // QA 공용 계정(loginId@qstory.invalid)처럼 받을 수 없는 주소로는 보내지 않는다. 반송이 쌓이면 발송 평판이 떨어진다.
+        if (to.endsWith(".invalid")) {
+            log.info("winter-prereg.confirmation-skipped id={} reason=invalid-domain", id);
+            return;
+        }
+        try {
+            mailExecutor.execute(() -> deliverConfirmation(id, to, optIn));
+        } catch (RejectedExecutionException full) {
+            log.warn("winter-prereg.confirmation-failed id={} reason=queue-full", id);
+        }
+    }
+
+    /**
+     * 보내기만 다시 시도한다. 보낸 시각 기록은 따로 한 번만 한다. 기록이 실패해도 메일을 다시 보내지 않는다
+     * (같은 안내가 두 번 가지 않게).
+     */
+    void deliverConfirmation(UUID id, String to, boolean optIn) {
+        boolean sent = false;
+        for (int attempt = 1; attempt <= SEND_TRIES && !sent; attempt++) {
+            try {
+                mailer.sendWinterPreregConfirmed(to, optIn);
+                sent = true;
+                log.info("winter-prereg.confirmation-sent id={} attempt={}", id, attempt);
+            } catch (Exception error) {
+                log.warn("winter-prereg.confirmation-failed id={} attempt={} reason={}", id, attempt,
+                        error.getClass().getSimpleName());
+            }
+        }
+        if (!sent) return;
+        try {
+            repository.markConfirmationSent(id, clock.instant());
+        } catch (RuntimeException error) {
+            log.warn("winter-prereg.confirmation-mark-failed id={} reason={}", id, error.getClass().getSimpleName());
+        }
+    }
+
+    private Optional<WinterPrereg> findActive(UUID userId, String email) {
+        List<WinterPrereg> mine = repository.findByEventCodeAndUserIdAndCanceledAtIsNullOrderByCreatedAtDesc(EVENT_CODE, userId);
+        if (!mine.isEmpty()) return Optional.of(mine.get(0));
+        if (email == null) return Optional.empty();
+        return repository.findFirstByEventCodeAndEmailAndCanceledAtIsNull(EVENT_CODE, email);
+    }
+
+    /** 비회원 신청이면 이 계정에 이어 붙인다. 이미 다른 계정에 이어진 신청은 건드리지 않는다. */
+    private void linkIfGuest(WinterPrereg row, UUID userId) {
+        if (row.getUserId() != null) return;
+        row.setUserId(userId);
+        repository.save(row);
+        log.info("winter-prereg.linked id={}", row.getId());
+    }
+
+    boolean isOpen(Instant now) {
+        return !now.isBefore(opensAt) && now.isBefore(closesAt);
+    }
+
+    private void requireOpen(Instant now) {
+        if (now.isBefore(opensAt)) {
+            ZonedDateTime at = opensAt.atZone(KST);
+            throw ApiException.contractError(ErrorCode.WINTER_PREREG_CLOSED,
+                    "사전신청은 " + at.getMonthValue() + "월 " + at.getDayOfMonth() + "일 " + at.getHour() + "시에 열려요.");
+        }
+        if (!now.isBefore(closesAt)) {
+            ZonedDateTime at = closesAt.atZone(KST);
+            throw ApiException.contractError(ErrorCode.WINTER_PREREG_CLOSED,
+                    "사전신청이 마감됐어요. " + at.getMonthValue() + "월 " + at.getDayOfMonth() + "일부터 구매할 수 있어요.");
+        }
+    }
+
+    private static void requirePrivacy(Boolean agreed) {
+        if (!Boolean.TRUE.equals(agreed)) {
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "개인정보 수집·이용에 동의해 주세요.");
+        }
+    }
+
+    static String product(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String value = raw.trim().toUpperCase(Locale.ROOT);
+        if (!PRODUCTS.contains(value)) {
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "상품은 BASIC, PREMIUM, UNDECIDED 중 하나예요.");
+        }
+        return value;
+    }
+
+    /** 유입 경로·utm 이름. 영문·숫자·한글과 - _ . 만 남기고 80자로 자른다(AcquisitionService와 같은 규칙). */
+    static String tag(String raw) {
+        if (raw == null) return null;
+        String cleaned = TAG_DISALLOWED.matcher(raw.trim()).replaceAll("");
+        if (cleaned.length() > MAX_TAG_LENGTH) cleaned = cleaned.substring(0, MAX_TAG_LENGTH);
+        return cleaned.isEmpty() ? null : cleaned.toLowerCase(Locale.ROOT);
+    }
+
+    private AppUser requireUser(UUID userId) {
+        return users.findById(userId)
+                .filter(user -> user.getDeletedAt() == null)
+                .orElseThrow(() -> ApiException.contractError(ErrorCode.UNAUTHENTICATED, "로그인이 필요해요.", 401));
+    }
+
+    /** 계정 이메일(소문자). email 칸이 비었으면 이메일 모양의 아이디를 쓴다. 둘 다 없으면 null. */
+    static String accountEmail(AppUser user) {
+        String email = user.getEmail();
+        if (!AuthValidator.isValidEmail(email)) email = user.getLoginId();
+        if (!AuthValidator.isValidEmail(email)) return null;
+        return email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    static OffsetDateTime kst(Instant at) {
+        return at.atZone(KST).toOffsetDateTime();
+    }
+
+    static WinterPreregDtos.Application view(WinterPrereg row) {
+        return new WinterPreregDtos.Application(row.getId(), row.getEventCode(), row.getEmail(), row.getProduct(),
+                row.isPurchaseMailOptIn(), kst(row.getCreatedAt()), row.getUserId() != null);
+    }
+}

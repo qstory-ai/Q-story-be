@@ -1,0 +1,37 @@
+package com.qstory.backend.winterprereg;
+
+import com.fasterxml.jackson.annotation.JsonFormat;
+import java.time.OffsetDateTime;
+import java.util.UUID;
+
+/**
+ * 겨울방학 사전신청(187) 요청과 응답. 시각은 한국 시간(+09:00)이 붙은 ISO-8601 글자다.
+ * ObjectMapper 설정과 상관없이 숫자로 바뀌지 않게 시각 칸에 @JsonFormat(STRING)을 붙였다.
+ */
+public final class WinterPreregDtos {
+
+    private WinterPreregDtos() {}
+
+    /** 사전신청 화면이 처음 부른다. guestVerificationAvailable은 비회원 인증 코드를 실제로 보낼 수 있는지다. */
+    public record Status(String eventCode, boolean open,
+                         @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime opensAt,
+                         @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime closesAt,
+                         boolean guestVerificationAvailable) {}
+
+    /** 로그인한 보호자의 신청. 이메일은 계정 이메일을 쓴다. product는 BASIC, PREMIUM, UNDECIDED 또는 null. */
+    public record MemberRequest(String product, Boolean privacyAgreed, Boolean purchaseMailOptIn, String entryFrom,
+                                String utmSource) {}
+
+    /** 비회원 신청. verificationToken은 POST /v1/auth/email-verification/confirm이 준 값이다. */
+    public record GuestRequest(String email, String verificationToken, String product, Boolean privacyAgreed,
+                               Boolean purchaseMailOptIn, String entryFrom, String utmSource) {}
+
+    /** member는 계정에 이어졌는지(user_id가 있는지)다. */
+    public record Application(UUID id, String eventCode, String email, String product, boolean purchaseMailOptIn,
+                              @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime createdAt, boolean member) {}
+
+    /** created=false면 이미 신청한 내역을 그대로 돌려준 것이다. */
+    public record SubmitResult(boolean created, Application application) {}
+
+    public record Mine(boolean applied, Application application) {}
+}

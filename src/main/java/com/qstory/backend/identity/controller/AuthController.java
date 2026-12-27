@@ -71,10 +71,11 @@ public class AuthController {
 
     @Operation(summary = "Send a 6-digit signup verification code",
             description = "One code per address every 60s, 5 per hour. The code is valid for 10 minutes. 503 when mail is "
-                    + "off or sending failed.")
+                    + "off or sending failed. Optional purpose=winter-prereg sends a winter pre-registration code whenever SMTP "
+                    + "is configured, even if signup verification is not required.")
     @PostMapping("/v1/auth/email-verification")
     public EmailVerificationResponses.Sent sendEmailVerification(@RequestBody EmailVerificationRequest request) {
-        return emailVerification.send(request.email());
+        return emailVerification.send(request.email(), request.purpose());
     }
 
     @Operation(summary = "Confirm the code",

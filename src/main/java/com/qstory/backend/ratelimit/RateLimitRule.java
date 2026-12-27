@@ -69,6 +69,8 @@ public enum RateLimitRule {
     COMPLETION_SURVEYS("completion-surveys", 10, Duration.ofHours(1), Scope.PER_CLIENT),
     VOICE_RESEARCH("voice-research", 30, Duration.ofHours(1), Scope.PER_CLIENT),
     FEEDBACK("feedback", 20, Duration.ofHours(1), Scope.PER_CLIENT),
+    /** 겨울방학 사전신청(187) 회원·비회원 신청. 비회원은 인증 토큰이 있어야 하므로 실수로 쏟아지는 양만 막는다. */
+    WINTER_PREREG("winter-prereg", 20, Duration.ofHours(1), Scope.PER_CLIENT),
 
     // ---- 공공 기관 목록 검색과 소속 신청(083)
     /** 기관 검색 - 글자를 칠 때마다(앱은 쉬었다가) 불린다. 익명(원장 가입 화면)도 부른다. */

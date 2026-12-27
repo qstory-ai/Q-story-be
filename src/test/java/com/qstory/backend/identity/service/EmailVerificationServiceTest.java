@@ -209,4 +209,61 @@ class EmailVerificationServiceTest {
         assertNull(service.consume("a@b.co", null));
         assertNull(service.consume("a@b.co", "unknown"));
     }
+
+    // ---- 겨울방학 사전신청(187)
+
+    private final EmailVerificationService signupOff =
+            new EmailVerificationService(repo, users, mailer, tokens, false, Runnable::run);
+
+    @Test
+    void preregPurposeSendsWhenSignupVerificationIsOffButMailIsOn() throws Exception {
+        when(repo.saveAndFlush(any())).thenAnswer(i -> i.getArgument(0));
+        // 가입 경로는 그대로 503이다.
+        assertEquals(ErrorCode.EMAIL_VERIFICATION_UNAVAILABLE,
+                assertThrows(ApiException.class, () -> signupOff.send("a@b.co")).code());
+        assertEquals(ErrorCode.EMAIL_VERIFICATION_UNAVAILABLE,
+                assertThrows(ApiException.class, () -> signupOff.send("a@b.co", "signup")).code());
+
+        var sent = signupOff.send(" A@B.co ", " Winter-Prereg ");
+        assertEquals(EmailVerificationService.CODE_TTL.toSeconds(), sent.expiresInSeconds());
+        verify(mailer).sendWinterPreregCode(eq("a@b.co"), anyString(), eq(10L));
+        verify(mailer, never()).send(anyString(), anyString(), anyLong());
+    }
+
+    @Test
+    void preregPurposeStillNeedsMailAndRefusesRegisteredEmail() throws Exception {
+        when(users.existsActiveEmail("taken@b.co")).thenReturn(true);
+        assertEquals(ErrorCode.EMAIL_ALREADY_REGISTERED,
+                assertThrows(ApiException.class, () -> signupOff.send("taken@b.co", "winter-prereg")).code());
+        when(mailer.available()).thenReturn(false);
+        assertEquals(ErrorCode.EMAIL_VERIFICATION_UNAVAILABLE,
+                assertThrows(ApiException.class, () -> signupOff.send("a@b.co", "winter-prereg")).code());
+        assertTrue(!signupOff.mailAvailable());
+        verify(repo, never()).saveAndFlush(any());
+    }
+
+    @Test
+    void consumeStrictNeedsATokenEvenWhenSignupVerificationIsOff() {
+        when(mailer.available()).thenReturn(false);
+        assertEquals(ErrorCode.EMAIL_VERIFICATION_REQUIRED,
+                assertThrows(ApiException.class, () -> signupOff.consumeStrict("a@b.co", " ")).code());
+        assertEquals(ErrorCode.EMAIL_VERIFICATION_EXPIRED,
+                assertThrows(ApiException.class, () -> signupOff.consumeStrict("a@b.co", "unknown")).code());
+        EmailVerification v = verified("a@b.co", "tok");
+        assertEquals(ErrorCode.EMAIL_VERIFICATION_EXPIRED,
+                assertThrows(ApiException.class, () -> signupOff.consumeStrict("other@b.co", "tok")).code());
+        assertNull(v.getConsumedAt());
+        assertEquals(v.getVerifiedAt(), signupOff.consumeStrict(" A@b.co ", "tok"));
+        assertNotNull(v.getConsumedAt());
+        assertEquals(ErrorCode.EMAIL_VERIFICATION_EXPIRED,
+                assertThrows(ApiException.class, () -> signupOff.consumeStrict("a@b.co", "tok")).code());
+    }
+
+    @Test
+    void consumeStrictRefusesExpiredToken() {
+        EmailVerification v = verified("a@b.co", "tok");
+        v.setTokenExpiresAt(Instant.now().minusSeconds(1));
+        assertEquals(ErrorCode.EMAIL_VERIFICATION_EXPIRED,
+                assertThrows(ApiException.class, () -> signupOff.consumeStrict("a@b.co", "tok")).code());
+    }
 }

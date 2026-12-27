@@ -182,6 +182,7 @@ qstory:
       completion-surveys: { requests: 10, window: 1h }
       voice-research: { requests: 30, window: 1h }
       feedback: { requests: 20, window: 1h }
+      winter-prereg: { requests: 20, window: 1h }
       public-institution-search: { requests: 60, window: 1m }
       organization-join-request: { requests: 20, window: 1h }
   providers:
@@ -269,6 +270,11 @@ qstory:
   # 메일 서버(SMTP_HOST)가 비어 있으면 켜 두어도 꺼진 것으로 본다 - 코드를 보낼 수 없으니 가입을 막지 않는다.
   email-verification:
     required: ${EMAIL_VERIFICATION_REQUIRED:false}
+  # 겨울방학 그림책 모험대 1기 사전신청(187) 기간. closes-at 시각부터 마감이다. dev에서 미리 열어 볼 때는
+  # QSTORY_WINTER_PREREG_OPENS_AT=2026-12-27T00:00:00+09:00처럼 환경 변수로 덮어쓴다.
+  winter-prereg:
+    opens-at: ${QSTORY_WINTER_PREREG_OPENS_AT:2026-12-28T00:00:00+09:00}
+    closes-at: ${QSTORY_WINTER_PREREG_CLOSES_AT:2027-01-04T00:00:00+09:00}
   fcm:
     # 앱 푸시(FCM HTTP v1). Firebase 콘솔 > 프로젝트 설정 > 서비스 계정에서 받은 키 JSON 원문 또는 그 base64.
     # 비어 있으면 푸시는 보내지 않는다(부팅 때 fcm.disabled 한 줄). 인앱 알림은 영향 없다.
