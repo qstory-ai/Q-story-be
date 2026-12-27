@@ -156,6 +156,41 @@ public class WinterPreregService {
         });
     }
 
+    /**
+     * 1월 4일 할인 구매 안내 메일을 받을지 바꾼다. 신청 기간이 끝나도 바꿀 수 있다(안내 메일은 마감 뒤에 나간다).
+     * 메일을 끊어도 사전 신청과 할인 자격은 그대로다. 입금 안내·승인 안내 같은 주문 메일은 이 값과 상관없이 보낸다.
+     * 보호자 계정만 부를 수 있고, 신청이 없으면 404다.
+     */
+    public WinterPreregDtos.Mine updatePurchaseMail(UUID userId, WinterPreregDtos.MailRequest request) {
+        if (request == null || request.purchaseMailOptIn() == null) {
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "purchaseMailOptIn 값을 보내 주세요.");
+        }
+        AppUser user = requireUser(userId);
+        if (user.getRole() != Role.PARENT) {
+            throw ApiException.contractError(ErrorCode.FORBIDDEN, PARENT_ONLY_MESSAGE, 403);
+        }
+        String email = accountEmail(user);
+        boolean optIn = request.purchaseMailOptIn();
+        Instant now = clock.instant();
+        WinterPrereg row = tx.execute(status -> {
+            WinterPrereg found = findActive(userId, email).orElse(null);
+            if (found == null) return null;
+            linkIfGuest(found, userId);
+            if (found.isPurchaseMailOptIn() != optIn) {
+                found.setPurchaseMailOptIn(optIn);
+                // 켠 시각이 동의 기록이다. 끄면 동의를 거둔 것이니 비운다.
+                found.setPurchaseMailOptInAt(optIn ? now : null);
+                repository.save(found);
+                log.info("winter-prereg.mail-changed id={} optIn={}", found.getId(), optIn);
+            }
+            return found;
+        });
+        if (row == null) {
+            throw ApiException.contractError(ErrorCode.NOT_FOUND, "사전 신청 내역이 없어요.", 404);
+        }
+        return new WinterPreregDtos.Mine(true, view(row));
+    }
+
     /** 내 신청을 취소한다. 신청이 없어도 조용히 끝난다. 취소하면 다시 신청할 수 있다. */
     public void cancel(UUID userId) {
         AppUser user = requireUser(userId);
