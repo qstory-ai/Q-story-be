@@ -45,9 +45,25 @@ final class MailEventFixtures {
         return out;
     }
 
+    /** 사전 신청 단계 버튼을 /winter로 바꾸는 마이그레이션(188). phases[1].buttonUrl 한 칸만 바꾼다. */
+    static final Path WINTER_PAGE = Path.of("src/main/resources/db/schema/188-mail-event-winter-page.sql");
+
+    /** 188의 바꿀 주소(첫째), 조건 단계 이름(둘째), 조건 주소(셋째). */
+    static List<String> winterPageMigration() throws java.io.IOException {
+        String sql = Files.readString(WINTER_PAGE);
+        List<String> out = new ArrayList<>();
+        Matcher set = Pattern.compile("to_jsonb\\('((?:[^']|'')*)'::text\\)").matcher(sql);
+        if (set.find()) out.add(set.group(1).replace("''", "'"));
+        Matcher name = Pattern.compile("phases -> 1 ->> 'name' = '((?:[^']|'')*)'").matcher(sql);
+        if (name.find()) out.add(name.group(1).replace("''", "'"));
+        Matcher url = Pattern.compile("phases -> 1 ->> 'buttonUrl' = '((?:[^']|'')*)'").matcher(sql);
+        if (url.find()) out.add(url.group(1).replace("''", "'"));
+        return out;
+    }
+
     /**
-     * 새 DB에 마이그레이션을 다 돌린 뒤의 Winter 1기. 174 시드에 177의 block, phases를 덮고 186의 머리 라벨을 넣어
-     * 저장소와 같은 방법(MailEventRepository)으로 읽는다.
+     * 새 DB에 마이그레이션을 다 돌린 뒤의 Winter 1기. 174 시드에 177의 block, phases를 덮고 186의 머리 라벨,
+     * 188의 사전 신청 버튼 주소를 넣어 저장소와 같은 방법(MailEventRepository)으로 읽는다.
      */
     static MailEvent winter() {
         try {
@@ -58,6 +74,9 @@ final class MailEventFixtures {
             List<String> age = ageMigration();
             if (age.size() == 2 && age.get(1).equals(block.get("eyebrow"))) block.put("eyebrow", age.get(0));
             List<Map<String, Object>> phases = mapper.readValue(copy.isEmpty() ? seed.get(1) : copy.get(2), new TypeReference<>() {});
+            List<String> page = winterPageMigration();
+            if (page.size() == 3 && phases.size() > 1 && page.get(1).equals(phases.get(1).get("name"))
+                    && page.get(2).equals(phases.get(1).get("buttonUrl"))) phases.get(1).put("buttonUrl", page.get(0));
             return new MailEvent(WINTER_ID, "winter-2027-1", "겨울방학 그림책 모험대 1기", true, WINTER_START, WINTER_END,
                     MailEventRepository.block(block), MailEventRepository.phases(phases), WINTER_START, WINTER_START);
         } catch (Exception e) {
