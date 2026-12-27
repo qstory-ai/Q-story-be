@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -63,6 +64,15 @@ public class WinterPreregController {
     public ResponseEntity<WinterPreregDtos.SubmitResult> applyGuest(
             @RequestBody(required = false) WinterPreregDtos.GuestRequest request) {
         return respond(service.applyGuest(request));
+    }
+
+    @Operation(summary = "Change the purchase mail opt-in",
+            description = "Parent accounts only (403 FORBIDDEN otherwise). Body {purchaseMailOptIn}. Works after the window "
+                    + "closes. Does not change discount eligibility. 200 {applied:true, application}, 404 NOT_FOUND "
+                    + "without an application, 400 VALIDATION_FAILED without the value.")
+    @PatchMapping("/v1/winter-prereg/me")
+    public WinterPreregDtos.Mine updatePurchaseMail(@RequestBody(required = false) WinterPreregDtos.MailRequest request) {
+        return service.updatePurchaseMail(currentUserResolver.require().userId(), request);
     }
 
     @Operation(summary = "Cancel my pre-registration", description = "204 even when there is nothing to cancel.")

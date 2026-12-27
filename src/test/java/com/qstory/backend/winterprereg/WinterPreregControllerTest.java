@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -79,6 +80,8 @@ class WinterPreregControllerTest {
         mvc.perform(post("/v1/winter-prereg").contentType(MediaType.APPLICATION_JSON).content("{\"privacyAgreed\":true}"))
                 .andExpect(status().isUnauthorized());
         mvc.perform(delete("/v1/winter-prereg/me")).andExpect(status().isUnauthorized());
+        mvc.perform(patch("/v1/winter-prereg/me").contentType(MediaType.APPLICATION_JSON).content("{\"purchaseMailOptIn\":false}"))
+                .andExpect(status().isUnauthorized());
         verifyNoInteractions(service);
     }
 
@@ -136,5 +139,15 @@ class WinterPreregControllerTest {
                 .andExpect(jsonPath("$.application").isEmpty());
         mvc.perform(delete("/v1/winter-prereg/me")).andExpect(status().isNoContent());
         verify(service).cancel(user);
+    }
+
+    @Test
+    void purchaseMailChangePassesTheValue() throws Exception {
+        UUID user = login();
+        when(service.updatePurchaseMail(eq(user), any())).thenReturn(new WinterPreregDtos.Mine(true, null));
+        mvc.perform(patch("/v1/winter-prereg/me").contentType(MediaType.APPLICATION_JSON).content("{\"purchaseMailOptIn\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.applied").value(true));
+        verify(service).updatePurchaseMail(user, new WinterPreregDtos.MailRequest(false));
     }
 }

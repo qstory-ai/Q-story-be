@@ -295,6 +295,50 @@ class WinterPreregServiceTest {
     }
 
     @Test
+    void purchaseMailCanBeTurnedOffAndOnWithoutLosingTheApplication() {
+        service.applyMember(userId, memberRequest("BASIC", true, true));
+        WinterPrereg row = table.get(0);
+        assertNotNull(row.getPurchaseMailOptInAt());
+
+        WinterPreregDtos.Mine off = service.updatePurchaseMail(userId, new WinterPreregDtos.MailRequest(false));
+        assertTrue(off.applied());
+        assertFalse(off.application().purchaseMailOptIn());
+        assertNull(row.getPurchaseMailOptInAt());
+        assertNull(row.getCanceledAt());
+
+        Instant later = Instant.parse("2027-01-05T03:00:00Z");
+        WinterPreregDtos.Mine on = at(later).updatePurchaseMail(userId, new WinterPreregDtos.MailRequest(true));
+        assertTrue(on.application().purchaseMailOptIn());
+        assertEquals(later, row.getPurchaseMailOptInAt());
+    }
+
+    @Test
+    void purchaseMailChangeNeedsAValueAnApplicationAndAParent() {
+        ApiException missing = assertThrows(ApiException.class,
+                () -> service.updatePurchaseMail(userId, new WinterPreregDtos.MailRequest(null)));
+        assertEquals(ErrorCode.VALIDATION_FAILED, missing.code());
+
+        ApiException none = assertThrows(ApiException.class,
+                () -> service.updatePurchaseMail(userId, new WinterPreregDtos.MailRequest(true)));
+        assertEquals(ErrorCode.NOT_FOUND, none.code());
+
+        guestRow("teacher@example.com");
+        AppUser teacher = AppUser.builder().id(userId).role(Role.TUTOR).loginId("t01").email("teacher@example.com").build();
+        when(users.findById(userId)).thenReturn(Optional.of(teacher));
+        ApiException forbidden = assertThrows(ApiException.class,
+                () -> service.updatePurchaseMail(userId, new WinterPreregDtos.MailRequest(false)));
+        assertEquals(ErrorCode.FORBIDDEN, forbidden.code());
+    }
+
+    @Test
+    void purchaseMailChangeLinksAGuestApplication() {
+        WinterPrereg guest = guestRow("parent@example.com");
+        service.updatePurchaseMail(userId, new WinterPreregDtos.MailRequest(true));
+        assertEquals(userId, guest.getUserId());
+        assertTrue(guest.isPurchaseMailOptIn());
+    }
+
+    @Test
     void cancelWithNothingToCancelIsQuiet() {
         service.cancel(userId);
         verify(repo, never()).save(any());
