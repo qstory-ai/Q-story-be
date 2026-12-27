@@ -26,6 +26,9 @@ public final class WinterPreregDtos {
     public record GuestRequest(String email, String verificationToken, String product, Boolean privacyAgreed,
                                Boolean purchaseMailOptIn, String entryFrom, String utmSource) {}
 
+    /** 구매 안내 메일 수신 여부 바꾸기. 할인 자격과는 상관없다. */
+    public record MailRequest(Boolean purchaseMailOptIn) {}
+
     /** member는 계정에 이어졌는지(user_id가 있는지)다. */
     public record Application(UUID id, String eventCode, String email, String product, boolean purchaseMailOptIn,
                               @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime createdAt, boolean member) {}
