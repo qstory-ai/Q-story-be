@@ -66,11 +66,13 @@ public enum SystemMail {
                     + "구매 시작일: 2027년 1월 4일\n"
                     + "사전신청 할인가: 기본형 19,900원(정가 24,900원), 프리미엄 49,900원(정가 59,900원)\n"
                     + "1월 4일 구매 안내 메일: {구매안내}\n\n"
+                    + "신청 내역 보기: {링크}\n\n"
                     + "할인가는 이 이메일로 가입하거나 로그인한 계정에 적용돼요.\n"
                     + "구매 안내 메일을 받지 않기로 하셨어도 할인은 그대로 받을 수 있어요.\n\n"
                     + "이 메일은 사전신청 내역을 알려 드리려고 보냈어요.\n",
             List.of(new Token("이메일", "신청한 이메일 주소", false, "parent@example.com"),
-                    new Token("구매안내", "'받기로 하셨어요' 또는 '받지 않기로 하셨어요'", false, "받기로 하셨어요")));
+                    new Token("구매안내", "'받기로 하셨어요' 또는 '받지 않기로 하셨어요'", false, "받기로 하셨어요"),
+                    new Token("링크", "사전신청 내역을 보는 주소", false, "https://demo.qstory.ai.kr/winter")));
 
     /** 자리표시 하나. name은 중괄호 없이 쓴다. sample은 관리자 미리보기·시험 메일에 넣는 값이다. */
     public record Token(String name, String description, boolean required, String sample) {
