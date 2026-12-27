@@ -1,0 +1,67 @@
+package com.qstory.backend.winterorder;
+
+import com.fasterxml.jackson.annotation.JsonFormat;
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.UUID;
+
+/** 겨울방학 모험대 주문(189) 요청과 응답. 시각은 한국 시간(+09:00)이 붙은 ISO-8601 글자, 날짜는 yyyy-MM-dd다. */
+public final class WinterOrderDtos {
+
+    private WinterOrderDtos() {}
+
+    /**
+     * 주문 확인 화면(PAY-02)이 처음 부른다. open은 지금 이 계정이 주문할 수 있는 기간인지다(QA 테스트 계정은 늘 true).
+     * preregApplied가 true면 discount가 붙는다. cohort와 이용 기간은 지금 주문하면 받는 값이다.
+     */
+    public record Quote(boolean open, @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime opensAt,
+                        @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime closesAt,
+                        String product, int listPrice, int discount, int amount, boolean preregApplied,
+                        String accountEmail, WinterCohort cohort,
+                        @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate accessStartsOn,
+                        @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate accessEndsOn, int depositHours) {}
+
+    /** 입금 계좌. 서버 설정(QSTORY_WINTER_BANK_*)이 비어 있으면 ready=false이고 나머지는 null이다. */
+    public record Bank(boolean ready, String bankName, String accountNumber, String holder) {}
+
+    public record Order(UUID id, String orderNo, WinterOrderStatus status, String product, int listPrice, int discount,
+                        int amount, WinterCohort cohort,
+                        @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate accessStartsOn,
+                        @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate accessEndsOn,
+                        String accountEmail,
+                        @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime depositDeadlineAt,
+                        @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime createdAt,
+                        @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime paidAt,
+                        @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime refundRequestedAt) {}
+
+    /** order는 이 계정의 가장 최근 주문이다(없으면 null). bank는 입금을 기다리거나 기한이 지난 주문에만 붙는다. */
+    public record Mine(Order order, Bank bank, boolean passOpen) {}
+
+    /** termsAgreed는 이용 기간·금액·취소·환불 규정 동의(PAY-02 필수). */
+    public record PlaceRequest(Boolean termsAgreed) {}
+
+    /** created=false면 이미 입금을 기다리는 주문을 그대로 돌려준 것이다. */
+    public record PlaceResult(boolean created, Order order, Bank bank) {}
+
+    /** 입금 정보 보내기(ORD-03). depositorName은 꼭, 나머지는 보호자가 적은 글자 그대로다. */
+    public record CheckRequest(String depositorName, String depositedAt, String amount) {}
+
+    public record AdminItem(UUID id, String orderNo, WinterOrderStatus status, String accountEmail, int amount,
+                            int discount, WinterCohort cohort,
+                            @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate accessStartsOn,
+                            @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate accessEndsOn,
+                            @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime createdAt,
+                            @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime depositDeadlineAt,
+                            String depositorName, String depositedAt, String depositedAmount,
+                            @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime paidAt,
+                            @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime refundRequestedAt,
+                            String adminNote) {}
+
+    public record AdminPage(List<AdminItem> items, boolean hasNext) {}
+
+    /** CONFIRM(입금 확인), CANCEL(주문 취소), REFUND(환불 끝). expectedStatus가 지금 상태와 다르면 409다. */
+    public enum AdminActionType { CONFIRM, CANCEL, REFUND }
+
+    public record AdminAction(AdminActionType action, WinterOrderStatus expectedStatus, String note) {}
+}

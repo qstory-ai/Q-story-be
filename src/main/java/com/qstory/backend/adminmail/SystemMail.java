@@ -72,7 +72,40 @@ public enum SystemMail {
                     + "이 메일은 사전신청 내역을 알려 드리려고 보냈어요.\n",
             List.of(new Token("이메일", "신청한 이메일 주소", false, "parent@example.com"),
                     new Token("구매안내", "'받기로 하셨어요' 또는 '받지 않기로 하셨어요'", false, "받기로 하셨어요"),
-                    new Token("링크", "사전신청 내역을 보는 주소", false, "https://demo.qstory.ai.kr/winter")));
+                    new Token("링크", "사전신청 내역을 보는 주소", false, "https://demo.qstory.ai.kr/winter"))),
+
+    WINTER_ORDER_PLACED("system-winter-order-placed", "모험대 입금 안내",
+            "겨울방학 모험대 이용권을 주문하면 입금 계좌와 기한을 보내요. 주문 내역 안내예요.",
+            "[큐스토리] 주문 {주문번호} 입금 안내",
+            "안녕하세요. 큐스토리입니다.\n\n"
+                    + "겨울방학 그림책 모험대 1기 주문을 받았어요. 아래 계좌로 한 번만 이체해 주세요.\n\n"
+                    + "주문번호: {주문번호}\n"
+                    + "입금할 금액: {금액}\n"
+                    + "입금 계좌: {계좌}\n"
+                    + "받는 분 통장 표시: {주문번호}\n"
+                    + "입금 기한: {기한}까지\n\n"
+                    + "기한이 지나면 주문이 자동으로 취소돼요.\n"
+                    + "입금을 확인하면 메일로 다시 알려 드려요. 이미 보냈다면 다시 이체하지 마세요.\n\n"
+                    + "주문 내역 보기: {링크}\n",
+            List.of(new Token("주문번호", "주문번호", true, "W0123"),
+                    new Token("금액", "입금할 금액", true, "19,900원"),
+                    new Token("계좌", "은행, 계좌번호, 예금주", true, "큐스토리은행 000-0000-0000 (주)큐스토리"),
+                    new Token("기한", "입금 기한", false, "1월 5일 오후 2시"),
+                    new Token("링크", "주문 내역을 보는 주소", false, "https://demo.qstory.ai.kr/winter/order"))),
+
+    WINTER_ORDER_PAID("system-winter-order-paid", "모험대 이용권 열림",
+            "관리자가 겨울방학 모험대 입금을 확인하면 보내요.",
+            "[큐스토리] 그림책 모험대 이용권이 열렸어요",
+            "안녕하세요. 큐스토리입니다.\n\n"
+                    + "입금을 확인했어요. 겨울방학 그림책 모험대 1기 이용권이 열렸어요.\n\n"
+                    + "주문번호: {주문번호}\n"
+                    + "결제 금액: {금액}\n"
+                    + "이용 기간: {기간}\n\n"
+                    + "모험 시작하기: {링크}\n",
+            List.of(new Token("주문번호", "주문번호", false, "W0123"),
+                    new Token("금액", "결제 금액", false, "19,900원"),
+                    new Token("기간", "이용 기간", false, "2027. 1. 4 – 2. 3"),
+                    new Token("링크", "주문 내역을 보는 주소", false, "https://demo.qstory.ai.kr/winter/order")));
 
     /** 자리표시 하나. name은 중괄호 없이 쓴다. sample은 관리자 미리보기·시험 메일에 넣는 값이다. */
     public record Token(String name, String description, boolean required, String sample) {
