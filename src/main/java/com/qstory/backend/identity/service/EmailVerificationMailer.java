@@ -24,16 +24,20 @@ public class EmailVerificationMailer {
     private final String from;
     private final String configurationSet;
     private final SystemMailTemplates templates;
+    private final String webBaseUrl;
 
     public EmailVerificationMailer(ObjectProvider<JavaMailSender> mailSender, SystemMailTemplates templates,
             @Value("${spring.mail.host:}") String host,
             @Value("${REPORT_MAIL_FROM:${spring.mail.username:}}") String from,
-            @Value("${SES_CONFIGURATION_SET:}") String configurationSet) {
+            @Value("${SES_CONFIGURATION_SET:}") String configurationSet,
+            @Value("${QSTORY_WEB_BASE_URL:https://demo.qstory.ai.kr}") String webBaseUrl) {
         this.mailSender = mailSender;
         this.templates = templates;
         this.host = host == null ? "" : host.trim();
         this.from = from == null ? "" : from.trim();
         this.configurationSet = configurationSet == null ? "" : configurationSet.trim();
+        String base = webBaseUrl == null ? "" : webBaseUrl.trim();
+        this.webBaseUrl = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
     }
 
     public boolean available() {
@@ -54,11 +58,19 @@ public class EmailVerificationMailer {
         sendPlain(to, mail.subject(), mail.body());
     }
 
-    /** 겨울방학 사전신청 확인 메일(187). 광고가 아닌 신청 내역 안내다. 실패하면 예외를 던진다. */
+    /**
+     * 겨울방학 사전신청 확인 메일(187). 광고가 아닌 신청 내역 안내다. 실패하면 예외를 던진다.
+     * {링크}는 QSTORY_WEB_BASE_URL/winter다. 비밀번호 재설정 링크와 같은 주소 설정을 쓴다.
+     */
     public void sendWinterPreregConfirmed(String to, boolean purchaseMailOptIn) throws Exception {
         SystemMail.Text mail = templates.render(SystemMail.WINTER_PREREG_CONFIRMED,
-                Map.of("이메일", to, "구매안내", purchaseMailOptIn ? "받기로 하셨어요" : "받지 않기로 하셨어요"));
+                Map.of("이메일", to, "구매안내", purchaseMailOptIn ? "받기로 하셨어요" : "받지 않기로 하셨어요",
+                        "링크", winterPreregLink()));
         sendPlain(to, mail.subject(), mail.body());
+    }
+
+    String winterPreregLink() {
+        return webBaseUrl + "/winter";
     }
 
     /** 비밀번호 재설정 링크 메일. 실패하면 예외를 던진다. */
