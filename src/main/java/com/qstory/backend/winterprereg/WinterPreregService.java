@@ -368,7 +368,7 @@ public class WinterPreregService {
     }
 
     /** 계정 이메일(소문자). email 칸이 비었으면 이메일 모양의 아이디를 쓴다. 둘 다 없으면 null. */
-    static String accountEmail(AppUser user) {
+    public static String accountEmail(AppUser user) {
         String email = user.getEmail();
         if (!AuthValidator.isValidEmail(email)) email = user.getLoginId();
         if (!AuthValidator.isValidEmail(email)) return null;

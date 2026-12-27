@@ -275,6 +275,21 @@ qstory:
   winter-prereg:
     opens-at: ${QSTORY_WINTER_PREREG_OPENS_AT:2026-12-28T00:00:00+09:00}
     closes-at: ${QSTORY_WINTER_PREREG_CLOSES_AT:2027-01-04T00:00:00+09:00}
+  # 겨울방학 모험대 1기 계좌이체 주문(189). encore-from 이후 주문은 앵콜반이다. 계좌 세 값이 다 있어야 입금 안내가 보인다.
+  winter-order:
+    opens-at: ${QSTORY_WINTER_ORDER_OPENS_AT:2027-01-04T00:00:00+09:00}
+    closes-at: ${QSTORY_WINTER_ORDER_CLOSES_AT:2027-01-18T00:00:00+09:00}
+    encore-from: ${QSTORY_WINTER_ORDER_ENCORE_FROM:2027-01-07T00:00:00+09:00}
+    regular-starts-on: 2027-01-04
+    regular-ends-on: 2027-02-03
+    encore-starts-on: 2027-01-11
+    encore-ends-on: 2027-02-10
+    list-price: ${QSTORY_WINTER_ORDER_LIST_PRICE:24900}
+    prereg-discount: ${QSTORY_WINTER_ORDER_PREREG_DISCOUNT:5000}
+    deposit-hours: ${QSTORY_WINTER_ORDER_DEPOSIT_HOURS:24}
+    bank-name: ${QSTORY_WINTER_BANK_NAME:}
+    bank-account: ${QSTORY_WINTER_BANK_ACCOUNT:}
+    bank-holder: ${QSTORY_WINTER_BANK_HOLDER:}
   fcm:
     # 앱 푸시(FCM HTTP v1). Firebase 콘솔 > 프로젝트 설정 > 서비스 계정에서 받은 키 JSON 원문 또는 그 base64.
     # 비어 있으면 푸시는 보내지 않는다(부팅 때 fcm.disabled 한 줄). 인앱 알림은 영향 없다.
