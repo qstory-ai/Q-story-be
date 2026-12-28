@@ -140,7 +140,7 @@ public final class SystemMailHtml {
                         row("신청 이메일", "<span style=\"word-break:break-all\">" + esc(v.getOrDefault("이메일", "")) + "</span>")
                                 + row("이용권", slot.html("pass"))
                                 + row("사전 신청 할인가", price)
-                                + row("1월 4일 구매 안내 메일", purchaseMailOptIn ? "받기" : "받지 않기"))
+                                + row("구매 안내 메일", purchaseMailOptIn ? "받기" : "받지 않기"))
                 + "<div style=\"margin:16px 0;border-top:2px dashed #d5c5f5;height:0;line-height:0;font-size:0\">&nbsp;</div>"
                 + table("", "<tr><td valign=\"middle\" style=\"font-size:20px;line-height:28px;font-weight:700;color:" + INK
                         + "\">오늘 결제한 금액</td><td align=\"right\" valign=\"middle\" style=\"font-size:30px;line-height:40px;"

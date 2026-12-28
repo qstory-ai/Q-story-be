@@ -122,11 +122,11 @@ class WinterPreregControllerTest {
     @Test
     void closedWindowIs409WithCode() throws Exception {
         when(service.applyGuest(any())).thenThrow(ApiException.contractError(ErrorCode.WINTER_PREREG_CLOSED,
-                "사전신청이 마감됐어요. 1월 4일부터 구매할 수 있어요."));
+                "사전 신청과 구매가 끝났어요."));
         mvc.perform(post("/v1/winter-prereg/guest").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.failure.code").value("WINTER_PREREG_CLOSED"))
-                .andExpect(jsonPath("$.failure.safeDetail").value("사전신청이 마감됐어요. 1월 4일부터 구매할 수 있어요."));
+                .andExpect(jsonPath("$.failure.safeDetail").value("사전 신청과 구매가 끝났어요."));
     }
 
     @Test
