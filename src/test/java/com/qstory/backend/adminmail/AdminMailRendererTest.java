@@ -51,4 +51,10 @@ class AdminMailRendererTest {
                 .doesNotContain("마케팅 알림").doesNotContain("서비스 안내 메일");
         assertThat(mail.html()).contains("수신 거부를 알려 주세요");
     }
+    @Test
+    void prereg_open_mail_is_ad_with_marketing_footer() {
+        var mail = AdminMailRenderer.render(MailAudience.MARKETING_NOT_PREREG, "모험대 사전 신청이 열렸어요", "{이름}님", "보호자", false);
+        assertThat(mail.subject()).isEqualTo("(광고) 모험대 사전 신청이 열렸어요");
+        assertThat(mail.text()).contains("광고성 정보 수신").contains("마케팅 알림을 꺼 주세요");
+    }
 }

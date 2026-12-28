@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
  * 관리자 화면에서 쓴 제목·본문을 실제 메일 한 통(제목, 글자 본문, HTML 본문)으로 바꾼다. 외부 상태 없이 입력만으로 결과가 정해진다.
  *
  * <p>본문은 운영자가 쓴 그대로의 글이다. HTML로 해석하지 않고 모두 이스케이프한 뒤 줄바꿈만 살리고 http(s) 주소는 링크로 바꾼다.
- * {이름}은 받는 사람 이름으로 바꾼다. [사진:키 옵션]은 그 자리에 올린 사진을 넣는다(MailHtml.layout). 마케팅 수신 동의자에게 보내는 메일(MARKETING)과 사전신청 구매 안내(WINTER_PREREG_PURCHASE)는 정보통신망법에 맞춰 제목 앞에 (광고)를 붙이고
+ * {이름}은 받는 사람 이름으로 바꾼다. [사진:키 옵션]은 그 자리에 올린 사진을 넣는다(MailHtml.layout). 마케팅 수신 동의자에게 보내는 메일(MARKETING, MARKETING_NOT_PREREG)과 사전신청 구매 안내(WINTER_PREREG_PURCHASE)는 정보통신망법에 맞춰 제목 앞에 (광고)를 붙이고
  * 아래에 수신 동의 사실, 수신 거부 방법, 보낸 곳을 적는다.
  */
 public final class AdminMailRenderer {
@@ -54,12 +54,13 @@ public final class AdminMailRenderer {
 
     /** 광고 메일인지. 사전신청 구매 안내도 신청 폼에서 (광고) 수신 동의로 받았으므로 광고로 보낸다. */
     static boolean isAd(MailAudience audience) {
-        return audience == MailAudience.MARKETING || audience == MailAudience.WINTER_PREREG_PURCHASE;
+        return audience == MailAudience.MARKETING || audience == MailAudience.MARKETING_NOT_PREREG
+                || audience == MailAudience.WINTER_PREREG_PURCHASE;
     }
 
     private static String footer(MailAudience audience) {
         return switch (audience) {
-            case MARKETING -> MARKETING_FOOTER;
+            case MARKETING, MARKETING_NOT_PREREG -> MARKETING_FOOTER;
             case WINTER_PREREG_PURCHASE -> WINTER_PREREG_FOOTER;
             case ALL -> SERVICE_FOOTER;
         };

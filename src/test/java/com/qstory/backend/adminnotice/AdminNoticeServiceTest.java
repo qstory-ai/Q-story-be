@@ -168,6 +168,8 @@ class AdminNoticeServiceTest {
                 .isInstanceOf(ApiException.class).hasMessageContaining("메일로");
         assertThatThrownBy(() -> service.sendTest("t", "b", MailAudience.WINTER_PREREG_PURCHASE, NoticeLink.NONE))
                 .isInstanceOf(ApiException.class);
+        assertThatThrownBy(() -> service.sendTest("t", "b", MailAudience.MARKETING_NOT_PREREG, NoticeLink.NONE))
+                .isInstanceOf(ApiException.class).hasMessageContaining("메일로");
         verifyNoInteractions(publisher);
         verify(repository, never()).recipients(any());
     }
