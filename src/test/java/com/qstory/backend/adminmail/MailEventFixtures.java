@@ -61,11 +61,11 @@ final class MailEventFixtures {
         return out;
     }
 
-    /** 사전 신청 티켓 시안(196). 본문 둘째 문단, 목록 이름 1/2/3, 사전 신청 단계 문구·강조·가격표·기간. */
-    static final Path PREREG_TICKET = Path.of("src/main/resources/db/schema/196-mail-event-prereg-ticket.sql");
+    /** 사전 신청 티켓 시안(199). 본문 둘째 문단, 목록 이름 1/2/3, 사전 신청 단계 문구·강조·가격표·기간. */
+    static final Path PREREG_TICKET = Path.of("src/main/resources/db/schema/199-mail-event-prereg-ticket.sql");
 
     /**
-     * 196의 값과 조건. intro(바꿀 값), introWas(조건), labels(바꿀 값 3개), labelsWas(조건 3개), notice, noticeWas,
+     * 199의 값과 조건. intro(바꿀 값), introWas(조건), labels(바꿀 값 3개), labelsWas(조건 3개), notice, noticeWas,
      * buttonLabel, buttonLabelWas, badge, prices, periods(둘은 json 글자).
      */
     static Map<String, Object> preregTicketMigration() throws java.io.IOException {
@@ -123,8 +123,8 @@ final class MailEventFixtures {
 
     /**
      * 새 DB에 마이그레이션을 다 돌린 뒤의 Winter 1기. 174 시드에 177의 block, phases를 덮고 186의 머리 라벨,
-     * 188의 사전 신청 버튼 주소, 196의 사전 신청 티켓 시안을 넣어 저장소와 같은 방법(MailEventRepository)으로 읽는다.
-     * 196은 SQL과 같은 조건(지금 값이 같을 때만)으로 덮는다.
+     * 188의 사전 신청 버튼 주소, 199의 사전 신청 티켓 시안을 넣어 저장소와 같은 방법(MailEventRepository)으로 읽는다.
+     * 199은 SQL과 같은 조건(지금 값이 같을 때만)으로 덮는다.
      */
     static MailEvent winter() {
         try {

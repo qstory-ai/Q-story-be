@@ -20,10 +20,10 @@ class WelcomeMailRendererTest {
     /** 티켓 제목. HTML에서는 날짜가 노란 굵은 글씨이고 시안대로 줄이 바뀐다. */
     private static final String PRE = "사전 신청을 시작해요.";
     private static final String PRE_TEXT = "12월 28일, 회원 홈에서\n사전 신청을 시작해요.";
-    /** 사전 신청 단계 티켓 제목(196). */
+    /** 사전 신청 단계 티켓 제목(199). */
     private static final String OPEN = "지금 사전 신청하면";
     private static final String OPEN_TEXT = "지금 사전 신청하면\n최대 10,000원 할인돼요.";
-    /** 사전 신청 단계 티켓 안 안내(196). */
+    /** 사전 신청 단계 티켓 안 안내(199). */
     private static final String PRESALE_NOTE = "사전 신청을 놓쳐도 1월 이용권은<br>1월 11일까지 일반가로 구매할 수 있어요.";
     private static final String BADGE = "1월 3일까지 사전 신청하면 최대 10,000원 할인!";
     private static final String BENEFIT = "사전 신청 시, 1월 4일부터 4주 이용권을<br>할인가로 구매할 수 있어요.";

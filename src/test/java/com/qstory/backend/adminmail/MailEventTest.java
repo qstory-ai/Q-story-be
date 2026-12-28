@@ -16,7 +16,7 @@ class MailEventTest {
         MailEvent w = winter();
         w.validate();
         assertThat(w.block().eyebrow()).isEqualTo("겨울방학 그림책 모험대 1기 · 4~9세");
-        // 196 이후 목록 이름은 요일 대신 1/2/3이다(MAIL-02 04).
+        // 199 이후 목록 이름은 요일 대신 1/2/3이다(MAIL-02 04).
         assertThat(w.block().schedule()).extracting(MailEvent.ScheduleItem::label).containsExactly("1", "2", "3");
         assertThat(w.block().intro()).contains("**시작한 날부터 4주 동안 매주 새 그림책 한 편과**");
         assertThat(w.block().icon()).isEqualTo("snow");
@@ -28,7 +28,7 @@ class MailEventTest {
         // 피그마 MAIL-01 04 티켓 문구(177). 첫 문단이 티켓 제목, 둘째 문단이 점선 아래 안내다.
         assertThat(w.phases().get(0).notice()).startsWith("**12월 28일**, 회원 홈에서\n사전 신청을 시작해요.\n\n");
         assertThat(w.phases().get(0).notice()).endsWith("사전 신청 시, 1월 4일부터 4주 이용권을\n할인가로 구매할 수 있어요.");
-        // 사전 신청 단계는 196의 티켓 문구, 강조 한 줄, 가격표, 기간을 쓴다.
+        // 사전 신청 단계는 199의 티켓 문구, 강조 한 줄, 가격표, 기간을 쓴다.
         MailEvent.Phase presale = w.phases().get(1);
         assertThat(presale.notice()).startsWith("지금 사전 신청하면\n**최대 10,000원 할인**돼요.");
         assertThat(presale.buttonLabel()).isEqualTo("사전 신청하러 가기 →");
@@ -96,7 +96,7 @@ class MailEventTest {
         assertThat(winter().phases().get(0).buttonUrl()).isEmpty();
     }
 
-    /** 196은 177·186·188을 거친 값과 글자가 같아야 운영 DB에서 바뀐다. 조건 글자가 하나라도 다르면 아무것도 안 바뀐다. */
+    /** 199은 177·186·188을 거친 값과 글자가 같아야 운영 DB에서 바뀐다. 조건 글자가 하나라도 다르면 아무것도 안 바뀐다. */
     @Test
     void preregTicketMigrationMatchesThePreviousValues() throws Exception {
         var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
@@ -111,7 +111,7 @@ class MailEventTest {
                 block.get("schedule").get(2).get("label").asText()));
         assertThat(t.get("noticeWas")).isEqualTo(presale.get("notice").asText());
         assertThat(t.get("buttonLabelWas")).isEqualTo(presale.get("buttonLabel").asText());
-        // 196이 실제로 적용돼 새 값이 들어갔다.
+        // 199이 실제로 적용돼 새 값이 들어갔다.
         MailEvent w = winter();
         assertThat(w.block().intro()).isEqualTo(t.get("intro"));
         assertThat(w.phases().get(1).notice()).isEqualTo(t.get("notice"));
