@@ -38,7 +38,8 @@ public final class WinterOrderDtos {
                         @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime depositDeadlineAt,
                         @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime createdAt,
                         @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime paidAt,
-                        @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime refundRequestedAt) {}
+                        @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime refundRequestedAt,
+                        UUID bookChildId, String bookChildName) {}
 
     /**
      * order는 이 계정의 가장 최근 주문이다(없으면 null). bank는 입금을 기다리거나 기한이 지난 주문에만 붙는다.
@@ -76,16 +77,22 @@ public final class WinterOrderDtos {
      * termsAgreed는 이용 기간·금액·취소·환불 규정 동의(PAY-02 필수).
      * entryFrom과 utm은 구매 화면에 들어온 경로다. 없어도 된다. 서버가 글자를 정리해서 주문에 남긴다.
      * product는 BASIC 또는 PREMIUM이다. 없으면 BASIC이다.
+     * childId는 프리미엄 실물책을 만들 아이(parent_child.id)다. 프리미엄이면 꼭 있어야 하고 기본형이면 쓰지 않는다.
      */
     public record PlaceRequest(Boolean termsAgreed, String entryFrom, String utmSource, String utmMedium,
-                               String utmCampaign, String product) {
+                               String utmCampaign, String product, UUID childId) {
         public PlaceRequest(Boolean termsAgreed) {
-            this(termsAgreed, null, null, null, null, null);
+            this(termsAgreed, null, null, null, null, null, null);
         }
 
         public PlaceRequest(Boolean termsAgreed, String entryFrom, String utmSource, String utmMedium,
                             String utmCampaign) {
-            this(termsAgreed, entryFrom, utmSource, utmMedium, utmCampaign, null);
+            this(termsAgreed, entryFrom, utmSource, utmMedium, utmCampaign, null, null);
+        }
+
+        public PlaceRequest(Boolean termsAgreed, String entryFrom, String utmSource, String utmMedium,
+                            String utmCampaign, String product) {
+            this(termsAgreed, entryFrom, utmSource, utmMedium, utmCampaign, product, null);
         }
     }
 
@@ -105,7 +112,7 @@ public final class WinterOrderDtos {
                             @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime paidAt,
                             @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime refundRequestedAt,
                             String adminNote, String entryFrom, String utmSource, String utmMedium,
-                            String utmCampaign, String product) {}
+                            String utmCampaign, String product, UUID bookChildId, String bookChildName) {}
 
     public record AdminPage(List<AdminItem> items, boolean hasNext) {}
 
