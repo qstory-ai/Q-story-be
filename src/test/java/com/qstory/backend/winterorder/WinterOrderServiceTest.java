@@ -65,7 +65,7 @@ class WinterOrderServiceTest {
     private AppUser parent;
 
     private static WinterOrderService.Settings settings(String bankName) {
-        return new WinterOrderService.Settings(Instant.parse("2027-01-03T15:00:00Z"),
+        return new WinterOrderService.Settings(Instant.parse("2026-12-27T15:00:00Z"),
                 Instant.parse("2027-01-17T15:00:00Z"), ENCORE_TIME, LocalDate.of(2027, 1, 4), LocalDate.of(2027, 2, 3),
                 LocalDate.of(2027, 1, 11), LocalDate.of(2027, 2, 10), 24900, 5000, 24, bankName, "000-0000-0000",
                 "(주)큐스토리", 59900, 10000);
@@ -242,7 +242,7 @@ class WinterOrderServiceTest {
         assertEquals(LocalDate.of(2027, 1, 5), quote.accessStartsOn());
         assertEquals(LocalDate.of(2027, 2, 4), quote.accessEndsOn());
         assertEquals(24, quote.depositHours());
-        assertEquals("2027-01-04T00:00+09:00", quote.opensAt().toString());
+        assertEquals("2026-12-28T00:00+09:00", quote.opensAt().toString());
     }
 
     @Test
@@ -266,8 +266,9 @@ class WinterOrderServiceTest {
 
     @Test
     void beforeTheProgramStartsTheFirstDayIsJanuaryFourth() {
-        parent.setQaTestAccount(true);
+        // 12월 28일부터 일반 보호자도 살 수 있다. 1월 4일 전에 사면 이용은 1월 4일부터다.
         WinterOrderDtos.Quote quote = at(Instant.parse("2026-12-28T03:00:00Z")).quote(userId);
+        assertTrue(quote.open());
         assertEquals(LocalDate.of(2027, 1, 4), quote.accessStartsOn());
         assertEquals(LocalDate.of(2027, 2, 3), quote.accessEndsOn());
     }
@@ -372,16 +373,16 @@ class WinterOrderServiceTest {
     @Test
     void placeOutsideTheWindowIs409ButQaAccountsCanOrder() {
         ApiException before = assertThrows(ApiException.class,
-                () -> at(Instant.parse("2026-12-30T03:00:00Z")).place(userId, agreed()));
+                () -> at(Instant.parse("2026-12-27T14:59:59Z")).place(userId, agreed()));
         assertEquals(ErrorCode.WINTER_ORDER_CLOSED, before.code());
-        assertEquals("그림책 모험대는 1월 4일부터 구매할 수 있어요.", before.getMessage());
+        assertEquals("그림책 모험대는 12월 28일부터 구매할 수 있어요.", before.getMessage());
         ApiException after = assertThrows(ApiException.class,
                 () -> at(Instant.parse("2027-01-17T15:00:00Z")).place(userId, agreed()));
         assertEquals(ErrorCode.WINTER_ORDER_CLOSED, after.code());
         assertEquals("그림책 모험대 1기 구매가 마감됐어요.", after.getMessage());
 
         parent.setQaTestAccount(true);
-        WinterOrderDtos.PlaceResult qa = at(Instant.parse("2026-12-30T03:00:00Z")).place(userId, agreed());
+        WinterOrderDtos.PlaceResult qa = at(Instant.parse("2026-12-27T14:59:59Z")).place(userId, agreed());
         assertTrue(qa.created());
         // QA 계정에는 입금 안내 메일을 보내지 않는다.
         verify(mailer, never()).sendPlaced(any(), anyString());

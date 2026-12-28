@@ -21,7 +21,7 @@ public final class AdminMailRenderer {
                     + "더 받고 싶지 않으시면 큐스토리 마이페이지 > 알림 설정에서 마케팅 알림을 꺼 주세요.";
     static final String SERVICE_FOOTER = "이 메일은 큐스토리 회원께 보내드리는 서비스 안내 메일이에요.";
     static final String WINTER_PREREG_FOOTER =
-            "이 메일은 겨울방학 그림책 모험대 사전 신청 때 1월 4일 구매 안내 받기(광고성 정보 수신)를 고르신 분께 보내드렸어요.\n"
+            "이 메일은 겨울방학 그림책 모험대 사전 신청 때 구매 안내 받기(광고성 정보 수신)를 고르신 분께 보내드렸어요.\n"
                     + "더 받고 싶지 않으시면 사전 신청 내역에서 구매 안내 메일을 끄거나 qstoryai@gmail.com으로 수신 거부를 알려 주세요.";
 
     private static final Pattern URL = Pattern.compile("https?://[^\\s<>\"']+");
