@@ -64,6 +64,8 @@ public class NotificationSettingsService {
                             .marketingEnabled(false)
                             .lessonReminderEnabled(true)
                             .lessonReportEnabled(true)
+                            .adventureOpenEnabled(true)
+                            .adventureReportEnabled(true)
                             .updatedAt(Instant.now())
                             .build();
                 });
@@ -73,6 +75,8 @@ public class NotificationSettingsService {
         }
         if (request.lessonReminderEnabled() != null) settings.setLessonReminderEnabled(request.lessonReminderEnabled());
         if (request.lessonReportEnabled() != null) settings.setLessonReportEnabled(request.lessonReportEnabled());
+        if (request.adventureOpenEnabled() != null) settings.setAdventureOpenEnabled(request.adventureOpenEnabled());
+        if (request.adventureReportEnabled() != null) settings.setAdventureReportEnabled(request.adventureReportEnabled());
         settings.setUpdatedAt(Instant.now());
         return NotificationSettingsResponse.of(repository.save(settings));
     }

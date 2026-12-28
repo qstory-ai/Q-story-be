@@ -59,6 +59,13 @@ public class WinterAdventureService {
         return isAdventureStory(storyId) ? storyIds.indexOf(storyId) + 1 : 0;
     }
 
+    /** week주차 이야기 id. 아직 정하지 않은 주차면 빈 값이다. */
+    public Optional<String> storyIdOf(int week) {
+        if (week < 1 || week > storyIds.size()) return Optional.empty();
+        String id = storyIds.get(week - 1);
+        return id.isBlank() ? Optional.empty() : Optional.of(id);
+    }
+
     /** 오늘 이용권이 열린 이 계정의 주문. 없으면 빈 값이다. */
     public Optional<WinterOrder> openPass(UUID userId) {
         LocalDate today = today();
