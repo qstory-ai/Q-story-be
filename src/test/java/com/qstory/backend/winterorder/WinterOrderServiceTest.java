@@ -536,4 +536,126 @@ class WinterOrderServiceTest {
                 WinterOrderMailer.deadline(OffsetDateTime.parse("2027-01-06T09:30+09:00").toZonedDateTime()));
         assertEquals("2027. 1. 4 ~ 2. 3", WinterOrderMailer.period(LocalDate.of(2027, 1, 4), LocalDate.of(2027, 2, 3)));
     }
+
+    // ---------------------------------------------------------------- 관리자 이용권 부여
+
+    private static WinterOrderDtos.AdminGrant grant(String product, String note, LocalDate startsOn, UUID expected) {
+        return new WinterOrderDtos.AdminGrant(product, note, startsOn, expected);
+    }
+
+    @Test
+    void managerGrantsAPaidPassAtListPriceBeforeTheSeasonStarts() {
+        // 12월 28일에 주면 정규반 시작일(1월 4일)이 1일 차다. 주문 기간 전이어도 줄 수 있다.
+        WinterOrderService service = at(Instant.parse("2026-12-28T03:00:00Z"));
+        WinterOrderDtos.AdminItem item = service.adminGrant(userId, grant("basic", "인터뷰 참여 감사", null, null));
+        assertEquals(WinterOrderStatus.PAID, item.status());
+        assertEquals("BASIC", item.product());
+        assertEquals(24900, item.amount());
+        assertEquals(0, item.discount());
+        assertEquals(LocalDate.of(2027, 1, 4), item.accessStartsOn());
+        assertEquals(LocalDate.of(2027, 1, 31), item.accessEndsOn());
+        assertEquals("admin", item.entryFrom());
+        assertEquals("관리자 부여: 인터뷰 참여 감사", item.adminNote());
+        WinterOrder row = table.get(0);
+        assertEquals(managerId, row.getConfirmedBy());
+        assertNotNull(row.getPaidAt());
+        assertNull(row.getPreregId());
+        verify(mailer).sendPaid(row);
+    }
+
+    @Test
+    void grantToAPreregisteredParentRecordsTheDiscountAndStartDate() {
+        preregistered();
+        WinterOrderDtos.AdminItem item = at(REGULAR_TIME).adminGrant(userId,
+                grant("PREMIUM", "사전신청 혜택", LocalDate.of(2027, 1, 10), null));
+        assertEquals("PREMIUM", item.product());
+        assertEquals(10000, item.discount());
+        assertEquals(49900, item.amount());
+        assertEquals(59900, table.get(0).getListPrice());
+        assertNotNull(table.get(0).getPreregId());
+        assertEquals(LocalDate.of(2027, 1, 10), item.accessStartsOn());
+        assertEquals(LocalDate.of(2027, 2, 6), item.accessEndsOn());
+    }
+
+    @Test
+    void grantCancelsAnOrderWaitingForDeposit() {
+        UUID pending = at(REGULAR_TIME).place(userId, agreed()).order().id();
+        WinterOrderService service = at(REGULAR_TIME.plusSeconds(60));
+        WinterOrderDtos.AdminItem item = service.adminGrant(userId, grant("BASIC", "입금 대신 부여", null, pending));
+        assertEquals(2, table.size());
+        WinterOrder old = table.stream().filter(r -> r.getId().equals(pending)).findFirst().orElseThrow();
+        assertEquals(WinterOrderStatus.CANCELED, old.getStatus());
+        assertNotNull(old.getCanceledAt());
+        assertTrue(old.getAdminNote().startsWith("관리자 부여로 취소"));
+        assertEquals(WinterOrderStatus.PAID, item.status());
+        assertTrue(service.passOpen(userId));
+    }
+
+    @Test
+    void grantIsBlockedWhenThePassIsOpenOrTheListIsStale() {
+        UUID paid = paidOn(REGULAR_TIME);
+        WinterOrderService service = at(REGULAR_TIME);
+        ApiException open = assertThrows(ApiException.class,
+                () -> service.adminGrant(userId, grant("BASIC", "중복", null, paid)));
+        assertEquals(ErrorCode.WINTER_ORDER_STATE, open.code());
+        ApiException stale = assertThrows(ApiException.class,
+                () -> service.adminGrant(userId, grant("BASIC", "목록이 오래됨", null, null)));
+        assertEquals(ErrorCode.WINTER_ORDER_STATE, stale.code());
+        assertEquals(1, table.size());
+    }
+
+    @Test
+    void grantNeedsAReasonAProductAndAParentAccount() {
+        WinterOrderService service = at(REGULAR_TIME);
+        assertEquals(ErrorCode.VALIDATION_FAILED, assertThrows(ApiException.class,
+                () -> service.adminGrant(userId, grant("BASIC", "  ", null, null))).code());
+        assertEquals(ErrorCode.VALIDATION_FAILED, assertThrows(ApiException.class,
+                () -> service.adminGrant(userId, grant(null, "사유", null, null))).code());
+        assertEquals(ErrorCode.VALIDATION_FAILED, assertThrows(ApiException.class,
+                () -> service.adminGrant(userId, grant("GOLD", "사유", null, null))).code());
+        parent.setRole(Role.TUTOR);
+        assertEquals(ErrorCode.VALIDATION_FAILED, assertThrows(ApiException.class,
+                () -> service.adminGrant(userId, grant("BASIC", "사유", null, null))).code());
+        assertTrue(table.isEmpty());
+    }
+
+    @Test
+    void grantToAQaTestAccountSendsNoMail() {
+        parent.setQaTestAccount(true);
+        at(REGULAR_TIME).adminGrant(userId, grant("BASIC", "QA", null, null));
+        verify(mailer, never()).sendPaid(any());
+    }
+
+    @Test
+    void grantNeedsAManager() {
+        when(access.requireManager()).thenThrow(ApiException.contractError(ErrorCode.FORBIDDEN, "관리자만", 403));
+        assertThrows(ApiException.class, () -> at(REGULAR_TIME).adminGrant(userId, grant("BASIC", "사유", null, null)));
+        assertTrue(table.isEmpty());
+    }
+
+    @Test
+    void managerCanChangeTheProductOfAnOpenPass() {
+        preregistered();
+        UUID id = paidOn(REGULAR_TIME);
+        WinterOrderService service = at(REGULAR_TIME);
+        WinterOrderDtos.AdminItem item = service.adminAct(id, new WinterOrderDtos.AdminAction(
+                WinterOrderDtos.AdminActionType.CHANGE_PRODUCT, WinterOrderStatus.PAID, "프리미엄으로", null, "PREMIUM"));
+        assertEquals("PREMIUM", item.product());
+        assertEquals(10000, item.discount());
+        assertEquals(49900, item.amount());
+        assertEquals(59900, table.get(0).getListPrice());
+
+        ApiException same = assertThrows(ApiException.class, () -> service.adminAct(id, new WinterOrderDtos.AdminAction(
+                WinterOrderDtos.AdminActionType.CHANGE_PRODUCT, WinterOrderStatus.PAID, null, null, "PREMIUM")));
+        assertEquals(ErrorCode.VALIDATION_FAILED, same.code());
+    }
+
+    @Test
+    void productCannotBeChangedBeforePayment() {
+        WinterOrderService service = at(REGULAR_TIME);
+        UUID id = service.place(userId, agreed()).order().id();
+        ApiException error = assertThrows(ApiException.class, () -> service.adminAct(id, new WinterOrderDtos.AdminAction(
+                WinterOrderDtos.AdminActionType.CHANGE_PRODUCT, WinterOrderStatus.PENDING, null, null, "PREMIUM")));
+        assertEquals(ErrorCode.WINTER_ORDER_STATE, error.code());
+    }
 }
