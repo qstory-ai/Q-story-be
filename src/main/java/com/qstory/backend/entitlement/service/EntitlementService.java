@@ -96,6 +96,9 @@ public class EntitlementService {
 
     public void assertAccessible(StoryManifest story, CurrentUser callerOrNull) {
         if (adventureAllows(story, callerOrNull)) return;
+        if (adventureLocked(story.storyId(), callerOrNull)) {
+            throw ApiException.contractError(ErrorCode.ENTITLEMENT_REQUIRED, "그림책 모험대 이용권이 있어야 열려요.", 402);
+        }
         assertOpened(story, callerOrNull);
         // 운영 계정은 이용권 없이도 잠긴 이야기를 연다. staff 장면표가 같은 내용 API를 쓴다.
         if (!story.requiresEntitlement() || (callerOrNull != null && callerOrNull.role() == Role.STAFF)) {
@@ -123,6 +126,20 @@ public class EntitlementService {
                     opensOn.getMonthValue() + "월 " + opensOn.getDayOfMonth() + "일에 열려요.", 403);
         }
         return true;
+    }
+
+    /**
+     * 모험대 이야기인데 이 계정에 열린 이용권이 없는가. 전체 무료 개방, 구독, 기관, 수업 체험권으로는 열지 않는다.
+     * 무료 이야기는 원래 규칙대로 열리고 모험대 회차만 이용권 구매자에게 열린다. 운영 계정과 승인된 QA 계정은 미리 본다.
+     * 이용권이 있으면 adventureAllows가 먼저 판단하므로 여기서는 이용권이 없는 경우만 남는다.
+     */
+    public boolean adventureLocked(String storyId, CurrentUser callerOrNull) {
+        if (adventure == null || !adventure.isAdventureStory(storyId)) return false;
+        if (callerOrNull != null && callerOrNull.role() == Role.PARENT
+                && adventure.storyOpens(callerOrNull.userId()).containsKey(storyId)) {
+            return false;
+        }
+        return !canPreview(callerOrNull);
     }
 
     /**
