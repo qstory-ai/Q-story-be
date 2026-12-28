@@ -11,8 +11,8 @@ import java.util.Map;
  * 자동 메일의 HTML 본문. 피그마 '웰컴 메일' 페이지의 MAIL-06A(3378:223, 가입 인증번호), MAIL-06B(3378:257, 사전 신청 인증번호),
  * MAIL-03(3168:7167, 사전 신청 완료)을 메일용 표로 옮겼다.
  *
- * <p>관리자 화면에서 고치는 문구(SystemMailTemplates)는 제목과 글자 본문에만 쓰인다. HTML은 시안 문구에 값만 채운다.
- * 받는 쪽이 HTML을 못 보면 글자 본문이 나온다.
+ * <p>글은 칸(SystemMailSlots)에서 온다. 관리자가 칸을 고치면 SystemMailTemplates가 저장된 칸 값을 넘긴다.
+ * 디자인(색, 간격, 그림, 표의 항목 이름, 가격)은 코드에 고정이다. 받는 쪽이 HTML을 못 보면 칸 값으로 만든 글자 본문이 나온다.
  *
  * <p>그림은 src/main/resources/mail/system에 있고 cid:system-{이름}으로 붙는다. 메일마다 실제로 쓴 그림만 붙인다.
  */
@@ -20,20 +20,6 @@ public final class SystemMailHtml {
 
     /** HTML 본문과 거기에 붙일 그림(cid 이름 → 파일). */
     public record Rendered(String html, Map<String, AdminMailSender.Image> inline) {}
-
-    /** 인증번호 메일 두 가지. 제목 두 줄과 안내 한 줄만 다르다. */
-    public enum CodeKind {
-        SIGNUP("Q-Story 회원가입", "회원가입 화면에 아래 번호를 입력해 주세요."),
-        WINTER_PREREG("그림책 모험대 사전 신청", "사전 신청 화면에 아래 번호를 입력해 주세요.");
-
-        final String titleTop;
-        final String guide;
-
-        CodeKind(String titleTop, String guide) {
-            this.titleTop = titleTop;
-            this.guide = guide;
-        }
-    }
 
     static final String FONT = MailHtml.FONT;
     static final String INK = "#27222d";
@@ -56,42 +42,57 @@ public final class SystemMailHtml {
 
     private SystemMailHtml() {}
 
-    /** MAIL-06A·06B. 인증번호와 유효 시간(분)을 채운다. */
-    public static Rendered code(CodeKind kind, String code, long validMinutes) {
-        String safeCode = esc(code);
-        StringBuilder h = open(kind.titleTop + " 인증번호", "인증번호 " + code + " · " + validMinutes + "분 안에 입력해 주세요.");
+    /**
+     * 메일 종류에 맞는 HTML. slots는 칸 값(SystemMailSlots, 빠진 칸은 기본값), values는 자리표시 값({코드} 등)이다.
+     * 칸 글은 자리표시를 바꾼 뒤 이스케이프하고 줄바꿈을 br로 바꾼다. product·purchaseMailOptIn은 사전신청 완료 메일에만 쓴다.
+     */
+    public static Rendered render(SystemMail kind, Map<String, String> slots, Map<String, String> values,
+            String product, boolean purchaseMailOptIn) {
+        Map<String, String> s = SystemMailSlots.merge(kind, slots);
+        return switch (kind) {
+            case EMAIL_VERIFICATION, WINTER_PREREG_CODE -> code(kind, s, values);
+            case WINTER_PREREG_CONFIRMED -> preregConfirmed(kind, s, values, product, purchaseMailOptIn);
+            default -> throw new IllegalArgumentException("no html for " + kind.key());
+        };
+    }
+
+    /** MAIL-06A·06B. */
+    private static Rendered code(SystemMail kind, Map<String, String> s, Map<String, String> v) {
+        Slot slot = new Slot(kind, s, v);
+        StringBuilder h = open(slot.plain("title"), slot.plain("preheader"));
         h.append("<tr><td class=\"sm-px\" style=\"padding:44px 48px 40px\">")
                 .append(img("logo", "Q-Story", 144, 53, "margin:0"))
                 .append("<div style=\"height:40px;line-height:40px;font-size:0\">&nbsp;</div>")
                 .append("<h1 style=\"margin:0;font-size:34px;line-height:46px;font-weight:700;color:").append(INK)
-                .append(";letter-spacing:-0.5px\">").append(esc(kind.titleTop)).append("<br>인증번호예요</h1>")
+                .append(";letter-spacing:-0.5px\">").append(slot.html("title")).append("</h1>")
                 .append("<p style=\"margin:12px 0 0;font-size:18px;line-height:28px;color:").append(TEXT).append("\">")
-                .append(esc(kind.guide)).append("</p>")
+                .append(slot.html("guide")).append("</p>")
                 .append("<div style=\"height:40px;line-height:40px;font-size:0\">&nbsp;</div>")
                 .append(table("", "<tr><td align=\"center\" bgcolor=\"" + CODE_BG + "\" style=\"background:" + CODE_BG
                         + ";border-radius:24px;padding:36px 16px 32px;text-align:center\">"
                         + "<div style=\"font-size:64px;line-height:76px;font-weight:700;color:" + BRAND
-                        + ";letter-spacing:6px;font-family:" + FONT + "\">" + safeCode + "</div>"
+                        + ";letter-spacing:6px;font-family:" + FONT + "\">" + slot.html("code") + "</div>"
                         + "<div style=\"margin-top:8px;font-size:16px;line-height:24px;font-weight:500;color:" + NAVY + "\">"
-                        + validMinutes + "분 안에 입력해 주세요</div></td></tr>"))
+                        + slot.html("validity") + "</div></td></tr>"))
                 .append("<div style=\"height:40px;line-height:40px;font-size:0\">&nbsp;</div>")
                 .append("<p style=\"margin:0;font-size:16px;line-height:26px;color:").append(TEXT).append("\">")
-                .append("직접 요청하지 않으셨다면 이 메일은 무시해 주세요.<br>인증번호는 다른 사람에게 알려 주지 마세요.</p>")
+                .append(slot.html("notice")).append("</p>")
                 .append("<div style=\"height:40px;line-height:40px;font-size:0\">&nbsp;</div>")
                 .append("<div style=\"border-top:1px solid ").append(LINE).append(";padding-top:24px;font-size:14px;line-height:22px;color:")
-                .append(MUTED).append("\">Q-Story &nbsp;·&nbsp; 궁금한 점은 ").append(mailLink(MUTED))
-                .append("으로 물어봐 주세요.</div>")
+                .append(MUTED).append("\">").append(slot.linked("footer", MUTED)).append("</div>")
                 .append("</td></tr>");
         return close(h, List.of("logo"));
     }
 
     /**
-     * MAIL-03. 신청 이메일, 고른 상품(BASIC·PREMIUM, 그 밖은 둘 다 보여 준다), 구매 안내 메일 수신 여부, 신청 내역 주소를 채운다.
-     * 시안의 가격 줄(16,900원, 실물책 미포함)은 예전 값이라 쓰지 않는다.
+     * MAIL-03. 고른 상품(BASIC·PREMIUM, 그 밖은 둘 다 보여 준다)과 구매 안내 메일 수신 여부는 칸이 아니라 값이다.
+     * 두 링크는 {링크} 값으로 간다. 시안의 가격 줄(16,900원, 실물책 미포함)은 예전 값이라 쓰지 않는다.
      */
-    public static Rendered preregConfirmed(String email, String product, boolean purchaseMailOptIn, String link) {
-        StringBuilder h = open("그림책 모험대 사전 신청 완료", "할인 신청이 잘 접수됐어요. 지금은 결제할 것이 없어요.");
-        String href = esc(link);
+    private static Rendered preregConfirmed(SystemMail kind, Map<String, String> s, Map<String, String> v,
+            String product, boolean purchaseMailOptIn) {
+        Slot slot = new Slot(kind, s, v);
+        StringBuilder h = open("그림책 모험대 사전 신청 완료", slot.plain("preheader"));
+        String href = esc(v.getOrDefault("링크", ""));
 
         // 01 머리 그림. 로고, 제목, 큐돌이 사진, 아래 물결까지 한 장이다.
         h.append("<tr><td bgcolor=\"").append(SKY).append("\" style=\"padding:0;background:").append(SKY).append(";font-size:0;line-height:0\">")
@@ -104,10 +105,10 @@ public final class SystemMailHtml {
             default -> priceLine("기본형", "19,900원", "24,900원") + "<br>" + priceLine("프리미엄", "49,900원", "59,900원");
         };
         String card = "<tr><td class=\"sm-card\" style=\"padding:36px 32px\">"
-                + "<div style=\"font-size:26px;line-height:36px;font-weight:700;color:" + INK + "\">신청 내역</div>"
+                + "<div style=\"font-size:26px;line-height:36px;font-weight:700;color:" + INK + "\">" + slot.html("cardTitle") + "</div>"
                 + table("style=\"margin-top:12px\"",
-                        row("신청 이메일", "<span style=\"word-break:break-all\">" + esc(email) + "</span>")
-                                + row("이용권", "그림책 모험대 1기 · 4주")
+                        row("신청 이메일", "<span style=\"word-break:break-all\">" + esc(v.getOrDefault("이메일", "")) + "</span>")
+                                + row("이용권", slot.html("pass"))
                                 + row("사전 신청 할인가", price)
                                 + row("1월 4일 구매 안내 메일", purchaseMailOptIn ? "받기" : "받지 않기"))
                 + "<div style=\"margin:16px 0;border-top:2px dashed #d5c5f5;height:0;line-height:0;font-size:0\">&nbsp;</div>"
@@ -117,9 +118,9 @@ public final class SystemMailHtml {
                 + "</td></tr>";
         h.append("<tr><td class=\"sm-px\" style=\"padding:48px 40px 64px;text-align:center\">")
                 .append("<h1 style=\"margin:0;font-size:32px;line-height:42px;font-weight:800;color:").append(INK)
-                .append(";letter-spacing:-0.5px\">보호자님, 신청해 주셔서 고마워요</h1>")
+                .append(";letter-spacing:-0.5px\">").append(slot.html("thanks")).append("</h1>")
                 .append("<p style=\"margin:24px 0 0;font-size:18px;line-height:28px;color:").append(TEXT).append("\">")
-                .append("할인 신청이 잘 접수됐어요.<br>지금은 결제할 것이 없고, 자동으로 결제되지도 않아요.</p>")
+                .append(slot.html("intro")).append("</p>")
                 .append("<div style=\"height:24px;line-height:24px;font-size:0\">&nbsp;</div>")
                 .append(table("bgcolor=\"" + LETTER + "\" style=\"background:" + LETTER + ";border-radius:32px;text-align:left\"", card))
                 .append("</td></tr>");
@@ -128,16 +129,16 @@ public final class SystemMailHtml {
         h.append("<tr><td style=\"padding:0;font-size:0;line-height:0\">").append(img("wave-sky", "", 640, 24, "")).append("</td></tr>")
                 .append("<tr><td bgcolor=\"").append(SKY).append("\" class=\"sm-px\" style=\"background:").append(SKY).append(";padding:40px 40px 28px;text-align:center\">")
                 .append("<h2 style=\"margin:0;font-size:32px;line-height:42px;font-weight:800;color:").append(NAVY)
-                .append(";letter-spacing:-0.5px\">1월 4일에<br>다시 만나요!</h2>")
+                .append(";letter-spacing:-0.5px\">").append(slot.html("meetTitle")).append("</h2>")
                 .append("<div style=\"height:28px;line-height:28px;font-size:0\">&nbsp;</div>")
                 .append(table("bgcolor=\"#ffffff\" style=\"background:#ffffff;border:3px solid " + SKY_LINE + ";border-radius:32px;text-align:left\"",
                         "<tr><td class=\"sm-card\" style=\"padding:12px 32px\">"
-                                + table("", step("1", false, "#d5c5f5", "#512fa8", "1월 4일 월요일, 메일을 보내 드려요.", "할인가로 살 수 있는 구매 안내 메일이에요.")
-                                        + step("2", true, SKY, NAVY, "신청한 이메일로 로그인해요.", "다른 계정에서는 할인이 적용되지 않아요.")
-                                        + step("3", true, "#ffc7a0", "#632806", "주문하고 계좌로 이체해요.", "입금을 확인하면 이용권을 열어 드려요."))
+                                + table("", step("1", false, "#d5c5f5", "#512fa8", slot.html("step1Title"), slot.html("step1Text"))
+                                        + step("2", true, SKY, NAVY, slot.html("step2Title"), slot.html("step2Text"))
+                                        + step("3", true, "#ffc7a0", "#632806", slot.html("step3Title"), slot.html("step3Text")))
                                 + "</td></tr>"))
                 .append("<p style=\"margin:28px 0 0;font-size:18px;line-height:28px;color:").append(NAVY).append("\">")
-                .append("1월 4일에 구매하면 그날 바로,<br>5일~11일에 구매하면 1월 11일에 첫 모험을 시작해요.</p>")
+                .append(slot.html("schedule")).append("</p>")
                 .append("</td></tr>")
                 .append("<tr><td bgcolor=\"").append(SKY).append("\" style=\"padding:0;background:").append(SKY).append(";font-size:0;line-height:0\">")
                 .append(img("prereg-village", "", 640, 274, "")).append("</td></tr>");
@@ -145,14 +146,16 @@ public final class SystemMailHtml {
         // 04 도움말
         String linkStyle = "color:" + BRAND + ";font-weight:700;text-decoration:underline";
         h.append("<tr><td class=\"sm-px\" style=\"padding:32px 40px 56px\">")
-                .append("<h2 style=\"margin:0;font-size:26px;line-height:36px;font-weight:700;color:").append(INK).append("\">신청을 바꾸고 싶다면</h2>")
+                .append("<h2 style=\"margin:0;font-size:26px;line-height:36px;font-weight:700;color:").append(INK).append("\">")
+                .append(slot.html("helpTitle")).append("</h2>")
                 .append("<p style=\"margin:16px 0 0;font-size:18px;line-height:28px;color:").append(TEXT).append("\">")
-                .append("구매 안내 메일을 받지 않거나 사전 신청을 취소할 수 있어요.<br>궁금한 점은 ").append(mailLink(TEXT))
-                .append("으로 물어봐 주세요.</p>")
+                .append(slot.linked("helpText", TEXT)).append("</p>")
                 .append("<p style=\"margin:16px 0 0;font-size:18px;line-height:28px\">")
-                .append("<a href=\"").append(href).append("\" target=\"_blank\" style=\"").append(linkStyle).append("\">안내 메일 설정 바꾸기</a>")
+                .append("<a href=\"").append(href).append("\" target=\"_blank\" style=\"").append(linkStyle).append("\">")
+                .append(slot.html("settingsLink")).append("</a>")
                 .append("&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;")
-                .append("<a href=\"").append(href).append("\" target=\"_blank\" style=\"").append(linkStyle).append("\">사전 신청 취소</a></p>")
+                .append("<a href=\"").append(href).append("\" target=\"_blank\" style=\"").append(linkStyle).append("\">")
+                .append(slot.html("cancelLink")).append("</a></p>")
                 .append("</td></tr>");
 
         // 푸터
@@ -160,9 +163,37 @@ public final class SystemMailHtml {
                 .append(";padding:40px;text-align:center\">")
                 .append(img("footer-logo", "Q-Story", 140, 50, "margin:0 auto"))
                 .append("<div style=\"margin-top:12px;font-size:14px;line-height:21px;color:#ffffff\">")
-                .append("Q-Story · 그림책 모험대를 사전 신청하신 보호자님께 보내드려요.</div>")
+                .append(slot.linked("footer", "#ffffff")).append("</div>")
                 .append("</td></tr>");
         return close(h, List.of("prereg-header", "wave-sky", "prereg-village", "footer-logo"));
+    }
+
+    /**
+     * 관리자 화면 미리보기용. cid 그림을 data: 주소로 바꿔 iframe에서 바로 보이게 한다. 메일로 보내는 HTML에는 쓰지 않는다.
+     */
+    public static String preview(Rendered r) {
+        String html = r.html();
+        for (Map.Entry<String, AdminMailSender.Image> e : r.inline().entrySet()) {
+            String data = "data:" + e.getValue().contentType() + ";base64,"
+                    + java.util.Base64.getEncoder().encodeToString(e.getValue().bytes());
+            html = html.replace("cid:" + e.getKey() + "\"", data + "\"");
+        }
+        return html;
+    }
+
+    /** 칸 글 하나를 꺼내 자리표시를 채운다. html은 이스케이프하고 줄바꿈을 br로, linked는 도움 메일 주소를 링크로 만든다. */
+    private record Slot(SystemMail kind, Map<String, String> slots, Map<String, String> values) {
+        String plain(String name) {
+            return SystemMailSlots.oneLine(kind.fillMarks(slots.getOrDefault(name, ""), values));
+        }
+
+        String html(String name) {
+            return esc(kind.fillMarks(slots.getOrDefault(name, ""), values)).replace("\n", "<br>");
+        }
+
+        String linked(String name, String color) {
+            return html(name).replace(HELP_MAIL, mailLink(color));
+        }
     }
 
     private static StringBuilder open(String title, String preheader) {
