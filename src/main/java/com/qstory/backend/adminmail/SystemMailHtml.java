@@ -1,0 +1,285 @@
+package com.qstory.backend.adminmail;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.UncheckedIOException;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 자동 메일의 HTML 본문. 피그마 '웰컴 메일' 페이지의 MAIL-06A(3378:223, 가입 인증번호), MAIL-06B(3378:257, 사전 신청 인증번호),
+ * MAIL-03(3168:7167, 사전 신청 완료)을 메일용 표로 옮겼다.
+ *
+ * <p>글은 칸(SystemMailSlots)에서 온다. 관리자가 칸을 고치면 SystemMailTemplates가 저장된 칸 값을 넘긴다.
+ * 디자인(색, 간격, 그림, 표의 항목 이름, 가격)은 코드에 고정이다. 받는 쪽이 HTML을 못 보면 칸 값으로 만든 글자 본문이 나온다.
+ *
+ * <p>그림은 src/main/resources/mail/system에 있고 cid:system-{이름}으로 붙는다. 메일마다 실제로 쓴 그림만 붙인다.
+ */
+public final class SystemMailHtml {
+
+    /** HTML 본문과 거기에 붙일 그림(cid 이름 → 파일). */
+    public record Rendered(String html, Map<String, AdminMailSender.Image> inline) {}
+
+    static final String FONT = MailHtml.FONT;
+    static final String INK = "#27222d";
+    static final String TEXT = "#5a5062";
+    static final String MUTED = "#766b80";
+    static final String BRAND = "#6340c0";
+    static final String ACTION = "#7550d3";
+    static final String SKY = "#bfe4ff";
+    static final String SKY_LINE = "#97d2fd";
+    static final String NAVY = "#184563";
+    static final String LINE = "#e8e2ee";
+    static final String LETTER = "#f5f1fd";
+    static final String CODE_BG = "#ddf1ff";
+    static final String HELP_MAIL = "qstoryai@gmail.com";
+
+    private static final Map<String, String> FILES = Map.of(
+            "logo", "logo.png", "prereg-header", "prereg-header.jpg", "wave-sky", "wave-sky.png",
+            "prereg-village", "prereg-village.jpg", "footer-logo", "footer-logo.png");
+    private static volatile Map<String, AdminMailSender.Image> loaded;
+
+    private SystemMailHtml() {}
+
+    /**
+     * 메일 종류에 맞는 HTML. slots는 칸 값(SystemMailSlots, 빠진 칸은 기본값), values는 자리표시 값({코드} 등)이다.
+     * 칸 글은 자리표시를 바꾼 뒤 이스케이프하고 줄바꿈을 br로 바꾼다. product·purchaseMailOptIn은 사전신청 완료 메일에만 쓴다.
+     */
+    public static Rendered render(SystemMail kind, Map<String, String> slots, Map<String, String> values,
+            String product, boolean purchaseMailOptIn) {
+        Map<String, String> s = SystemMailSlots.merge(kind, slots);
+        return switch (kind) {
+            case EMAIL_VERIFICATION, WINTER_PREREG_CODE -> code(kind, s, values);
+            case WINTER_PREREG_CONFIRMED -> preregConfirmed(kind, s, values, product, purchaseMailOptIn);
+            default -> throw new IllegalArgumentException("no html for " + kind.key());
+        };
+    }
+
+    /** MAIL-06A·06B. */
+    private static Rendered code(SystemMail kind, Map<String, String> s, Map<String, String> v) {
+        Slot slot = new Slot(kind, s, v);
+        StringBuilder h = open(slot.plain("title"), slot.plain("preheader"));
+        h.append("<tr><td class=\"sm-px\" style=\"padding:44px 48px 40px\">")
+                .append(img("logo", "Q-Story", 144, 53, "margin:0"))
+                .append("<div style=\"height:40px;line-height:40px;font-size:0\">&nbsp;</div>")
+                .append("<h1 style=\"margin:0;font-size:34px;line-height:46px;font-weight:700;color:").append(INK)
+                .append(";letter-spacing:-0.5px\">").append(slot.html("title")).append("</h1>")
+                .append("<p style=\"margin:12px 0 0;font-size:18px;line-height:28px;color:").append(TEXT).append("\">")
+                .append(slot.html("guide")).append("</p>")
+                .append("<div style=\"height:40px;line-height:40px;font-size:0\">&nbsp;</div>")
+                .append(table("", "<tr><td align=\"center\" bgcolor=\"" + CODE_BG + "\" style=\"background:" + CODE_BG
+                        + ";border-radius:24px;padding:36px 16px 32px;text-align:center\">"
+                        + "<div style=\"font-size:64px;line-height:76px;font-weight:700;color:" + BRAND
+                        + ";letter-spacing:6px;font-family:" + FONT + "\">" + slot.html("code") + "</div>"
+                        + "<div style=\"margin-top:8px;font-size:16px;line-height:24px;font-weight:500;color:" + NAVY + "\">"
+                        + slot.html("validity") + "</div></td></tr>"))
+                .append("<div style=\"height:40px;line-height:40px;font-size:0\">&nbsp;</div>")
+                .append("<p style=\"margin:0;font-size:16px;line-height:26px;color:").append(TEXT).append("\">")
+                .append(slot.html("notice")).append("</p>")
+                .append("<div style=\"height:40px;line-height:40px;font-size:0\">&nbsp;</div>")
+                .append("<div style=\"border-top:1px solid ").append(LINE).append(";padding-top:24px;font-size:14px;line-height:22px;color:")
+                .append(MUTED).append("\">").append(slot.linked("footer", MUTED)).append("</div>")
+                .append("</td></tr>");
+        return close(h, List.of("logo"));
+    }
+
+    /**
+     * MAIL-03. 고른 상품(BASIC·PREMIUM, 그 밖은 둘 다 보여 준다)과 구매 안내 메일 수신 여부는 칸이 아니라 값이다.
+     * 두 링크는 {링크} 값으로 간다. 시안의 가격 줄(16,900원, 실물책 미포함)은 예전 값이라 쓰지 않는다.
+     */
+    private static Rendered preregConfirmed(SystemMail kind, Map<String, String> s, Map<String, String> v,
+            String product, boolean purchaseMailOptIn) {
+        Slot slot = new Slot(kind, s, v);
+        StringBuilder h = open("그림책 모험대 사전 신청 완료", slot.plain("preheader"));
+        String href = esc(v.getOrDefault("링크", ""));
+
+        // 01 머리 그림. 로고, 제목, 큐돌이 사진, 아래 물결까지 한 장이다.
+        h.append("<tr><td bgcolor=\"").append(SKY).append("\" style=\"padding:0;background:").append(SKY).append(";font-size:0;line-height:0\">")
+                .append(img("prereg-header", "그림책 모험대 사전 신청 완료!", 640, 688, "")).append("</td></tr>");
+
+        // 02 신청 내역
+        String price = switch (product == null ? "" : product) {
+            case "BASIC" -> priceLine("기본형", "19,900원", "24,900원");
+            case "PREMIUM" -> priceLine("프리미엄", "49,900원", "59,900원");
+            default -> priceLine("기본형", "19,900원", "24,900원") + "<br>" + priceLine("프리미엄", "49,900원", "59,900원");
+        };
+        String card = "<tr><td class=\"sm-card\" style=\"padding:36px 32px\">"
+                + "<div style=\"font-size:26px;line-height:36px;font-weight:700;color:" + INK + "\">" + slot.html("cardTitle") + "</div>"
+                + table("style=\"margin-top:12px\"",
+                        row("신청 이메일", "<span style=\"word-break:break-all\">" + esc(v.getOrDefault("이메일", "")) + "</span>")
+                                + row("이용권", slot.html("pass"))
+                                + row("사전 신청 할인가", price)
+                                + row("1월 4일 구매 안내 메일", purchaseMailOptIn ? "받기" : "받지 않기"))
+                + "<div style=\"margin:16px 0;border-top:2px dashed #d5c5f5;height:0;line-height:0;font-size:0\">&nbsp;</div>"
+                + table("", "<tr><td valign=\"middle\" style=\"font-size:20px;line-height:28px;font-weight:700;color:" + INK
+                        + "\">오늘 결제한 금액</td><td align=\"right\" valign=\"middle\" style=\"font-size:30px;line-height:40px;"
+                        + "font-weight:800;color:" + BRAND + ";white-space:nowrap\">0원</td></tr>")
+                + "</td></tr>";
+        h.append("<tr><td class=\"sm-px\" style=\"padding:48px 40px 64px;text-align:center\">")
+                .append("<h1 style=\"margin:0;font-size:32px;line-height:42px;font-weight:800;color:").append(INK)
+                .append(";letter-spacing:-0.5px\">").append(slot.html("thanks")).append("</h1>")
+                .append("<p style=\"margin:24px 0 0;font-size:18px;line-height:28px;color:").append(TEXT).append("\">")
+                .append(slot.html("intro")).append("</p>")
+                .append("<div style=\"height:24px;line-height:24px;font-size:0\">&nbsp;</div>")
+                .append(table("bgcolor=\"" + LETTER + "\" style=\"background:" + LETTER + ";border-radius:32px;text-align:left\"", card))
+                .append("</td></tr>");
+
+        // 03 구매 안내
+        h.append("<tr><td style=\"padding:0;font-size:0;line-height:0\">").append(img("wave-sky", "", 640, 24, "")).append("</td></tr>")
+                .append("<tr><td bgcolor=\"").append(SKY).append("\" class=\"sm-px\" style=\"background:").append(SKY).append(";padding:40px 40px 28px;text-align:center\">")
+                .append("<h2 style=\"margin:0;font-size:32px;line-height:42px;font-weight:800;color:").append(NAVY)
+                .append(";letter-spacing:-0.5px\">").append(slot.html("meetTitle")).append("</h2>")
+                .append("<div style=\"height:28px;line-height:28px;font-size:0\">&nbsp;</div>")
+                .append(table("bgcolor=\"#ffffff\" style=\"background:#ffffff;border:3px solid " + SKY_LINE + ";border-radius:32px;text-align:left\"",
+                        "<tr><td class=\"sm-card\" style=\"padding:12px 32px\">"
+                                + table("", step("1", false, "#d5c5f5", "#512fa8", slot.html("step1Title"), slot.html("step1Text"))
+                                        + step("2", true, SKY, NAVY, slot.html("step2Title"), slot.html("step2Text"))
+                                        + step("3", true, "#ffc7a0", "#632806", slot.html("step3Title"), slot.html("step3Text")))
+                                + "</td></tr>"))
+                .append("<p style=\"margin:28px 0 0;font-size:18px;line-height:28px;color:").append(NAVY).append("\">")
+                .append(slot.html("schedule")).append("</p>")
+                .append("</td></tr>")
+                .append("<tr><td bgcolor=\"").append(SKY).append("\" style=\"padding:0;background:").append(SKY).append(";font-size:0;line-height:0\">")
+                .append(img("prereg-village", "", 640, 274, "")).append("</td></tr>");
+
+        // 04 도움말
+        String linkStyle = "color:" + BRAND + ";font-weight:700;text-decoration:underline";
+        h.append("<tr><td class=\"sm-px\" style=\"padding:32px 40px 56px\">")
+                .append("<h2 style=\"margin:0;font-size:26px;line-height:36px;font-weight:700;color:").append(INK).append("\">")
+                .append(slot.html("helpTitle")).append("</h2>")
+                .append("<p style=\"margin:16px 0 0;font-size:18px;line-height:28px;color:").append(TEXT).append("\">")
+                .append(slot.linked("helpText", TEXT)).append("</p>")
+                .append("<p style=\"margin:16px 0 0;font-size:18px;line-height:28px\">")
+                .append("<a href=\"").append(href).append("\" target=\"_blank\" style=\"").append(linkStyle).append("\">")
+                .append(slot.html("settingsLink")).append("</a>")
+                .append("&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;")
+                .append("<a href=\"").append(href).append("\" target=\"_blank\" style=\"").append(linkStyle).append("\">")
+                .append(slot.html("cancelLink")).append("</a></p>")
+                .append("</td></tr>");
+
+        // 푸터
+        h.append("<tr><td align=\"center\" bgcolor=\"").append(ACTION).append("\" style=\"background:").append(ACTION)
+                .append(";padding:40px;text-align:center\">")
+                .append(img("footer-logo", "Q-Story", 140, 50, "margin:0 auto"))
+                .append("<div style=\"margin-top:12px;font-size:14px;line-height:21px;color:#ffffff\">")
+                .append(slot.linked("footer", "#ffffff")).append("</div>")
+                .append("</td></tr>");
+        return close(h, List.of("prereg-header", "wave-sky", "prereg-village", "footer-logo"));
+    }
+
+    /**
+     * 관리자 화면 미리보기용. cid 그림을 data: 주소로 바꿔 iframe에서 바로 보이게 한다. 메일로 보내는 HTML에는 쓰지 않는다.
+     */
+    public static String preview(Rendered r) {
+        String html = r.html();
+        for (Map.Entry<String, AdminMailSender.Image> e : r.inline().entrySet()) {
+            String data = "data:" + e.getValue().contentType() + ";base64,"
+                    + java.util.Base64.getEncoder().encodeToString(e.getValue().bytes());
+            html = html.replace("cid:" + e.getKey() + "\"", data + "\"");
+        }
+        return html;
+    }
+
+    /** 칸 글 하나를 꺼내 자리표시를 채운다. html은 이스케이프하고 줄바꿈을 br로, linked는 도움 메일 주소를 링크로 만든다. */
+    private record Slot(SystemMail kind, Map<String, String> slots, Map<String, String> values) {
+        String plain(String name) {
+            return SystemMailSlots.oneLine(kind.fillMarks(slots.getOrDefault(name, ""), values));
+        }
+
+        String html(String name) {
+            return esc(kind.fillMarks(slots.getOrDefault(name, ""), values)).replace("\n", "<br>");
+        }
+
+        String linked(String name, String color) {
+            return html(name).replace(HELP_MAIL, mailLink(color));
+        }
+    }
+
+    private static StringBuilder open(String title, String preheader) {
+        StringBuilder h = new StringBuilder(12_000);
+        h.append("<!doctype html><html lang=\"ko\"><head><meta charset=\"utf-8\">")
+                .append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
+                .append("<meta name=\"color-scheme\" content=\"light\">")
+                .append("<style>@media (max-width:480px){.sm-px{padding-left:20px!important;padding-right:20px!important}"
+                        + ".sm-card{padding-left:20px!important;padding-right:20px!important}}</style><title>").append(esc(title)).append("</title></head>")
+                .append("<body style=\"margin:0;padding:0;background:#f3f1fa;-webkit-text-size-adjust:100%\">")
+                .append("<div style=\"display:none;max-height:0;overflow:hidden;opacity:0\">").append(esc(preheader)).append("</div>")
+                .append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#f3f1fa\">")
+                .append("<tr><td align=\"center\" style=\"padding:24px 0\">")
+                .append("<table role=\"presentation\" width=\"640\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#ffffff\"")
+                .append(" style=\"width:100%;max-width:640px;background:#ffffff;word-break:keep-all;font-family:").append(FONT).append("\">");
+        return h;
+    }
+
+    private static Rendered close(StringBuilder h, List<String> ids) {
+        h.append("</table></td></tr></table></body></html>");
+        Map<String, AdminMailSender.Image> all = images();
+        Map<String, AdminMailSender.Image> inline = new LinkedHashMap<>();
+        for (String id : ids) inline.put("system-" + id, all.get(id));
+        return new Rendered(h.toString(), inline);
+    }
+
+    private static String priceLine(String name, String sale, String list) {
+        return "<span style=\"white-space:nowrap\">" + name + " " + sale + "</span> <span style=\"white-space:nowrap;font-weight:400;color:"
+                + TEXT + "\">(정가 " + list + ")</span>";
+    }
+
+    private static String row(String label, String value) {
+        return "<tr><td width=\"40%\" valign=\"top\" style=\"padding:8px 12px 8px 0;font-size:18px;line-height:28px;color:" + TEXT
+                + "\">" + label + "</td><td align=\"right\" valign=\"top\" style=\"padding:8px 0;font-size:18px;"
+                + "line-height:28px;font-weight:700;color:" + INK + ";text-align:right;word-break:keep-all\">" + value + "</td></tr>";
+    }
+
+    /** 구매 순서 한 줄. 둘째 줄부터 위에 옅은 선을 긋는다. */
+    private static String step(String n, boolean line, String bg, String fg, String title, String sub) {
+        String border = line ? "border-top:1px solid " + LINE + ";" : "";
+        return "<tr><td width=\"64\" valign=\"middle\" style=\"" + border + "padding:24px 20px 24px 0\">"
+                + "<div style=\"width:64px;height:64px;border-radius:32px;background:" + bg + ";text-align:center;font-size:28px;"
+                + "line-height:64px;font-weight:800;color:" + fg + "\">" + n + "</div></td>"
+                + "<td valign=\"middle\" style=\"" + border + "padding:24px 0\"><div style=\"font-size:20px;line-height:30px;font-weight:700;color:" + INK
+                + "\">" + title + "</div><div style=\"margin-top:4px;font-size:18px;line-height:28px;color:" + TEXT + "\">" + sub
+                + "</div></td></tr>";
+    }
+
+    private static String mailLink(String color) {
+        return "<a href=\"mailto:" + HELP_MAIL + "\" style=\"color:" + color + ";text-decoration:none\">" + HELP_MAIL + "</a>";
+    }
+
+    private static String img(String id, String alt, int width, int height, String extra) {
+        return "<img src=\"cid:system-" + id + "\" alt=\"" + esc(alt) + "\" width=\"" + width + "\" height=\"" + height + "\""
+                + " style=\"display:block;width:100%;max-width:" + width + "px;height:auto;border:0;outline:none;text-decoration:none;"
+                + extra + "\">";
+    }
+
+    private static String table(String attrs, String inner) {
+        return "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" " + attrs + ">"
+                + inner + "</table>";
+    }
+
+    private static String esc(String s) {
+        return AdminMailRenderer.escape(s == null ? "" : s);
+    }
+
+    static Map<String, AdminMailSender.Image> images() {
+        Map<String, AdminMailSender.Image> m = loaded;
+        if (m != null) return m;
+        synchronized (SystemMailHtml.class) {
+            if (loaded == null) {
+                Map<String, AdminMailSender.Image> read = new LinkedHashMap<>();
+                FILES.forEach((id, file) -> read.put(id, read(file)));
+                loaded = Map.copyOf(read);
+            }
+            return loaded;
+        }
+    }
+
+    private static AdminMailSender.Image read(String file) {
+        try (InputStream in = SystemMailHtml.class.getResourceAsStream("/mail/system/" + file)) {
+            if (in == null) throw new IllegalStateException("missing mail image " + file);
+            return new AdminMailSender.Image(in.readAllBytes(), file.endsWith(".png") ? "image/png" : "image/jpeg");
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+}
