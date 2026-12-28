@@ -5,6 +5,7 @@ import com.qstory.backend.adminmail.SystemMailTemplates;
 import com.qstory.backend.identity.service.EmailVerificationMailer;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
@@ -45,13 +46,35 @@ public class WinterOrderMailer {
         send(order, SystemMail.WINTER_ORDER_PLACED, values);
     }
 
+    /** 이용권 열림은 MAIL-05 HTML로 보낸다. 첫 주 날짜는 이용 시작일(월요일, 1일 차)에서 센다. */
     public void sendPaid(WinterOrder order) {
-        Map<String, String> values = Map.of("주문번호", order.getOrderNo(), "금액", won(order.getAmount()),
-                "기간", period(order.getAccessStartsOn(), order.getAccessEndsOn()), "링크", link());
-        send(order, SystemMail.WINTER_ORDER_PAID, values);
+        send(order, SystemMail.WINTER_ORDER_PAID, paidValues(order), true);
+    }
+
+    Map<String, String> paidValues(WinterOrder order) {
+        boolean premium = WinterOrderService.PREMIUM.equals(order.getProduct());
+        LocalDate start = order.getAccessStartsOn();
+        Map<String, String> values = new LinkedHashMap<>();
+        values.put("주문번호", order.getOrderNo());
+        values.put("상품", premium ? "프리미엄" : "기본형");
+        values.put("계정", order.getAccountEmail() == null ? "" : order.getAccountEmail());
+        values.put("기간", period(start, order.getAccessEndsOn()));
+        values.put("할인", order.getDiscount() > 0 ? "−" + won(order.getDiscount()) : "");
+        values.put("금액", won(order.getAmount()));
+        values.put("구성", premium ? "프리미엄은 아이 한 명의 맞춤 PDF와 실물 모험책 1권이 더해져요." : "실물책은 포함되지 않아요.");
+        values.put("월일", day(start));
+        values.put("수일", day(start.plusDays(2)));
+        values.put("금일", day(start.plusDays(4)));
+        values.put("토일", day(start.plusDays(5)));
+        values.put("링크", link());
+        return values;
     }
 
     private void send(WinterOrder order, SystemMail kind, Map<String, String> values) {
+        send(order, kind, values, false);
+    }
+
+    private void send(WinterOrder order, SystemMail kind, Map<String, String> values, boolean html) {
         String to = order.getAccountEmail();
         if (to == null || to.isBlank() || to.endsWith(".invalid") || !mailer.available()) {
             log.info("winter-order.mail-skipped id={} kind={}", order.getId(), kind);
@@ -60,8 +83,12 @@ public class WinterOrderMailer {
         try {
             executor.execute(() -> {
                 try {
-                    SystemMail.Text mail = templates.render(kind, values);
-                    mailer.sendPlain(to, mail.subject(), mail.body());
+                    if (html) {
+                        mailer.sendHtml(to, templates.renderHtml(kind, values, null, false));
+                    } else {
+                        SystemMail.Text mail = templates.render(kind, values);
+                        mailer.sendPlain(to, mail.subject(), mail.body());
+                    }
                     log.info("winter-order.mail-sent id={} kind={}", order.getId(), kind);
                 } catch (Exception error) {
                     log.warn("winter-order.mail-failed id={} kind={} reason={}", order.getId(), kind,
@@ -87,6 +114,10 @@ public class WinterOrderMailer {
         int h12 = hour % 12 == 0 ? 12 : hour % 12;
         String minute = at.getMinute() == 0 ? "" : " " + at.getMinute() + "분";
         return at.getMonthValue() + "월 " + at.getDayOfMonth() + "일 " + half + " " + h12 + "시" + minute;
+    }
+
+    static String day(LocalDate date) {
+        return date.getMonthValue() + "월 " + date.getDayOfMonth() + "일";
     }
 
     static String period(LocalDate from, LocalDate to) {
