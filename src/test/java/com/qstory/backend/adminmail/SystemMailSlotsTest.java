@@ -66,7 +66,12 @@ class SystemMailSlotsTest {
 
         String basic = SystemMailSlots.text(SystemMail.WINTER_PREREG_CONFIRMED,
                 with(SystemMail.WINTER_PREREG_CONFIRMED, "pass", "모험대 4주"), "BASIC");
-        assertThat(basic).contains("이용권: 모험대 4주").contains("기본형 19,900원").doesNotContain("49,900")
-                .contains("신청 이메일: {이메일}").contains("신청 내역 보기: {링크}\n").contains("1. 1월 11일까지 할인가로").contains("구매 안내 메일: {구매안내}");
+        assertThat(basic).contains("이용권: 모험대 4주 기본형").contains("사전 신청자 구매가: 19,900원").doesNotContain("49,900")
+                .contains("신청 이메일: {이메일}").contains("신청 내역 보기: {링크}\n").contains("1. 1월 이용권은 1월 11일까지")
+                .doesNotContain("구매 안내 메일: {구매안내}");
+
+        String guide = SystemMailSlots.text(SystemMail.WINTER_PURCHASE_GUIDE, SystemMailSlots.defaults(SystemMail.WINTER_PURCHASE_GUIDE),
+                "PREMIUM");
+        assertThat(guide).contains("{링크}").contains("{수신거부}").contains("49,900원");
     }
 }

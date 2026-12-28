@@ -152,6 +152,7 @@ public final class WelcomeMailRenderer {
         if (marketing) {
             cell(h, WHITE, "padding:0", "", bleed(img("wave-sky", "", 600, 23)));
             cell(h, WHITE, "padding:0", "", EventBlockRenderer.html(slot.event().block(), slot.phase(), who));
+            cell(h, WHITE, "padding:0", "", bleed(img("wave-night", "", 600, 23)));
             x.extra(h, WHITE, "blockAfterEvent", c.blockAfterEvent(), "padding:24px 40px 0");
         } else {
             cell(h, WHITE, "padding:0", "", bleed(img("wave-white", "", 600, 23)));

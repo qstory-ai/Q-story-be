@@ -61,13 +61,21 @@ public class WinterOrderMailer {
         values.put("기간", period(start, order.getAccessEndsOn()));
         values.put("할인", order.getDiscount() > 0 ? "−" + won(order.getDiscount()) : "");
         values.put("금액", won(order.getAmount()));
-        values.put("구성", premium ? "프리미엄은 아이 한 명의 맞춤 PDF와 실물 모험책 1권이 더해져요." : "실물책은 포함되지 않아요.");
+        values.put("구성", premium ? "아이 한 명의 맞춤 PDF와 실물 모험책 1권도 드려요." : "실물책은 포함되지 않아요.");
+        values.put("실물책", premium ? bookLine(order) : "");
         values.put("월일", day(start));
         values.put("수일", day(start.plusDays(2)));
         values.put("금일", day(start.plusDays(4)));
         values.put("토일", day(start.plusDays(5)));
         values.put("링크", link());
         return values;
+    }
+
+    /** 시안의 "실물 모험책  지우 · 1권". 아이 이름이 없으면 받는 분 이름, 그것도 없으면 "1권"만. */
+    static String bookLine(WinterOrder order) {
+        String name = order.getBookChildName();
+        if (name == null || name.isBlank()) name = order.getShipName();
+        return name == null || name.isBlank() ? "1권" : name.trim() + " · 1권";
     }
 
     private void send(WinterOrder order, SystemMail kind, Map<String, String> values) {
@@ -84,7 +92,7 @@ public class WinterOrderMailer {
             executor.execute(() -> {
                 try {
                     if (html) {
-                        mailer.sendHtml(to, templates.renderHtml(kind, values, null, false));
+                        mailer.sendHtml(to, templates.renderHtml(kind, values, order.getProduct(), false));
                     } else {
                         SystemMail.Text mail = templates.render(kind, values);
                         mailer.sendPlain(to, mail.subject(), mail.body());
@@ -121,7 +129,7 @@ public class WinterOrderMailer {
     }
 
     static String period(LocalDate from, LocalDate to) {
-        return from.getYear() + ". " + from.getMonthValue() + ". " + from.getDayOfMonth() + " ~ " + to.getMonthValue()
+        return from.getYear() + ". " + from.getMonthValue() + ". " + from.getDayOfMonth() + " – " + to.getMonthValue()
                 + ". " + to.getDayOfMonth();
     }
 }

@@ -774,7 +774,7 @@ class WinterOrderServiceTest {
                 WinterOrderMailer.deadline(OffsetDateTime.parse("2027-01-06T12:00+09:00").toZonedDateTime()));
         assertEquals("1월 6일 오전 9시 30분",
                 WinterOrderMailer.deadline(OffsetDateTime.parse("2027-01-06T09:30+09:00").toZonedDateTime()));
-        assertEquals("2027. 1. 4 ~ 2. 3", WinterOrderMailer.period(LocalDate.of(2027, 1, 4), LocalDate.of(2027, 2, 3)));
+        assertEquals("2027. 1. 4 – 2. 3", WinterOrderMailer.period(LocalDate.of(2027, 1, 4), LocalDate.of(2027, 2, 3)));
     }
 
     // ---------------------------------------------------------------- 관리자 이용권 부여
