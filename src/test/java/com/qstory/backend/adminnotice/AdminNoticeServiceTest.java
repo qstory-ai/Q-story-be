@@ -160,4 +160,15 @@ class AdminNoticeServiceTest {
         assertThat(service(Clock.fixed(Instant.parse("2026-12-18T22:59:00Z"), ZoneOffset.UTC)).adQuietNow()).isTrue();  // 07:59
         assertThat(service(Clock.fixed(Instant.parse("2026-12-18T23:00:00Z"), ZoneOffset.UTC)).adQuietNow()).isFalse(); // 08:00
     }
+    @Test
+    void winterPreregAudienceRefusedForNotices() {
+        when(access.requireManager()).thenReturn(manager);
+        var service = service(DAY);
+        assertThatThrownBy(() -> service.startCampaign("t", "b", MailAudience.WINTER_PREREG_PURCHASE, NoticeLink.NONE, 1))
+                .isInstanceOf(ApiException.class).hasMessageContaining("메일로");
+        assertThatThrownBy(() -> service.sendTest("t", "b", MailAudience.WINTER_PREREG_PURCHASE, NoticeLink.NONE))
+                .isInstanceOf(ApiException.class);
+        verifyNoInteractions(publisher);
+        verify(repository, never()).recipients(any());
+    }
 }

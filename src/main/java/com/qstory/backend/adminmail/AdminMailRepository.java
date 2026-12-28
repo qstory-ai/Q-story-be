@@ -54,7 +54,31 @@ public class AdminMailRepository {
         this.jdbc = jdbc;
     }
 
+    /**
+     * 사전신청 구매 안내 받는 사람. 신청 이메일(소문자)로 보낸다. 가입해 user_id가 붙은 신청은 회원 이름을 쓰고, 없으면 이름이 비어
+     * {이름}이 "회원"으로 바뀐다. QA 계정과 탈퇴 계정에 붙은 신청, 이미 모험대 이용권을 산(결제 대기 포함) 이메일은 뺀다.
+     */
+    private static final String WINTER_PREREG_PURCHASE = """
+            select distinct on (p.email) u.display_name as name, p.email
+            from public.winter_prereg p
+            left join public.app_user u on u.id = p.user_id
+            where p.event_code = ?
+              and p.canceled_at is null
+              and p.purchase_mail_opt_in
+              and p.email like '%_@_%'
+              and (u.id is null or (u.deleted_at is null and not u.qa_test_account))
+              and not exists (select 1 from public.winter_order o
+                              where o.event_code = p.event_code
+                                and o.status in ('PENDING', 'CHECKING', 'PAID', 'REFUND_REQUESTED')
+                                and (o.prereg_id = p.id or o.user_id = p.user_id or lower(o.account_email) = p.email))
+            order by p.email
+            """;
+
     public List<Recipient> recipients(MailAudience audience) {
+        if (audience == MailAudience.WINTER_PREREG_PURCHASE) {
+            return jdbc.query(WINTER_PREREG_PURCHASE, (rs, i) -> new Recipient(rs.getString("name"), rs.getString("email")),
+                    com.qstory.backend.winterprereg.WinterPreregService.EVENT_CODE);
+        }
         String sql = RECIPIENTS.formatted(audience == MailAudience.MARKETING ? MARKETING_ONLY : "");
         return jdbc.query(sql, (rs, i) -> new Recipient(rs.getString("name"), rs.getString("email")));
     }

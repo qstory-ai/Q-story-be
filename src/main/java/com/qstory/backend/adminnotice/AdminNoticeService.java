@@ -93,6 +93,7 @@ public class AdminNoticeService {
     public TestResult sendTest(String title, String body, MailAudience audience, NoticeLink link) {
         AppUser manager = access.requireManager();
         validate(title, body);
+        rejectMailOnly(audience);
         MailAudience a = audience == null ? MailAudience.ALL : audience;
         NoticeLink l = link == null ? NoticeLink.NONE : link;
         publisher.publish(manager.getId(), KIND, renderTitle(a, title), renderBody(a, body), l.pathFor(manager.getRole()), null);
@@ -103,6 +104,7 @@ public class AdminNoticeService {
         AppUser manager = access.requireManager();
         validate(title, body);
         if (audience == null) throw invalid("받는 사람을 골라 주세요.");
+        rejectMailOnly(audience);
         NoticeLink l = link == null ? NoticeLink.NONE : link;
         if (audience == MailAudience.MARKETING && adQuietNow()) {
             throw conflict("밤 9시부터 아침 8시까지는 광고 알림을 보낼 수 없어요. 아침 8시 뒤에 보내 주세요.");
@@ -177,6 +179,13 @@ public class AdminNoticeService {
         if (title.trim().length() > MAX_TITLE) throw invalid("제목은 " + MAX_TITLE + "자까지 쓸 수 있어요.");
         if (body == null || body.isBlank()) throw invalid("내용을 써 주세요.");
         if (body.trim().length() > MAX_BODY) throw invalid("내용은 " + MAX_BODY + "자까지 쓸 수 있어요.");
+    }
+
+    /** 사전신청자 받는 사람은 메일 전용이다. 알림에서 받으면 전체 회원으로 퍼지므로 막는다. */
+    private static void rejectMailOnly(MailAudience audience) {
+        if (audience == MailAudience.WINTER_PREREG_PURCHASE) {
+            throw invalid("사전 신청자에게는 알림을 보낼 수 없어요. 메일로 보내 주세요.");
+        }
     }
 
     private static ApiException invalid(String message) {

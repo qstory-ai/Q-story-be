@@ -20,6 +20,9 @@ public final class AdminMailRenderer {
             "이 메일은 큐스토리 새 동화·이벤트 소식 받기(광고성 정보 수신)에 동의하신 분께 보내드렸어요.\n"
                     + "더 받고 싶지 않으시면 큐스토리 마이페이지 > 알림 설정에서 마케팅 알림을 꺼 주세요.";
     static final String SERVICE_FOOTER = "이 메일은 큐스토리 회원께 보내드리는 서비스 안내 메일이에요.";
+    static final String WINTER_PREREG_FOOTER =
+            "이 메일은 겨울방학 그림책 모험대 사전 신청 때 구매 안내 메일 받기를 고르신 분께 보내드렸어요.\n"
+                    + "더 받고 싶지 않으시면 사전 신청 내역에서 구매 안내 메일 받기를 꺼 주세요.";
 
     private static final Pattern URL = Pattern.compile("https?://[^\\s<>\"']+");
 
@@ -32,7 +35,7 @@ public final class AdminMailRenderer {
         String finalSubject = subject.trim().replace(NAME_TOKEN, who);
         if (audience == MailAudience.MARKETING && !finalSubject.startsWith("(광고)")) finalSubject = AD_PREFIX + finalSubject;
         String finalBody = body.replace("\r\n", "\n").replace(NAME_TOKEN, who).strip();
-        String footer = (audience == MailAudience.MARKETING ? MARKETING_FOOTER : SERVICE_FOOTER) + "\n" + SENDER_LINE;
+        String footer = footer(audience) + "\n" + SENDER_LINE;
         String text = MailHtml.withoutPhotos(finalBody) + "\n\n----\n" + footer + "\n";
         StringBuilder html = new StringBuilder()
                 .append("<!doctype html><html><body style=\"margin:0;padding:0;background:#f6f4ef\">")
@@ -47,6 +50,14 @@ public final class AdminMailRenderer {
                 .append("<div style=\"font-size:12px;line-height:1.6;color:#888\">").append(lines(footer)).append("</div>")
                 .append("</div></body></html>");
         return new Rendered(finalSubject, text, html.toString());
+    }
+
+    private static String footer(MailAudience audience) {
+        return switch (audience) {
+            case MARKETING -> MARKETING_FOOTER;
+            case WINTER_PREREG_PURCHASE -> WINTER_PREREG_FOOTER;
+            case ALL -> SERVICE_FOOTER;
+        };
     }
 
     /** 본문 안쪽 폭. 560px 상자에서 좌우 20px씩을 뺀다. */
