@@ -8,6 +8,9 @@ import java.util.regex.Pattern;
 /**
  * 서버가 자동으로 보내는 메일들. 문구는 관리자 화면에서 고치고 mail_template 표에 template_key로 저장한다(SystemMailTemplates).
  *
+ * <p>가입 인증·사전신청 인증·사전신청 완료 메일은 HTML도 함께 나간다. 이 셋은 본문 대신 칸(SystemMailSlots)을 고치고,
+ * 글자 본문은 칸 값으로 만든다. 그래서 그 셋의 defaultBody 자리는 null이다.
+ *
  * <p>본문은 글자 메일(text/plain)이다. {코드} 같은 자리표시는 보낼 때 실제 값으로 바뀐다. 꼭 있어야 하는 자리표시(required)가
  * 빠지면 저장하지 않고, 저장된 문구가 어떤 이유로든 깨져 있으면 아래 기본 문구로 보낸다. 인증 코드·재설정 링크가 빠진 메일이 나가지 않게 하려는 것이다.
  */
@@ -16,11 +19,7 @@ public enum SystemMail {
     EMAIL_VERIFICATION("system-email-verification", "가입 인증 코드",
             "회원가입 화면에서 이메일 인증 코드를 요청하면 보내요.",
             "[큐스토리] 이메일 인증 코드 {코드}",
-            "안녕하세요. 큐스토리입니다.\n\n"
-                    + "가입 화면에 아래 인증 코드를 입력해 주세요.\n\n"
-                    + "인증 코드: {코드}\n\n"
-                    + "코드는 {분}분 동안 쓸 수 있어요.\n"
-                    + "직접 요청하지 않으셨다면 이 메일은 지우셔도 됩니다.\n",
+            null, // 칸으로 만든다(SystemMailSlots)
             List.of(new Token("코드", "인증 코드 6자리", true, "123456"),
                     new Token("분", "코드를 쓸 수 있는 시간(분)", false, "10"))),
 
@@ -48,28 +47,14 @@ public enum SystemMail {
     WINTER_PREREG_CODE("system-winter-prereg-code", "사전신청 인증 코드",
             "겨울방학 모험대 사전신청에서 비회원이 이메일 인증 코드를 요청하면 보내요.",
             "[큐스토리] 사전신청 인증 코드 {코드}",
-            "안녕하세요. 큐스토리입니다.\n\n"
-                    + "겨울방학 그림책 모험대 1기 사전신청 화면에 아래 인증 코드를 입력해 주세요.\n\n"
-                    + "인증 코드: {코드}\n\n"
-                    + "코드는 {분}분 동안 쓸 수 있어요.\n"
-                    + "직접 요청하지 않으셨다면 이 메일은 지우셔도 됩니다.\n",
+            null, // 칸으로 만든다(SystemMailSlots)
             List.of(new Token("코드", "인증 코드 6자리", true, "123456"),
                     new Token("분", "코드를 쓸 수 있는 시간(분)", false, "10"))),
 
     WINTER_PREREG_CONFIRMED("system-winter-prereg-confirmed", "사전신청 완료 안내",
             "겨울방학 모험대 사전신청을 마치면 신청한 이메일로 보내요. 광고가 아닌 신청 내역 안내예요.",
             "[큐스토리] 겨울방학 그림책 모험대 1기 사전신청이 완료됐어요",
-            "안녕하세요. 큐스토리입니다.\n\n"
-                    + "겨울방학 그림책 모험대 1기 사전신청이 완료됐어요.\n\n"
-                    + "신청 이메일: {이메일}\n"
-                    + "오늘 결제 금액: 0원\n"
-                    + "구매 시작일: 2027년 1월 4일\n"
-                    + "사전신청 할인가: 기본형 19,900원(정가 24,900원), 프리미엄 49,900원(정가 59,900원)\n"
-                    + "1월 4일 구매 안내 메일: {구매안내}\n\n"
-                    + "신청 내역 보기: {링크}\n\n"
-                    + "할인가는 이 이메일로 가입하거나 로그인한 계정에 적용돼요.\n"
-                    + "구매 안내 메일을 받지 않기로 하셨어도 할인은 그대로 받을 수 있어요.\n\n"
-                    + "이 메일은 사전신청 내역을 알려 드리려고 보냈어요.\n",
+            null, // 칸으로 만든다(SystemMailSlots)
             List.of(new Token("이메일", "신청한 이메일 주소", false, "parent@example.com"),
                     new Token("구매안내", "'받기로 하셨어요' 또는 '받지 않기로 하셨어요'", false, "받기로 하셨어요"),
                     new Token("링크", "사전신청 내역을 보는 주소", false, "https://demo.qstory.ai.kr/winter"))),
@@ -141,11 +126,14 @@ public enum SystemMail {
     public String label() { return label; }
     public String description() { return description; }
     public String defaultSubject() { return defaultSubject; }
-    public String defaultBody() { return defaultBody; }
+    /** HTML로 나가는 메일은 칸 기본값으로 만든 글자 본문이다(SystemMailSlots). */
+    public String defaultBody() {
+        return SystemMailSlots.has(this) ? SystemMailSlots.text(this, SystemMailSlots.defaults(this), null) : defaultBody;
+    }
     public List<Token> tokens() { return tokens; }
 
     public Text defaults() {
-        return new Text(defaultSubject, defaultBody);
+        return new Text(defaultSubject, defaultBody());
     }
 
     /** 문제가 없으면 null, 있으면 관리자에게 보여 줄 문장. */
@@ -190,6 +178,11 @@ public enum SystemMail {
 
     private String allowed() {
         return String.join(", ", tokens.stream().map(Token::mark).toList());
+    }
+
+    /** 글 한 덩어리의 자리표시를 값으로 바꾼다. HTML 칸(SystemMailHtml)이 쓴다. */
+    String fillMarks(String text, Map<String, String> values) {
+        return replace(text, values);
     }
 
     private String replace(String text, Map<String, String> values) {

@@ -16,7 +16,7 @@ class SystemMailTest {
         SystemMail.Text code = SystemMail.EMAIL_VERIFICATION.fill(SystemMail.EMAIL_VERIFICATION.defaults(),
                 Map.of("코드", "482913", "분", "10"));
         assertThat(code.subject()).isEqualTo("[큐스토리] 이메일 인증 코드 482913");
-        assertThat(code.body()).contains("인증 코드: 482913").contains("코드는 10분 동안 쓸 수 있어요.");
+        assertThat(code.body()).contains("인증 코드: 482913").contains("10분 안에 입력해 주세요");
 
         SystemMail.Text reset = SystemMail.PASSWORD_RESET.fill(SystemMail.PASSWORD_RESET.defaults(),
                 Map.of("링크", "https://x.test/r?t=1", "분", "30"));
@@ -77,19 +77,55 @@ class SystemMailTest {
     void storedTextIsUsedOnlyWhenValid() {
         AdminMailRepository repo = mock(AdminMailRepository.class);
         SystemMailTemplates templates = new SystemMailTemplates(repo);
-        when(repo.template(SystemMail.EMAIL_VERIFICATION.key())).thenReturn(Optional.of(
-                new AdminMailRepository.Template("새 제목 {코드}", "코드는 {코드}", true, null, null, Instant.now(), null)));
-        assertThat(templates.render(SystemMail.EMAIL_VERIFICATION, Map.of("코드", "111111", "분", "10")))
-                .isEqualTo(new SystemMail.Text("새 제목 111111", "코드는 111111"));
+        when(repo.template(SystemMail.PASSWORD_RESET.key())).thenReturn(Optional.of(
+                new AdminMailRepository.Template("새 제목", "여기로 {링크}", true, null, null, Instant.now(), null)));
+        assertThat(templates.render(SystemMail.PASSWORD_RESET, Map.of("링크", "L1", "분", "30")))
+                .isEqualTo(new SystemMail.Text("새 제목", "여기로 L1"));
 
-        // 코드가 빠진 문구가 DB에 들어가 있어도 기본 문구로 보낸다.
-        when(repo.template(SystemMail.EMAIL_VERIFICATION.key())).thenReturn(Optional.of(
+        // 링크가 빠진 문구가 DB에 들어가 있어도 기본 문구로 보낸다.
+        when(repo.template(SystemMail.PASSWORD_RESET.key())).thenReturn(Optional.of(
                 new AdminMailRepository.Template("제목", "본문", true, null, null, Instant.now(), null)));
-        assertThat(templates.render(SystemMail.EMAIL_VERIFICATION, Map.of("코드", "222222", "분", "10")).body())
-                .contains("인증 코드: 222222");
+        assertThat(templates.render(SystemMail.PASSWORD_RESET, Map.of("링크", "L2", "분", "30")).body())
+                .contains("\n\nL2\n\n");
 
-        when(repo.template(SystemMail.PASSWORD_RESET.key())).thenThrow(new IllegalStateException("db down"));
-        assertThat(templates.render(SystemMail.PASSWORD_RESET, Map.of("링크", "L", "분", "30")).subject())
-                .isEqualTo("[큐스토리] 비밀번호 재설정 안내");
+        when(repo.template(SystemMail.REPORTER_ARTICLE.key())).thenThrow(new IllegalStateException("db down"));
+        assertThat(templates.render(SystemMail.REPORTER_ARTICLE, Map.of()).subject())
+                .startsWith("[큐스토리] ");
+    }
+
+    @Test
+    void htmlMailUsesStoredSlotsForHtmlAndText() {
+        AdminMailRepository repo = mock(AdminMailRepository.class);
+        SystemMailTemplates templates = new SystemMailTemplates(repo);
+        when(repo.template(SystemMail.EMAIL_VERIFICATION.key())).thenReturn(Optional.of(new AdminMailRepository.Template(
+                "새 제목 {코드}", "", true, null, null, Instant.now(), "{\"slots\":{\"guide\":\"번호를 넣어 주세요 ({분}분)\"}}")));
+        SystemMailTemplates.HtmlMail mail = templates.renderHtml(SystemMail.EMAIL_VERIFICATION,
+                Map.of("코드", "111111", "분", "7"), null, false);
+        assertThat(mail.text().subject()).isEqualTo("새 제목 111111");
+        assertThat(mail.text().body()).contains("번호를 넣어 주세요 (7분)").contains("인증 코드: 111111");
+        assertThat(mail.html().html()).contains("번호를 넣어 주세요 (7분)").contains(">111111<");
+        assertThat(templates.slots(SystemMail.EMAIL_VERIFICATION)).containsEntry("guide", "번호를 넣어 주세요 ({분}분)")
+                .containsEntry("code", "{코드}");
+
+        // 인증 코드가 어느 칸에도 없으면 저장된 것을 버리고 기본 문구로 보낸다.
+        when(repo.template(SystemMail.EMAIL_VERIFICATION.key())).thenReturn(Optional.of(new AdminMailRepository.Template(
+                "새 제목 {코드}", "", true, null, null, Instant.now(), "{\"slots\":{\"code\":\"없음\"}}")));
+        SystemMailTemplates.HtmlMail fallback = templates.renderHtml(SystemMail.EMAIL_VERIFICATION,
+                Map.of("코드", "222222", "분", "10"), null, false);
+        assertThat(fallback.text().subject()).isEqualTo("[큐스토리] 이메일 인증 코드 222222");
+        assertThat(fallback.html().html()).contains(">222222<");
+
+        // JSON이 깨져 있어도 기본 문구로 보낸다.
+        when(repo.template(SystemMail.EMAIL_VERIFICATION.key())).thenReturn(Optional.of(new AdminMailRepository.Template(
+                "새 제목 {코드}", "", true, null, null, Instant.now(), "not json")));
+        assertThat(templates.renderHtml(SystemMail.EMAIL_VERIFICATION, Map.of("코드", "3", "분", "1"), null, false)
+                .text().subject()).isEqualTo("[큐스토리] 이메일 인증 코드 3");
+
+        // 예전에 본문만 저장한 행이면 제목만 쓰고 칸은 기본값이다.
+        when(repo.template(SystemMail.EMAIL_VERIFICATION.key())).thenReturn(Optional.of(new AdminMailRepository.Template(
+                "옛 제목 {코드}", "옛 본문 {코드}", true, null, null, Instant.now(), null)));
+        SystemMailTemplates.HtmlMail old = templates.renderHtml(SystemMail.EMAIL_VERIFICATION, Map.of("코드", "4", "분", "1"), null, false);
+        assertThat(old.text().subject()).isEqualTo("옛 제목 4");
+        assertThat(old.text().body()).doesNotContain("옛 본문").contains("인증 코드: 4");
     }
 }
