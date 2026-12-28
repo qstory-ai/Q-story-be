@@ -78,7 +78,8 @@ class WinterPassAdminServiceTest {
         assertTrue(page.items().get(2).qaTestAccount());
 
         // 28일 차가 지나면 PAID여도 닫혀 있다.
-        assertFalse(at("2027-02-01T03:00:00Z").list("kim", 0).items().get(0).passOpen());
+        assertTrue(at("2027-02-03T03:00:00Z").list("kim", 0).items().get(0).passOpen());
+        assertFalse(at("2027-02-04T03:00:00Z").list("kim", 0).items().get(0).passOpen());
     }
 
     @Test

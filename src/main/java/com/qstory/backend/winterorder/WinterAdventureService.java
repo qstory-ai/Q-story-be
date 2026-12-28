@@ -118,7 +118,7 @@ public class WinterAdventureService {
             weeks.add(new WinterOrderDtos.ScheduleWeek(week, storyId, steps));
         }
         long day = WinterAdventure.dayNumber(first, today);
-        Integer dayNumber = day >= 1 && day <= WinterAdventure.DAYS ? (int) day : null;
+        Integer dayNumber = day >= 1 && !today.isAfter(order.getAccessEndsOn()) ? (int) day : null;
         return new WinterOrderDtos.Schedule(first, order.getAccessEndsOn(), today, dayNumber, weeks, next);
     }
 
