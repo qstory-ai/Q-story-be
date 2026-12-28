@@ -31,10 +31,11 @@ import java.util.regex.Pattern;
  *   <li>eyebrow: 맨 위 남색 알약 라벨
  *   <li>title: 줄마다 말풍선 하나. 왼쪽, 오른쪽을 번갈아 둔다.
  *   <li>icon: snow면 시안의 겨울 사진(폴라로이드), 사진 키면 올린 사진을 흰 액자에, 빈 값이면 사진 없음
- *   <li>intro: 가운데 정렬 문단. 문단 전체가 **굵게**면 남색 강조 문단
+ *   <li>intro: 가운데 정렬 문단. 문단 전체가 **굵게**면 남색 강조 문단. 단계 버튼이 있으면 바로 아래에 같은 버튼을 보라 알약으로 한 번 더 둔다(MAIL-02)
  *   <li>schedule: 흰 카드 안 동그라미 요일 목록
  *   <li>outro: 첫 문단은 카드 밖 안내, 나머지는 "4주 뒤" 카드(위쪽 장식은 그림 week-top). 둘째 문단이 카드 제목처럼 크게 나온다.
- *   <li>phase.notice: 보라 티켓. 첫 문단이 큰 제목(**굵게**는 노란색), 나머지는 점선 아래 작은 글. 버튼은 흰 알약
+ *   <li>phase.notice: 보라 티켓. 첫 문단이 큰 제목(**굵게**는 노란색), 나머지는 점선 아래 작은 글. 버튼은 흰 알약.
+ *       --- 한 줄 아래 글은 버튼 밑에 옅은 작은 글로 나온다(MAIL-02 "지금은 결제하지 않아요")
  * </ul>
  *
  * <p>가입 안내 메일(WelcomeMailRenderer)이 공통 본문 사이에 끼워 넣는다. 나중에 이벤트 안내 캠페인 메일도 같은 이벤트를 이 클래스로 그린다.
@@ -80,6 +81,10 @@ public final class EventBlockRenderer {
         if (!photo.isEmpty()) in.append("<div style=\"padding:20px 0 8px\">").append(photo).append("</div>");
         in.append("<div style=\"height:20px;line-height:20px;font-size:0\">&nbsp;</div>");
         for (String para : paragraphs(b.intro(), who)) in.append(centered(para));
+        if (phase.hasButton()) {
+            in.append("<div style=\"padding:4px 0 28px\">")
+                    .append(WelcomeStyle.pill(phase.buttonLabel(), buttonHref(phase.buttonUrl()), who, ACTION, "#ffffff")).append("</div>");
+        }
 
         if (!b.schedule().isEmpty()) in.append("<div style=\"padding:8px 0 28px\">").append(schedule(b.schedule(), who)).append("</div>");
 
@@ -167,7 +172,9 @@ public final class EventBlockRenderer {
      * 네 귀퉁이 눈송이는 제목 줄과 아래 줄 양옆 칸에 그림으로 넣는다.
      */
     private static String ticket(MailEvent.Phase phase, String who) {
-        List<String> paras = paragraphs(phase.notice(), who);
+        String[] split = splitNotice(phase.notice());
+        List<String> paras = paragraphs(split[0], who);
+        List<String> below = paragraphs(split[1], who);
         String head = paras.isEmpty() ? "" : paras.get(0);
         StringBuilder rest = new StringBuilder();
         for (String para : paras.subList(Math.min(1, paras.size()), paras.size())) {
@@ -175,6 +182,9 @@ public final class EventBlockRenderer {
         }
         if (phase.hasButton()) {
             rest.append("<div style=\"padding:4px 0 16px\">").append(WelcomeStyle.pill(phase.buttonLabel(), buttonHref(phase.buttonUrl()), who, "#ffffff", ACTION)).append("</div>");
+        }
+        for (String para : below) {
+            rest.append(p(para, "font-size:16px;line-height:24px;color:#d5c5f5;text-align:center", HIGHLIGHT));
         }
         String purple = "bgcolor=\"" + ACTION + "\" align=\"center\" style=\"background:" + ACTION + ";";
         String headStyle = "font-size:28px;line-height:40px;font-weight:800;color:#ffffff;letter-spacing:-0.4px";
@@ -225,6 +235,12 @@ public final class EventBlockRenderer {
         return base + sep + "from=" + ENTRY_FROM + fragment;
     }
 
+    /** 단계 문구를 --- 한 줄 앞(티켓 본문)과 뒤(버튼 밑 작은 글)로 나눈다. 없으면 뒤는 빈 글자다. */
+    static String[] splitNotice(String notice) {
+        String[] parts = (notice == null ? "" : notice).replace("\r\n", "\n").split("(?m)^\\s*---\\s*$", 2);
+        return new String[] {parts[0], parts.length > 1 ? parts[1] : ""};
+    }
+
     /** 빈 줄로 나눈 문단들. 사진 표시는 지운다(이벤트 블록에는 사진 자리가 icon 하나다). */
     private static List<String> paragraphs(String text, String who) {
         String s = MailHtml.withoutPhotos(MailHtml.normalize(text, who));
@@ -245,8 +261,10 @@ public final class EventBlockRenderer {
             t.append("\n");
         }
         if (!b.outro().isBlank()) t.append(plain(b.outro(), who)).append("\n\n");
-        if (!phase.notice().isBlank()) t.append(plain(phase.notice(), who)).append("\n");
+        String[] notice = splitNotice(phase.notice());
+        if (!notice[0].isBlank()) t.append(plain(notice[0], who)).append("\n");
         if (phase.hasButton()) t.append(plain(phase.buttonLabel(), who)).append(": ").append(buttonHref(phase.buttonUrl())).append("\n");
+        if (!notice[1].isBlank()) t.append(plain(notice[1], who)).append("\n");
         if (!phase.notice().isBlank() || phase.hasButton()) t.append("\n");
         return t.toString();
     }

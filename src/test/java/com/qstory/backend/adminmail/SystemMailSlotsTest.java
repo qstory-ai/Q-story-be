@@ -19,6 +19,7 @@ class SystemMailSlotsTest {
         assertThat(SystemMailSlots.has(SystemMail.EMAIL_VERIFICATION)).isTrue();
         assertThat(SystemMailSlots.has(SystemMail.WINTER_PREREG_CODE)).isTrue();
         assertThat(SystemMailSlots.has(SystemMail.WINTER_PREREG_CONFIRMED)).isTrue();
+        assertThat(SystemMailSlots.has(SystemMail.WINTER_ORDER_PAID)).isTrue();
         assertThat(SystemMailSlots.has(SystemMail.PASSWORD_RESET)).isFalse();
         assertThat(SystemMailSlots.has(SystemMail.REPORTER_ARTICLE)).isFalse();
     }

@@ -140,7 +140,7 @@ class AdminMailServiceTest {
         verify(sender).send(eq("j@example.com"),
                 argThat(m -> m.subject().startsWith("(광고) [Q-Story]") && m.html().contains("회원 홈에서<br>사전 신청을 시작해요.")
                         && m.html().contains("사전 신청 시, 1월 4일부터 4주 이용권을<br>할인가로") && !m.html().contains("4주 프로그램과 할인 혜택 보기")),
-                argThat(images -> images.containsKey("welcome-winter-photo") && images.size() == 24), eq("qstoryai@gmail.com"));
+                argThat(images -> images.containsKey("welcome-winter-photo") && images.size() == 23), eq("qstoryai@gmail.com"));
     }
 
     @Test
@@ -162,7 +162,7 @@ class AdminMailServiceTest {
         when(events.events()).thenReturn(List.of());
         service.sendWelcome(user);
         verify(sender, times(2)).send(eq("j@example.com"), argThat(m -> !m.subject().contains("광고") && !m.html().contains("모험대")),
-                argThat(images -> images.size() == 14), any());
+                argThat(images -> images.size() == 13), any());
     }
 
     @Test
@@ -186,7 +186,7 @@ class AdminMailServiceTest {
         verify(sender).send(eq("j@example.com"),
                 argThat(m -> m.subject().equals("지우님 환영해요") && !m.html().contains("할인") && !m.html().contains("수신 거부")
                         && !m.html().contains("모험대") && !m.html().contains("큐스토리 |")),
-                argThat(images -> !images.containsKey("welcome-winter-photo") && images.size() == 14), any());
+                argThat(images -> !images.containsKey("welcome-winter-photo") && images.size() == 13), any());
     }
 
     @Test
