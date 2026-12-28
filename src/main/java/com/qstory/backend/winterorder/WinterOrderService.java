@@ -41,8 +41,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       정리 작업이 EXPIRED로 바꾼다. 보호자가 내 주문을 볼 때도 그 자리에서 바꾼다.</li>
  *   <li>상품은 기본형(BASIC)과 프리미엄(PREMIUM)이다. 주문 본문 product가 없으면 기본형이다.</li>
  *   <li>사전신청한 계정(WinterPreregService.mine)이면 상품마다 정한 discount만큼 깎는다. 금액은 주문할 때 값을 남긴다.</li>
- *   <li>반은 주문 시각으로 정한다. encore-from(기본 1월 7일 0시) 전이면 정규반, 그 뒤면 앵콜반이다. 반은 기록으로만 남는다.</li>
- *   <li>이용 기간은 가정마다 다르다(WinterAdventure). 입금을 확인한 날이 1일 차이고 28일 차까지 쓴다. regular-starts-on
+ *   <li>반은 주문 시각으로 정한다. encore-from 전이면 정규반, 그 뒤면 앵콜반이다. 반은 기록으로만 남는다. 1기는 반을 나누지 않기로 해서(2026-12-28) 기본값을 판매 마감(1월 12일 0시)으로 두어 모두 정규반이다.</li>
+ *   <li>이용 기간은 가정마다 다르다(WinterAdventure). 입금을 확인한 날이 1일 차이고 그날부터 한 달 동안 쓴다. regular-starts-on
  *       (기본 1월 4일) 전에 확인하면 그날이 1일 차다. 주문할 때 적어 두는 기간은 오늘 확인한다고 쳤을 때의 미리보기다.</li>
  *   <li>주문 기간은 opens-at ~ closes-at이다. QA 테스트 계정은 기간과 상관없이 주문할 수 있다(dev QA용).</li>
  * </ul>
@@ -96,7 +96,7 @@ public class WinterOrderService {
             PlatformTransactionManager txManager,
             @Value("${qstory.winter-order.opens-at:2027-01-04T00:00:00+09:00}") String opensAt,
             @Value("${qstory.winter-order.closes-at:2027-01-12T00:00:00+09:00}") String closesAt,
-            @Value("${qstory.winter-order.encore-from:2027-01-07T00:00:00+09:00}") String encoreFrom,
+            @Value("${qstory.winter-order.encore-from:2027-01-12T00:00:00+09:00}") String encoreFrom,
             @Value("${qstory.winter-order.regular-starts-on:2027-01-04}") String regularStartsOn,
             @Value("${qstory.winter-order.regular-ends-on:2027-02-03}") String regularEndsOn,
             @Value("${qstory.winter-order.encore-starts-on:2027-01-11}") String encoreStartsOn,
@@ -350,7 +350,8 @@ public class WinterOrderService {
                     if (request.product() == null || request.product().isBlank()) throw invalid("바꿀 상품을 골라 주세요.");
                     String product = product(request.product());
                     if (product.equals(row.getProduct())) throw invalid("지금과 같은 상품이에요.");
-                    WinterOrderDtos.ProductPrice price = price(product, row.getPreregId() != null);
+                    // 1기는 누구나 할인가로 샀다. 사전 신청 여부 대신 원래 주문이 할인을 받았는지를 따른다.
+                    WinterOrderDtos.ProductPrice price = price(product, row.getDiscount() > 0 || row.getPreregId() != null);
                     row.setProduct(product);
                     row.setListPrice(price.listPrice());
                     row.setDiscount(price.discount());
@@ -498,18 +499,20 @@ public class WinterOrderService {
      */
     private WinterOrderDtos.Quote quote(AppUser user, Instant now, String product) {
         boolean applied = preregApplied(user.getId());
+        // 1기는 판매 기간(1월 11일까지) 내내 누구나 할인가다. 사전 신청 여부는 기록으로만 남긴다(2026-12-28 결정).
+        boolean discounted = true;
         WinterCohort cohort = now.isBefore(settings.encoreFrom()) ? WinterCohort.REGULAR : WinterCohort.ENCORE;
-        List<WinterOrderDtos.ProductPrice> products = List.of(price(PRODUCT, applied), price(PREMIUM, applied));
-        WinterOrderDtos.ProductPrice chosen = price(product, applied);
+        List<WinterOrderDtos.ProductPrice> products = List.of(price(PRODUCT, discounted), price(PREMIUM, discounted));
+        WinterOrderDtos.ProductPrice chosen = price(product, discounted);
         return new WinterOrderDtos.Quote(open(user, now), kst(settings.opensAt()), kst(settings.closesAt()), product,
                 chosen.listPrice(), chosen.discount(), chosen.amount(), applied,
                 WinterPreregService.accountEmail(user), cohort, previewStart(now), WinterAdventure.lastDay(previewStart(now)),
                 settings.depositHours(), products);
     }
 
-    private WinterOrderDtos.ProductPrice price(String product, boolean applied) {
+    private WinterOrderDtos.ProductPrice price(String product, boolean discounted) {
         int list = settings.listPrice(product);
-        int discount = applied ? Math.min(settings.preregDiscount(product), list) : 0;
+        int discount = discounted ? Math.min(settings.preregDiscount(product), list) : 0;
         return new WinterOrderDtos.ProductPrice(product, list, discount, list - discount);
     }
 

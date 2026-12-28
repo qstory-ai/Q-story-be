@@ -48,7 +48,7 @@ public final class WinterOrderDtos {
     public record Mine(Order order, Bank bank, boolean passOpen, Schedule schedule) {}
 
     /**
-     * 가정별 4주 일정. startsOn이 1일 차, endsOn이 28일 차다. day는 오늘이 몇 일 차인지이고 기간 밖이면 null이다.
+     * 가정별 4주 일정. startsOn이 1일 차, endsOn은 그날부터 한 달째 되는 날의 전날이다. day는 오늘이 몇 일 차인지이고 기간 밖이면 null이다.
      * next는 다음에 열릴 활동이고 다 열렸으면 null이다. 홈의 "다음 활동은 ○일에 열려요"가 이 값을 쓴다.
      */
     public record Schedule(@JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate startsOn,
@@ -135,7 +135,7 @@ public final class WinterOrderDtos {
     /**
      * CONFIRM(입금 확인), CANCEL(주문 취소), REFUND(환불 끝), SET_START(1일 차 바꾸기), CHANGE_PRODUCT(상품 바꾸기).
      * expectedStatus가 지금 상태와 다르면 409다.
-     * SET_START는 이용권이 열린 주문에서 startsOn을 꼭 보낸다. 끝나는 날은 서버가 28일 차로 다시 맞춘다.
+     * SET_START는 이용권이 열린 주문에서 startsOn을 꼭 보낸다. 끝나는 날은 서버가 시작일부터 한 달로 다시 맞춘다.
      * CHANGE_PRODUCT는 이용권이 열린 주문에서 product(BASIC|PREMIUM)를 꼭 보낸다. 금액은 그 상품 정가로 다시 맞추고,
      * 사전신청으로 이어진 주문이면 그 상품의 사전신청 할인을 다시 붙인다.
      */

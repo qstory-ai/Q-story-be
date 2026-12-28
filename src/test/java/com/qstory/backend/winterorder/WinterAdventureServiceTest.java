@@ -46,7 +46,9 @@ class WinterAdventureServiceTest {
         assertEquals(LocalDate.of(2027, 1, 17), WinterAdventure.opensOn(first, 1, WinterAdventure.Step.CREATE));
         assertEquals(LocalDate.of(2027, 1, 18), WinterAdventure.opensOn(first, 1, WinterAdventure.Step.REVIEW));
         assertEquals(LocalDate.of(2027, 2, 8), WinterAdventure.opensOn(first, 4, WinterAdventure.Step.REVIEW));
-        assertEquals(LocalDate.of(2027, 2, 9), WinterAdventure.lastDay(first));
+        assertEquals(LocalDate.of(2027, 2, 12), WinterAdventure.lastDay(first));
+        assertEquals(LocalDate.of(2027, 2, 3), WinterAdventure.lastDay(LocalDate.of(2027, 1, 4)));
+        assertEquals(LocalDate.of(2027, 2, 27), WinterAdventure.lastDay(LocalDate.of(2027, 1, 31)));
         assertEquals(LocalDate.of(2027, 1, 4), WinterAdventure.firstDay(LocalDate.of(2027, 1, 2), LocalDate.of(2027, 1, 4)));
     }
 
@@ -75,7 +77,8 @@ class WinterAdventureServiceTest {
         paid(LocalDate.of(2027, 1, 13), WinterOrderStatus.REFUNDED);
         assertTrue(at("2027-01-14").storyOpens(userId).isEmpty());
         paid(LocalDate.of(2027, 1, 4), WinterOrderStatus.PAID);
-        assertTrue(at("2027-02-01").storyOpens(userId).isEmpty(), "29일 차부터는 이용권이 닫힌다");
-        assertEquals(Optional.empty(), at("2027-02-01").lockedUntil(userId, "SN", WinterAdventure.Step.TALK));
+        assertFalse(at("2027-02-03").storyOpens(userId).isEmpty(), "한 달째 되는 날 전날(2월 3일)까지 열려 있다");
+        assertTrue(at("2027-02-04").storyOpens(userId).isEmpty(), "한 달이 지나면 이용권이 닫힌다");
+        assertEquals(Optional.empty(), at("2027-02-04").lockedUntil(userId, "SN", WinterAdventure.Step.TALK));
     }
 }
