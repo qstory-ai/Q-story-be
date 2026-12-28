@@ -172,7 +172,7 @@ class WinterPreregServiceTest {
         assertEquals(DURING, row.getPurchaseMailOptInAt());
         assertEquals("home_banner", row.getEntryFrom());
         assertEquals("instagram", row.getUtmSource());
-        verify(mailer).sendWinterPreregConfirmed("parent@example.com", true);
+        verify(mailer).sendWinterPreregConfirmed("parent@example.com", "BASIC", true);
         verify(repo).markConfirmationSent(row.getId(), DURING);
     }
 
@@ -186,7 +186,7 @@ class WinterPreregServiceTest {
         assertNull(again.application().product());
         assertEquals(1, table.size());
         assertNull(table.get(0).getPurchaseMailOptInAt());
-        verify(mailer, times(1)).sendWinterPreregConfirmed(anyString(), anyBoolean());
+        verify(mailer, times(1)).sendWinterPreregConfirmed(anyString(), any(), anyBoolean());
     }
 
     @Test
@@ -196,7 +196,7 @@ class WinterPreregServiceTest {
         assertFalse(result.created());
         assertEquals(guest.getId(), result.application().id());
         assertEquals(userId, guest.getUserId());
-        verify(mailer, never()).sendWinterPreregConfirmed(anyString(), anyBoolean());
+        verify(mailer, never()).sendWinterPreregConfirmed(anyString(), any(), anyBoolean());
     }
 
     @Test
@@ -218,7 +218,7 @@ class WinterPreregServiceTest {
         assertFalse(result.application().member());
         assertFalse(result.application().purchaseMailOptIn());
         verify(verification).consumeStrict("guest@b.co", "tok");
-        verify(mailer).sendWinterPreregConfirmed("guest@b.co", false);
+        verify(mailer).sendWinterPreregConfirmed("guest@b.co", "PREMIUM", false);
     }
 
     @Test
@@ -232,7 +232,7 @@ class WinterPreregServiceTest {
         assertEquals(410, assertThrows(ApiException.class,
                 () -> service.applyGuest(guestRequest("guest@b.co", "stale"))).statusCode());
         assertTrue(table.isEmpty());
-        verify(mailer, never()).sendWinterPreregConfirmed(anyString(), anyBoolean());
+        verify(mailer, never()).sendWinterPreregConfirmed(anyString(), any(), anyBoolean());
     }
 
     @Test
@@ -254,7 +254,7 @@ class WinterPreregServiceTest {
         assertEquals(existing.getId(), result.application().id());
         verify(verification).consumeStrict("guest@b.co", "tok");
         assertEquals(1, table.size());
-        verify(mailer, never()).sendWinterPreregConfirmed(anyString(), anyBoolean());
+        verify(mailer, never()).sendWinterPreregConfirmed(anyString(), any(), anyBoolean());
     }
 
     @Test
@@ -363,9 +363,9 @@ class WinterPreregServiceTest {
 
     @Test
     void confirmationFailureIsRetriedOnceAndDoesNotFailTheRequest() throws Exception {
-        doThrow(new RuntimeException("smtp down")).when(mailer).sendWinterPreregConfirmed(anyString(), anyBoolean());
+        doThrow(new RuntimeException("smtp down")).when(mailer).sendWinterPreregConfirmed(anyString(), any(), anyBoolean());
         assertTrue(service.applyMember(userId, memberRequest(null, true, true)).created());
-        verify(mailer, times(2)).sendWinterPreregConfirmed(eq("parent@example.com"), eq(true));
+        verify(mailer, times(2)).sendWinterPreregConfirmed(eq("parent@example.com"), any(), eq(true));
         verify(repo, never()).markConfirmationSent(any(), any());
     }
 
@@ -373,7 +373,7 @@ class WinterPreregServiceTest {
     void markFailureAfterSendDoesNotSendTheMailAgain() throws Exception {
         doThrow(new RuntimeException("db down")).when(repo).markConfirmationSent(any(), any());
         assertTrue(service.applyMember(userId, memberRequest(null, true, true)).created());
-        verify(mailer, times(1)).sendWinterPreregConfirmed(eq("parent@example.com"), eq(true));
+        verify(mailer, times(1)).sendWinterPreregConfirmed(eq("parent@example.com"), any(), eq(true));
         verify(repo, times(1)).markConfirmationSent(any(), any());
     }
 
@@ -407,7 +407,7 @@ class WinterPreregServiceTest {
         assertTrue(service.applyMember(userId, memberRequest(null, true, true)).created());
         when(mailer.available()).thenReturn(false);
         assertTrue(service.applyGuest(guestRequest("g2@b.co", "tok")).created());
-        verify(mailer, never()).sendWinterPreregConfirmed(anyString(), anyBoolean());
+        verify(mailer, never()).sendWinterPreregConfirmed(anyString(), any(), anyBoolean());
     }
 
     @Test
