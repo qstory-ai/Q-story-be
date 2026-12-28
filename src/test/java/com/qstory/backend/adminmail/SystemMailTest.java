@@ -21,7 +21,8 @@ class SystemMailTest {
         SystemMail.Text reset = SystemMail.PASSWORD_RESET.fill(SystemMail.PASSWORD_RESET.defaults(),
                 Map.of("링크", "https://x.test/r?t=1", "분", "30"));
         assertThat(reset.subject()).isEqualTo("[큐스토리] 비밀번호 재설정 안내");
-        assertThat(reset.body()).contains("\n\nhttps://x.test/r?t=1\n\n").contains("링크는 30분 동안 한 번만");
+        assertThat(reset.body()).contains("\n\nhttps://x.test/r?t=1\n\n").contains("링크는 30분 동안 한 번만")
+                .contains("새 비밀번호를 정해 주세요").doesNotContain("버튼이 눌리지 않으면");
 
         SystemMail.Text article = SystemMail.REPORTER_ARTICLE.fill(SystemMail.REPORTER_ARTICLE.defaults(),
                 Map.of("기자", "서윤 기자", "기사제목", "숲속 인터뷰"));
@@ -77,16 +78,22 @@ class SystemMailTest {
     void storedTextIsUsedOnlyWhenValid() {
         AdminMailRepository repo = mock(AdminMailRepository.class);
         SystemMailTemplates templates = new SystemMailTemplates(repo);
-        when(repo.template(SystemMail.PASSWORD_RESET.key())).thenReturn(Optional.of(
-                new AdminMailRepository.Template("새 제목", "여기로 {링크}", true, null, null, Instant.now(), null)));
-        assertThat(templates.render(SystemMail.PASSWORD_RESET, Map.of("링크", "L1", "분", "30")))
-                .isEqualTo(new SystemMail.Text("새 제목", "여기로 L1"));
+        when(repo.template(SystemMail.REPORTER_ARTICLE.key())).thenReturn(Optional.of(
+                new AdminMailRepository.Template("새 제목", "{기자} 기사", true, null, null, Instant.now(), null)));
+        assertThat(templates.render(SystemMail.REPORTER_ARTICLE, Map.of("기자", "서윤 기자")))
+                .isEqualTo(new SystemMail.Text("새 제목", "서윤 기자 기사"));
 
-        // 링크가 빠진 문구가 DB에 들어가 있어도 기본 문구로 보낸다.
+        // 쓸 수 없는 자리표시가 든 문구가 DB에 들어가 있어도 기본 문구로 보낸다.
+        when(repo.template(SystemMail.REPORTER_ARTICLE.key())).thenReturn(Optional.of(
+                new AdminMailRepository.Template("제목", "{이름} 본문", true, null, null, Instant.now(), null)));
+        assertThat(templates.render(SystemMail.REPORTER_ARTICLE, Map.of("기자", "서윤 기자")).body())
+                .startsWith("오늘 서윤 기자가");
+
+        // 재설정 메일은 칸으로 만들고, 주소 안내 칸에서 {링크}를 지운 행이 있어도 기본 칸으로 보낸다.
         when(repo.template(SystemMail.PASSWORD_RESET.key())).thenReturn(Optional.of(
-                new AdminMailRepository.Template("제목", "본문", true, null, null, Instant.now(), null)));
-        assertThat(templates.render(SystemMail.PASSWORD_RESET, Map.of("링크", "L2", "분", "30")).body())
-                .contains("\n\nL2\n\n");
+                new AdminMailRepository.Template("제목", null, true, null, null, Instant.now(), "{\"slots\":{\"fallback\":\"주소 없음\"}}")));
+        assertThat(templates.renderHtml(SystemMail.PASSWORD_RESET, Map.of("링크", "L2", "분", "30"), null, false).html().html())
+                .contains("href=\"L2\"").contains("버튼이 눌리지 않으면").doesNotContain("주소 없음");
 
         when(repo.template(SystemMail.REPORTER_ARTICLE.key())).thenThrow(new IllegalStateException("db down"));
         assertThat(templates.render(SystemMail.REPORTER_ARTICLE, Map.of()).subject())

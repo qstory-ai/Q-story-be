@@ -8,8 +8,8 @@ import java.util.regex.Pattern;
 /**
  * 서버가 자동으로 보내는 메일들. 문구는 관리자 화면에서 고치고 mail_template 표에 template_key로 저장한다(SystemMailTemplates).
  *
- * <p>가입 인증·사전신청 인증·사전신청 완료·이용권 열림 메일은 HTML도 함께 나간다. 이 넷은 본문 대신 칸(SystemMailSlots)을 고치고,
- * 글자 본문은 칸 값으로 만든다. 그래서 그 넷의 defaultBody 자리는 null이다.
+ * <p>가입 인증·비밀번호 재설정·사전신청 인증·사전신청 완료·이용권 열림 메일은 HTML도 함께 나간다. 이 다섯은 본문 대신 칸(SystemMailSlots)을 고치고,
+ * 글자 본문은 칸 값으로 만든다. 그래서 그 다섯의 defaultBody 자리는 null이다.
  *
  * <p>본문은 글자 메일(text/plain)이다. {코드} 같은 자리표시는 보낼 때 실제 값으로 바뀐다. 꼭 있어야 하는 자리표시(required)가
  * 빠지면 저장하지 않고, 저장된 문구가 어떤 이유로든 깨져 있으면 아래 기본 문구로 보낸다. 인증 코드·재설정 링크가 빠진 메일이 나가지 않게 하려는 것이다.
@@ -26,11 +26,7 @@ public enum SystemMail {
     PASSWORD_RESET("system-password-reset", "비밀번호 재설정",
             "로그인 화면에서 비밀번호 재설정을 요청하면 보내요.",
             "[큐스토리] 비밀번호 재설정 안내",
-            "안녕하세요. 큐스토리입니다.\n\n"
-                    + "비밀번호 재설정을 요청하셨어요. 아래 링크를 눌러 새 비밀번호를 정해 주세요.\n\n"
-                    + "{링크}\n\n"
-                    + "링크는 {분}분 동안 한 번만 쓸 수 있어요.\n"
-                    + "직접 요청하지 않으셨다면 이 메일은 지우셔도 됩니다. 비밀번호는 바뀌지 않아요.\n",
+            null, // 칸으로 만든다(SystemMailSlots). 가입 인증번호 메일과 같은 틀이다.
             List.of(new Token("링크", "새 비밀번호를 정하는 주소", true, "https://demo.qstory.ai.kr/reset-password?token=example"),
                     new Token("분", "링크를 쓸 수 있는 시간(분)", false, "30"))),
 
