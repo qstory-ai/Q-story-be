@@ -137,6 +137,204 @@ class WinterOrderServiceTest {
         return new WinterOrderDtos.PlaceRequest(true);
     }
 
+    private static WinterOrderDtos.ShippingRequest ship() {
+        return new WinterOrderDtos.ShippingRequest(" 김하늘 ", "010-1234 5678", "04524", "서울 중구 세종대로 110", " 3층 ", true);
+    }
+
+    private WinterOrderDtos.PlaceRequest premium(WinterOrderDtos.ShippingRequest shipping) {
+        return new WinterOrderDtos.PlaceRequest(true, null, null, null, null, "PREMIUM", childId, shipping);
+    }
+
+    private static String reject(Runnable call) {
+        ApiException error = assertThrows(ApiException.class, call::run);
+        assertEquals(ErrorCode.VALIDATION_FAILED, error.code());
+        return error.getMessage();
+    }
+
+    // ---------------------------------------------------------------- 프리미엄 배송지(195)
+
+    @Test
+    void placePremiumKeepsCleanedShipping() {
+        WinterOrderDtos.PlaceResult result = at(REGULAR_TIME).place(userId, premium(ship()));
+        WinterOrderDtos.ShippingInfo shipping = result.order().shipping();
+        assertEquals("김하늘", shipping.name());
+        assertEquals("01012345678", shipping.phone());
+        assertEquals("04524", shipping.zip());
+        assertEquals("서울 중구 세종대로 110", shipping.address());
+        assertEquals("3층", shipping.addressDetail());
+        assertNull(result.order().refundReason());
+        WinterOrder row = table.get(0);
+        assertEquals(REGULAR_TIME, row.getShipAgreedAt());
+        WinterOrderDtos.AdminItem item = WinterOrderService.adminView(row);
+        assertEquals("01012345678", item.shipping().phone());
+        assertNotNull(item.shippingAgreedAt());
+    }
+
+    @Test
+    void placePremiumWithoutDetailAddressIsFine() {
+        WinterOrderDtos.PlaceResult result = at(REGULAR_TIME).place(userId,
+                premium(new WinterOrderDtos.ShippingRequest("김하늘", "0212345678", "04524", "서울 중구", "  ", true)));
+        assertNull(result.order().shipping().addressDetail());
+        assertEquals("0212345678", result.order().shipping().phone());
+    }
+
+    @Test
+    void placePremiumRequiresShippingAndConsent() {
+        WinterOrderService service = at(REGULAR_TIME);
+        assertTrue(reject(() -> service.place(userId, premium(null))).contains("배송지"));
+        assertTrue(reject(() -> service.place(userId, premium(new WinterOrderDtos.ShippingRequest("김하늘",
+                "01012345678", "04524", "서울", null, null)))).contains("동의"));
+        assertTrue(reject(() -> service.place(userId, premium(new WinterOrderDtos.ShippingRequest("김하늘",
+                "01012345678", "04524", "서울", null, false)))).contains("동의"));
+        assertEquals("받는 분 이름을 적어 주세요.", reject(() -> service.place(userId, premium(
+                new WinterOrderDtos.ShippingRequest("  ", "01012345678", "04524", "서울", null, true)))));
+        assertEquals("주소를 적어 주세요.", reject(() -> service.place(userId, premium(
+                new WinterOrderDtos.ShippingRequest("김하늘", "01012345678", "04524", " ", null, true)))));
+        assertTrue(table.isEmpty());
+    }
+
+    @Test
+    void placePremiumRejectsBadPhoneZipAndLongText() {
+        WinterOrderService service = at(REGULAR_TIME);
+        for (String phone : List.of("010-12a4-5678", "01234567", "010123456789", "+821012345678")) {
+            assertEquals("연락처는 숫자 9~11자리로 적어 주세요.", reject(() -> service.place(userId, premium(
+                    new WinterOrderDtos.ShippingRequest("김하늘", phone, "04524", "서울", null, true)))), phone);
+        }
+        for (String zip : List.of("1234", "123456", "04 524", "abcde")) {
+            assertEquals("우편번호는 숫자 5자리예요.", reject(() -> service.place(userId, premium(
+                    new WinterOrderDtos.ShippingRequest("김하늘", "01012345678", zip, "서울", null, true)))), zip);
+        }
+        assertTrue(reject(() -> service.place(userId, premium(new WinterOrderDtos.ShippingRequest("가".repeat(41),
+                "01012345678", "04524", "서울", null, true)))).contains("40자"));
+        assertTrue(reject(() -> service.place(userId, premium(new WinterOrderDtos.ShippingRequest("김하늘",
+                "01012345678", "04524", "가".repeat(201), null, true)))).contains("200자"));
+        assertTrue(reject(() -> service.place(userId, premium(new WinterOrderDtos.ShippingRequest("김하늘",
+                "01012345678", "04524", "서울", "가".repeat(101), true)))).contains("100자"));
+        assertTrue(table.isEmpty());
+    }
+
+    @Test
+    void placeBasicIgnoresShipping() {
+        WinterOrderDtos.PlaceResult result = at(REGULAR_TIME).place(userId,
+                new WinterOrderDtos.PlaceRequest(true, null, null, null, null, "BASIC", null,
+                        new WinterOrderDtos.ShippingRequest("김하늘", "bad", "1", "서울", null, false)));
+        assertEquals("BASIC", result.order().product());
+        assertNull(result.order().shipping());
+        assertNull(table.get(0).getShipName());
+        assertNull(table.get(0).getShipAgreedAt());
+    }
+
+    @Test
+    void parentCanFixShippingUntilPaid() {
+        WinterOrderService service = at(REGULAR_TIME);
+        UUID id = service.place(userId, premium(ship())).order().id();
+        WinterOrderDtos.ShippingRequest moved =
+                new WinterOrderDtos.ShippingRequest("김바다", "01099998888", "06236", "서울 강남구 테헤란로 1", null, true);
+        assertEquals("김바다", service.updateShipping(userId, moved).order().shipping().name());
+
+        service.adminAct(id,
+                new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.CONFIRM, WinterOrderStatus.PENDING, null, null));
+        Instant later = REGULAR_TIME.plusSeconds(3600);
+        WinterOrderDtos.Mine paid = at(later).updateShipping(userId, ship());
+        assertEquals(WinterOrderStatus.PAID, paid.order().status());
+        assertEquals("01012345678", paid.order().shipping().phone());
+        assertEquals(later, table.get(0).getShipAgreedAt());
+    }
+
+    @Test
+    void shippingCanBeAddedLaterWhenAdminSwitchedToPremium() {
+        WinterOrderService service = at(REGULAR_TIME);
+        UUID id = service.place(userId, agreed()).order().id();
+        service.adminAct(id,
+                new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.CONFIRM, WinterOrderStatus.PENDING, null, null));
+        service.adminAct(id, new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.CHANGE_PRODUCT,
+                WinterOrderStatus.PAID, null, null, "PREMIUM"));
+        assertNull(service.mine(userId).order().shipping());
+        assertEquals("김하늘", service.updateShipping(userId, ship()).order().shipping().name());
+    }
+
+    @Test
+    void shippingUpdateIsBlockedForBasicRefundAndNoOrder() {
+        WinterOrderService service = at(REGULAR_TIME);
+        ApiException none = assertThrows(ApiException.class, () -> service.updateShipping(userId, ship()));
+        assertEquals(ErrorCode.WINTER_ORDER_STATE, none.code());
+
+        service.place(userId, agreed());
+        ApiException basic = assertThrows(ApiException.class, () -> service.updateShipping(userId, ship()));
+        assertEquals(ErrorCode.WINTER_ORDER_STATE, basic.code());
+        service.cancel(userId);
+
+        WinterOrderService next = at(REGULAR_TIME.plusSeconds(60));
+        UUID id = next.place(userId, premium(ship())).order().id();
+        next.adminAct(id,
+                new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.CONFIRM, WinterOrderStatus.PENDING, null, null));
+        next.requestRefund(userId);
+        ApiException refunding = assertThrows(ApiException.class, () -> next.updateShipping(userId, ship()));
+        assertEquals(ErrorCode.WINTER_ORDER_STATE, refunding.code());
+    }
+
+    @Test
+    void shippingUpdateIsBlockedOnCanceledAndOverdueOrders() {
+        WinterOrderService service = at(REGULAR_TIME);
+        service.place(userId, premium(ship()));
+        Instant overdue = REGULAR_TIME.plusSeconds(25 * 3600);
+        assertEquals(ErrorCode.WINTER_ORDER_STATE,
+                assertThrows(ApiException.class, () -> at(overdue).updateShipping(userId, ship())).code());
+        service.cancel(userId);
+        assertEquals(ErrorCode.WINTER_ORDER_STATE,
+                assertThrows(ApiException.class, () -> service.updateShipping(userId, ship())).code());
+    }
+
+    @Test
+    void shippingUpdateValidatesLikeOrdering() {
+        WinterOrderService service = at(REGULAR_TIME);
+        service.place(userId, premium(ship()));
+        assertTrue(reject(() -> service.updateShipping(userId, null)).contains("배송지"));
+        assertTrue(reject(() -> service.updateShipping(userId, new WinterOrderDtos.ShippingRequest("김하늘",
+                "01012345678", "04524", "서울", null, false))).contains("동의"));
+        assertEquals("01012345678", table.get(0).getShipPhone());
+    }
+
+    // ---------------------------------------------------------------- 환불 사유(195)
+
+    private WinterOrderService paidService() {
+        WinterOrderService service = at(REGULAR_TIME);
+        UUID id = service.place(userId, agreed()).order().id();
+        service.adminAct(id,
+                new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.CONFIRM, WinterOrderStatus.PENDING, null, null));
+        return service;
+    }
+
+    @Test
+    void refundKeepsTheChosenReason() {
+        WinterOrderDtos.Mine mine = paidService().requestRefund(userId, new WinterOrderDtos.RefundRequest(" hard_to_use "));
+        assertEquals(WinterOrderStatus.REFUND_REQUESTED, mine.order().status());
+        assertEquals("HARD_TO_USE", mine.order().refundReason());
+        assertEquals("HARD_TO_USE", WinterOrderService.adminView(table.get(0)).refundReason());
+    }
+
+    @Test
+    void refundWithoutBodyStillWorks() {
+        WinterOrderService service = paidService();
+        WinterOrderDtos.Mine mine = service.requestRefund(userId, null);
+        assertEquals(WinterOrderStatus.REFUND_REQUESTED, mine.order().status());
+        assertNull(mine.order().refundReason());
+        // 사유 없이 요청한 뒤 다시 사유를 보내면 채운다. 이미 있으면 바꾸지 않는다.
+        assertEquals("SCHEDULE", service.requestRefund(userId, new WinterOrderDtos.RefundRequest("SCHEDULE"))
+                .order().refundReason());
+        assertEquals("SCHEDULE", service.requestRefund(userId, new WinterOrderDtos.RefundRequest("OTHER"))
+                .order().refundReason());
+    }
+
+    @Test
+    void refundRejectsUnknownReasonBeforeTouchingTheOrder() {
+        WinterOrderService service = paidService();
+        assertEquals("환불 사유를 목록에서 골라 주세요.",
+                reject(() -> service.requestRefund(userId, new WinterOrderDtos.RefundRequest("TOO_EXPENSIVE"))));
+        assertEquals(WinterOrderStatus.PAID, table.get(0).getStatus());
+        assertNull(WinterOrderService.refundReason("  "));
+    }
+
     @Test
     void placeKeepsFlyerUtmOnTheOrder() {
         at(REGULAR_TIME).place(userId, new WinterOrderDtos.PlaceRequest(true, null, " Flyer ", "offline",
@@ -168,7 +366,7 @@ class WinterOrderServiceTest {
     void placePremiumChargesPremiumPrice() {
         preregistered();
         WinterOrderDtos.PlaceResult result = at(REGULAR_TIME).place(userId,
-                new WinterOrderDtos.PlaceRequest(true, null, null, null, null, "premium", childId));
+                new WinterOrderDtos.PlaceRequest(true, null, null, null, null, "premium", childId, ship()));
         assertEquals("PREMIUM", result.order().product());
         assertEquals(childId, result.order().bookChildId());
         assertEquals("하늘", result.order().bookChildName());
@@ -183,7 +381,7 @@ class WinterOrderServiceTest {
     void placePremiumWithoutPreregStillGetsTheDiscount() {
         // 1기는 판매 기간 내내 누구나 할인가다(2026-12-28 결정).
         WinterOrderDtos.PlaceResult result = at(REGULAR_TIME).place(userId,
-                new WinterOrderDtos.PlaceRequest(true, null, null, null, null, "PREMIUM", childId));
+                new WinterOrderDtos.PlaceRequest(true, null, null, null, null, "PREMIUM", childId, ship()));
         assertEquals(49900, result.order().amount());
         assertEquals(10000, result.order().discount());
         assertNull(table.get(0).getPreregId());

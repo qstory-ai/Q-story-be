@@ -59,6 +59,17 @@ public class WinterOrderService {
     static final int MAX_TEXT = 100;
     static final int ADMIN_PAGE_SIZE = 50;
     static final String PARENT_ONLY = "그림책 모험대는 보호자 계정에서 구매할 수 있어요.";
+    static final int MAX_SHIP_NAME = 40;
+    static final int MAX_SHIP_ADDRESS = 200;
+    static final int MAX_SHIP_ADDRESS_DETAIL = 100;
+    /** 환불 요청 사유(195). DB check와 같다. */
+    static final List<String> REFUND_REASONS = List.of("SCHEDULE", "NOT_INTERESTED", "HARD_TO_USE", "OTHER");
+    /** 배송지를 적거나 고칠 수 있는 상태. 환불 요청 뒤에는 막는다. */
+    static final java.util.Set<WinterOrderStatus> SHIPPING_EDITABLE =
+            java.util.Set.of(WinterOrderStatus.PENDING, WinterOrderStatus.CHECKING, WinterOrderStatus.PAID);
+
+    /** 다듬은 배송지. phone은 숫자만, addressDetail은 없으면 null이다. */
+    record Shipping(String name, String phone, String zip, String address, String addressDetail) {}
 
     public record Settings(Instant opensAt, Instant closesAt, Instant encoreFrom, LocalDate regularStartsOn,
                            LocalDate regularEndsOn, LocalDate encoreStartsOn, LocalDate encoreEndsOn, int listPrice,
@@ -162,6 +173,7 @@ public class WinterOrderService {
         }
         String product = product(request.product());
         Child bookChild = bookChild(user, product, request.childId());
+        Shipping shipping = PREMIUM.equals(product) ? shipping(request.shipping()) : null;
         WinterOrderDtos.Quote quote = quote(user, now, product);
         UUID preregId = quote.preregApplied() ? preregId(user.getId()) : null;
         WinterOrder[] created = new WinterOrder[1];
@@ -182,6 +194,7 @@ public class WinterOrderService {
                     }
                 }
                 WinterOrder row = newOrder(user, quote, product, preregId, bookChild, request, now);
+                if (shipping != null) applyShipping(row, shipping, now);
                 repository.saveAndFlush(row);
                 created[0] = row;
                 return new WinterOrderDtos.PlaceResult(true, view(row), bank());
@@ -247,20 +260,60 @@ public class WinterOrderService {
         return mine(order, now);
     }
 
-    /** 환불 요청(RFD-01). 이용권은 환불이 끝날 때까지 열려 있다. */
+    /** 환불 요청(RFD-01). 이용권은 환불이 끝날 때까지 열려 있다. 본문이 없던 예전 화면과 같이 쓴다. */
     public WinterOrderDtos.Mine requestRefund(UUID userId) {
+        return requestRefund(userId, null);
+    }
+
+    /**
+     * 환불 요청(RFD-01). reason은 고른 사유이고 없어도 된다. 모르는 사유면 400이다.
+     * 이미 환불을 요청한 주문이면 그대로 돌려준다. 그때 사유가 비어 있었으면 이번 사유를 채운다.
+     */
+    public WinterOrderDtos.Mine requestRefund(UUID userId, WinterOrderDtos.RefundRequest request) {
         AppUser user = requireParent(userId);
+        String reason = refundReason(request == null ? null : request.reason());
         Instant now = clock.instant();
         WinterOrder order = tx.execute(status -> {
             WinterOrder row = lockLatest(user.getId());
             if (row == null) throw state("환불을 요청할 주문이 없어요.");
-            if (row.getStatus() == WinterOrderStatus.REFUND_REQUESTED) return row;
+            if (row.getStatus() == WinterOrderStatus.REFUND_REQUESTED) {
+                if (reason != null && row.getRefundReason() == null) {
+                    row.setRefundReason(reason);
+                    row.setUpdatedAt(now);
+                    repository.save(row);
+                }
+                return row;
+            }
             if (row.getStatus() != WinterOrderStatus.PAID) throw state("환불을 요청할 주문이 없어요.");
             row.setStatus(WinterOrderStatus.REFUND_REQUESTED);
             row.setRefundRequestedAt(now);
+            row.setRefundReason(reason);
             row.setUpdatedAt(now);
             repository.save(row);
-            log.info("winter-order.refund-requested id={}", row.getId());
+            log.info("winter-order.refund-requested id={} reason={}", row.getId(), reason);
+            return row;
+        });
+        return mine(order, now);
+    }
+
+    /**
+     * 프리미엄 배송지를 적거나 고친다(195). 가장 최근 주문이 프리미엄이고 입금 대기, 확인 중, 결제 완료일 때만 된다.
+     * 동의 시각도 이때 다시 적는다.
+     */
+    public WinterOrderDtos.Mine updateShipping(UUID userId, WinterOrderDtos.ShippingRequest request) {
+        AppUser user = requireParent(userId);
+        Shipping shipping = shipping(request);
+        Instant now = clock.instant();
+        WinterOrder order = tx.execute(status -> {
+            WinterOrder row = lockLatest(user.getId());
+            if (row == null || !PREMIUM.equals(row.getProduct())) throw state("배송지를 적을 프리미엄 주문이 없어요.");
+            if (!SHIPPING_EDITABLE.contains(row.getStatus()) || overdue(row, now)) {
+                throw state("지금은 배송지를 바꿀 수 없어요. 고칠 곳이 있으면 문의해 주세요.");
+            }
+            applyShipping(row, shipping, now);
+            row.setUpdatedAt(now);
+            repository.saveAndFlush(row);
+            log.info("winter-order.shipping-updated id={}", row.getId());
             return row;
         });
         return mine(order, now);
@@ -528,6 +581,57 @@ public class WinterOrderService {
                 .orElseThrow(() -> invalid("이 계정에 등록된 아이가 아니에요. 아이를 다시 골라 주세요."));
     }
 
+    /**
+     * 프리미엄 배송지를 확인하고 다듬는다. 동의가 없거나 칸이 비었거나 형식이 틀리면 400이다.
+     * 연락처는 '-'와 공백을 빼고 숫자 9~11자리, 우편번호는 숫자 5자리다. 상세 주소는 없어도 된다.
+     */
+    static Shipping shipping(WinterOrderDtos.ShippingRequest request) {
+        if (request == null) throw invalid("프리미엄은 그림책을 받을 배송지를 적어 주세요.");
+        if (!Boolean.TRUE.equals(request.agreed())) throw invalid("배송지 개인정보 수집·이용에 동의해 주세요.");
+        String name = strip(request.name());
+        if (name == null) throw invalid("받는 분 이름을 적어 주세요.");
+        if (name.length() > MAX_SHIP_NAME) throw invalid("받는 분 이름은 40자까지 쓸 수 있어요.");
+        String rawPhone = strip(request.phone());
+        if (rawPhone == null) throw invalid("받는 분 연락처를 적어 주세요.");
+        String phone = rawPhone.replaceAll("[\\s-]", "");
+        if (!phone.matches("[0-9]{9,11}")) throw invalid("연락처는 숫자 9~11자리로 적어 주세요.");
+        String zip = strip(request.zip());
+        if (zip == null) throw invalid("우편번호를 적어 주세요.");
+        if (!zip.matches("[0-9]{5}")) throw invalid("우편번호는 숫자 5자리예요.");
+        String address = strip(request.address());
+        if (address == null) throw invalid("주소를 적어 주세요.");
+        if (address.length() > MAX_SHIP_ADDRESS) throw invalid("주소는 200자까지 쓸 수 있어요.");
+        String detail = strip(request.addressDetail());
+        if (detail != null && detail.length() > MAX_SHIP_ADDRESS_DETAIL) {
+            throw invalid("상세 주소는 100자까지 쓸 수 있어요.");
+        }
+        return new Shipping(name, phone, zip, address, detail);
+    }
+
+    private static void applyShipping(WinterOrder row, Shipping shipping, Instant now) {
+        row.setShipName(shipping.name());
+        row.setShipPhone(shipping.phone());
+        row.setShipZip(shipping.zip());
+        row.setShipAddress(shipping.address());
+        row.setShipAddressDetail(shipping.addressDetail());
+        row.setShipAgreedAt(now);
+    }
+
+    /** 환불 사유. 비면 null, 모르는 값은 400이다. 대소문자는 가리지 않는다. */
+    static String refundReason(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String value = raw.strip().toUpperCase(Locale.ROOT);
+        if (REFUND_REASONS.contains(value)) return value;
+        throw invalid("환불 사유를 목록에서 골라 주세요.");
+    }
+
+    /** 앞뒤 공백만 지운다. 비면 null. 길이는 자르지 않는다(넘으면 부르는 쪽에서 400). */
+    private static String strip(String raw) {
+        if (raw == null) return null;
+        String value = raw.strip();
+        return value.isEmpty() ? null : value;
+    }
+
     static String product(String raw) {
         if (raw == null || raw.isBlank()) return PRODUCT;
         String value = raw.strip().toUpperCase(Locale.ROOT);
@@ -668,7 +772,15 @@ public class WinterOrderService {
         return new WinterOrderDtos.Order(o.getId(), o.getOrderNo(), o.getStatus(), o.getProduct(), o.getListPrice(),
                 o.getDiscount(), o.getAmount(), o.getCohort(), o.getAccessStartsOn(), o.getAccessEndsOn(),
                 o.getAccountEmail(), kst(o.getDepositDeadlineAt()), kst(o.getCreatedAt()), kst(o.getPaidAt()),
-                kst(o.getRefundRequestedAt()), o.getBookChildId(), o.getBookChildName());
+                kst(o.getRefundRequestedAt()), o.getBookChildId(), o.getBookChildName(), shippingView(o),
+                o.getRefundReason());
+    }
+
+    /** 배송지가 없으면 null이다. 기본형과 관리자 부여 주문, 배송지를 아직 안 적은 주문이 그렇다. */
+    static WinterOrderDtos.ShippingInfo shippingView(WinterOrder o) {
+        if (o.getShipName() == null && o.getShipAddress() == null) return null;
+        return new WinterOrderDtos.ShippingInfo(o.getShipName(), o.getShipPhone(), o.getShipZip(), o.getShipAddress(),
+                o.getShipAddressDetail());
     }
 
     static WinterOrderDtos.AdminItem adminView(WinterOrder o) {
@@ -676,6 +788,7 @@ public class WinterOrderService {
                 o.getDiscount(), o.getCohort(), o.getAccessStartsOn(), o.getAccessEndsOn(), kst(o.getCreatedAt()),
                 kst(o.getDepositDeadlineAt()), o.getDepositorName(), o.getDepositedAtText(), o.getDepositedAmountText(),
                 kst(o.getPaidAt()), kst(o.getRefundRequestedAt()), o.getAdminNote(), o.getEntryFrom(), o.getUtmSource(),
-                o.getUtmMedium(), o.getUtmCampaign(), o.getProduct(), o.getBookChildId(), o.getBookChildName());
+                o.getUtmMedium(), o.getUtmCampaign(), o.getProduct(), o.getBookChildId(), o.getBookChildName(),
+                shippingView(o), kst(o.getShipAgreedAt()), o.getRefundReason());
     }
 }
