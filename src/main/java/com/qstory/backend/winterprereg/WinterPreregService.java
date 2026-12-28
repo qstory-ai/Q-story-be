@@ -72,7 +72,7 @@ public class WinterPreregService {
             EmailVerificationService verification, EmailVerificationMailer mailer, PlatformTransactionManager txManager,
             @Qualifier("accountMailExecutor") Executor mailExecutor,
             @Value("${qstory.winter-prereg.opens-at:2026-12-28T00:00:00+09:00}") String opensAt,
-            @Value("${qstory.winter-prereg.closes-at:2027-01-04T00:00:00+09:00}") String closesAt) {
+            @Value("${qstory.winter-prereg.closes-at:2027-01-12T00:00:00+09:00}") String closesAt) {
         this(repository, users, verification, mailer, txManager, mailExecutor, opensAt, closesAt, Clock.systemUTC());
     }
 
