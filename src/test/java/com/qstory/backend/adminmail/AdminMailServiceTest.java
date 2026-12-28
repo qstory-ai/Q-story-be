@@ -58,6 +58,18 @@ class AdminMailServiceTest {
     }
 
     @Test
+    void audienceCountsWinterPreregOptIns() {
+        when(access.requireManager()).thenReturn(manager);
+        when(repository.recipients(MailAudience.MARKETING)).thenReturn(TWO.subList(0, 1));
+        when(repository.recipients(MailAudience.ALL)).thenReturn(TWO);
+        when(repository.recipients(MailAudience.WINTER_PREREG_PURCHASE)).thenReturn(TWO);
+        var audience = service.audience();
+        assertThat(audience.marketing()).isEqualTo(1);
+        assertThat(audience.all()).isEqualTo(2);
+        assertThat(audience.winterPrereg()).isEqualTo(2);
+    }
+
+    @Test
     void campaignRefusesWhenCountChanged() {
         when(access.requireManager()).thenReturn(manager);
         when(sender.available()).thenReturn(true);
