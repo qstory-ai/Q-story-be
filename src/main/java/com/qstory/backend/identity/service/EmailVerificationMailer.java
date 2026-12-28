@@ -19,7 +19,7 @@ import org.springframework.stereotype.Component;
  * SES_CONFIGURATION_SET이 있으면 헤더로 붙여 반송·수신 거부가 같은 구성 세트로 집계되게 한다.
  * 제목과 본문은 관리자 화면에서 고친 문구를 쓴다(SystemMailTemplates). 저장한 문구가 없으면 SystemMail의 기본 문구다.
  * 인증번호 메일 두 가지와 사전신청 완료 메일은 피그마 시안대로 만든 HTML(SystemMailHtml)을 함께 보낸다.
- * 이때 관리자 문구는 제목과 글자 본문(HTML을 못 보는 메일 앱용)에만 쓰인다.
+ * 이 셋은 관리자가 칸별로 고친 문구(SystemMailSlots)가 HTML과 글자 본문에 같이 들어간다.
  */
 @Component
 public class EmailVerificationMailer {
@@ -51,29 +51,25 @@ public class EmailVerificationMailer {
 
     /** 보내기에 실패하면 예외를 그대로 던진다 - 호출한 쪽이 사용자에게 다시 시도하라고 알린다. */
     public void send(String to, String code, long validMinutes) throws Exception {
-        SystemMail.Text mail = templates.render(SystemMail.EMAIL_VERIFICATION,
-                Map.of("코드", code, "분", String.valueOf(validMinutes)));
-        sendHtml(to, mail.subject(), mail.body(), SystemMailHtml.code(SystemMailHtml.CodeKind.SIGNUP, code, validMinutes));
+        sendHtml(to, templates.renderHtml(SystemMail.EMAIL_VERIFICATION,
+                Map.of("코드", code, "분", String.valueOf(validMinutes)), null, false));
     }
 
     /** 겨울방학 사전신청 비회원 인증 코드(187). 실패하면 예외를 던진다. */
     public void sendWinterPreregCode(String to, String code, long validMinutes) throws Exception {
-        SystemMail.Text mail = templates.render(SystemMail.WINTER_PREREG_CODE,
-                Map.of("코드", code, "분", String.valueOf(validMinutes)));
-        sendHtml(to, mail.subject(), mail.body(), SystemMailHtml.code(SystemMailHtml.CodeKind.WINTER_PREREG, code, validMinutes));
+        sendHtml(to, templates.renderHtml(SystemMail.WINTER_PREREG_CODE,
+                Map.of("코드", code, "분", String.valueOf(validMinutes)), null, false));
     }
 
     /**
      * 겨울방학 사전신청 확인 메일(187). 광고가 아닌 신청 내역 안내다. 실패하면 예외를 던진다.
      * {링크}는 QSTORY_WEB_BASE_URL/winter?view=me(신청 내역 화면)다. 비밀번호 재설정 링크와 같은 주소 설정을 쓴다.
-     * product는 신청할 때 고른 상품(BASIC, PREMIUM, UNDECIDED, 없으면 null)이다. HTML의 할인가 줄에만 쓰인다.
+     * product는 신청할 때 고른 상품(BASIC, PREMIUM, UNDECIDED, 없으면 null)이다. 할인가 줄에만 쓰인다.
      */
     public void sendWinterPreregConfirmed(String to, String product, boolean purchaseMailOptIn) throws Exception {
-        SystemMail.Text mail = templates.render(SystemMail.WINTER_PREREG_CONFIRMED,
+        sendHtml(to, templates.renderHtml(SystemMail.WINTER_PREREG_CONFIRMED,
                 Map.of("이메일", to, "구매안내", purchaseMailOptIn ? "받기로 하셨어요" : "받지 않기로 하셨어요",
-                        "링크", winterPreregLink()));
-        sendHtml(to, mail.subject(), mail.body(),
-                SystemMailHtml.preregConfirmed(to, product, purchaseMailOptIn, winterPreregLink()));
+                        "링크", winterPreregLink()), product, purchaseMailOptIn));
     }
 
     String winterPreregLink() {
@@ -100,8 +96,13 @@ public class EmailVerificationMailer {
         sender.send(message);
     }
 
+    /** 글자 본문과 HTML을 함께 보낸다. 관리자 화면 시험 메일도 이것을 쓴다. */
+    public void sendHtml(String to, SystemMailTemplates.HtmlMail mail) throws Exception {
+        sendHtml(to, mail.text().subject(), mail.text().body(), mail.html());
+    }
+
     /** 글자 본문과 HTML을 함께 보낸다(multipart/alternative). 그림은 cid로 붙인다. */
-    void sendHtml(String to, String subject, String text, SystemMailHtml.Rendered html) throws Exception {
+    public void sendHtml(String to, String subject, String text, SystemMailHtml.Rendered html) throws Exception {
         JavaMailSender sender = mailSender.getObject();
         MimeMessage message = sender.createMimeMessage();
         MimeMessageHelper helper = new MimeMessageHelper(message, MimeMessageHelper.MULTIPART_MODE_MIXED_RELATED, "UTF-8");
