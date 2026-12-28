@@ -75,6 +75,24 @@ class SystemMailHtmlTest {
     }
 
     @Test
+    void passwordResetReusesTheCodeLayoutWithAButton() {
+        SystemMail k = SystemMail.PASSWORD_RESET;
+        String link = "https://q.test/reset-password?token=a+b&x=\"1\"";
+        SystemMailHtml.Rendered r = SystemMailHtml.render(k, Map.of(), Map.of("링크", link, "분", "30"), null, false);
+        String escaped = "https://q.test/reset-password?token=a+b&amp;x=&quot;1&quot;";
+        assertThat(r.html()).contains("cid:system-logo").contains("Q-Story 비밀번호<br>재설정 안내예요")
+                .contains("<a href=\"" + escaped + "\"").contains(">새 비밀번호 정하기</a>")
+                .contains("링크는 30분 동안 한 번만 쓸 수 있어요").contains("붙여 넣어 주세요.<br>" + escaped)
+                .contains("background:" + SystemMailHtml.CODE_BG).doesNotContain("x=\"1\"")
+                .doesNotContainPattern("\\{[^{}\\s]{1,10}}");
+        assertThat(r.inline()).containsOnlyKeys("system-logo");
+
+        // 버튼 글자만 고쳐도 주소는 그대로 버튼에 남는다.
+        assertThat(SystemMailHtml.render(k, Map.of("button", "바꾸러 가기"), Map.of("링크", "https://q.test/r", "분", "30"), null, false).html())
+                .contains("<a href=\"https://q.test/r\"").contains(">바꾸러 가기</a>");
+    }
+
+    @Test
     void orderPaidShowsTheOrderAndHidesAnEmptyDiscount() {
         SystemMail k = SystemMail.WINTER_ORDER_PAID;
         SystemMailHtml.Rendered r = SystemMailHtml.render(k, SystemMailSlots.defaults(k), k.samples(), null, false);

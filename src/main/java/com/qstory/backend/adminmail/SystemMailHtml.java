@@ -52,6 +52,7 @@ public final class SystemMailHtml {
         Map<String, String> s = SystemMailSlots.merge(kind, slots);
         return switch (kind) {
             case EMAIL_VERIFICATION, WINTER_PREREG_CODE -> code(kind, s, values);
+            case PASSWORD_RESET -> passwordReset(kind, s, values);
             case WINTER_PREREG_CONFIRMED -> preregConfirmed(kind, s, values, product, purchaseMailOptIn);
             case WINTER_ORDER_PAID -> orderPaid(kind, s, values);
             default -> throw new IllegalArgumentException("no html for " + kind.key());
@@ -61,6 +62,36 @@ public final class SystemMailHtml {
     /** MAIL-06A·06B. */
     private static Rendered code(SystemMail kind, Map<String, String> s, Map<String, String> v) {
         Slot slot = new Slot(kind, s, v);
+        String box = "<div style=\"font-size:64px;line-height:76px;font-weight:700;color:" + BRAND
+                + ";letter-spacing:6px;font-family:" + FONT + "\">" + slot.html("code") + "</div>"
+                + "<div style=\"margin-top:8px;font-size:16px;line-height:24px;font-weight:500;color:" + NAVY + "\">"
+                + slot.html("validity") + "</div>";
+        return boxed(slot, box, "");
+    }
+
+    /**
+     * 비밀번호 재설정. 가입 인증번호 메일(MAIL-06A) 틀을 그대로 쓰고 번호 자리에 보라 버튼을 둔다.
+     * 버튼 주소는 {링크} 값이라 관리자가 칸을 고쳐도 빠지지 않는다. 상자 아래 fallback 칸에 주소를 글로도 둔다.
+     */
+    private static Rendered passwordReset(SystemMail kind, Map<String, String> s, Map<String, String> v) {
+        Slot slot = new Slot(kind, s, v);
+        String href = esc(v.getOrDefault("링크", ""));
+        // 버튼 표는 글자 폭만큼만. table()은 width 100%라 따로 쓴다.
+        String box = "<table role=\"presentation\" align=\"center\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin:0 auto\">"
+                + "<tr><td align=\"center\" bgcolor=\"" + BRAND + "\" style=\"background:" + BRAND + ";border-radius:999px\">"
+                + "<a href=\"" + href + "\" target=\"_blank\" style=\"display:inline-block;padding:18px 44px;font-size:22px;"
+                + "line-height:30px;font-weight:700;color:#ffffff;text-decoration:none;border-radius:999px;font-family:" + FONT + "\">"
+                + slot.html("button") + "</a></td></tr></table>"
+                + "<div style=\"margin-top:16px;font-size:16px;line-height:24px;font-weight:500;color:" + NAVY + "\">"
+                + slot.html("validity") + "</div>";
+        String fallback = "<div style=\"height:24px;line-height:24px;font-size:0\">&nbsp;</div>"
+                + "<p style=\"margin:0;font-size:14px;line-height:22px;color:" + MUTED + ";word-break:break-all\">"
+                + slot.html("fallback") + "</p>";
+        return boxed(slot, box, fallback);
+    }
+
+    /** 인증번호·재설정 메일 공통 틀. 로고, 머리말, 안내 문장, 하늘색 상자(box), 상자 아래 덧붙임(afterBox), 주의 문구, 맺음말. */
+    private static Rendered boxed(Slot slot, String box, String afterBox) {
         StringBuilder h = open(slot.plain("title"), slot.plain("preheader"));
         h.append("<tr><td class=\"sm-px\" style=\"padding:44px 48px 40px\">")
                 .append(img("logo", "Q-Story", 144, 53, "margin:0"))
@@ -71,11 +102,8 @@ public final class SystemMailHtml {
                 .append(slot.html("guide")).append("</p>")
                 .append("<div style=\"height:40px;line-height:40px;font-size:0\">&nbsp;</div>")
                 .append(table("", "<tr><td align=\"center\" bgcolor=\"" + CODE_BG + "\" style=\"background:" + CODE_BG
-                        + ";border-radius:24px;padding:36px 16px 32px;text-align:center\">"
-                        + "<div style=\"font-size:64px;line-height:76px;font-weight:700;color:" + BRAND
-                        + ";letter-spacing:6px;font-family:" + FONT + "\">" + slot.html("code") + "</div>"
-                        + "<div style=\"margin-top:8px;font-size:16px;line-height:24px;font-weight:500;color:" + NAVY + "\">"
-                        + slot.html("validity") + "</div></td></tr>"))
+                        + ";border-radius:24px;padding:36px 16px 32px;text-align:center\">" + box + "</td></tr>"))
+                .append(afterBox)
                 .append("<div style=\"height:40px;line-height:40px;font-size:0\">&nbsp;</div>")
                 .append("<p style=\"margin:0;font-size:16px;line-height:26px;color:").append(TEXT).append("\">")
                 .append(slot.html("notice")).append("</p>")
