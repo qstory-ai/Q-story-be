@@ -20,6 +20,9 @@ public interface WinterOrderRepository extends JpaRepository<WinterOrder, UUID> 
     Optional<WinterOrder> findFirstByEventCodeAndUserIdAndStatusIn(String eventCode, UUID userId,
             Collection<WinterOrderStatus> statuses);
 
+    /** 관리자 사전신청 목록에서 신청마다 이어진 주문을 찾을 때 쓴다. */
+    List<WinterOrder> findByEventCode(String eventCode);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from WinterOrder o where o.id = :id")
     Optional<WinterOrder> lockById(@Param("id") UUID id);
