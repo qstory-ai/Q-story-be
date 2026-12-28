@@ -50,8 +50,12 @@ class SystemMailAdminServiceTest {
         assertThat(code.slots().get(1).multiline()).isTrue();
         assertThat(code.slots().get(1).value()).isEqualTo(code.slots().get(1).defaultValue());
         var reset = items.stream().filter(i -> i.key().equals(SystemMail.PASSWORD_RESET.key())).findFirst().orElseThrow();
-        assertThat(reset.html()).isFalse();
-        assertThat(reset.slots()).isEmpty();
+        assertThat(reset.html()).isTrue();
+        assertThat(reset.slots()).extracting(SystemMailAdminService.SlotItem::name)
+                .containsExactly("preheader", "title", "guide", "button", "validity", "fallback", "notice", "footer");
+        var article = items.stream().filter(i -> i.key().equals(SystemMail.REPORTER_ARTICLE.key())).findFirst().orElseThrow();
+        assertThat(article.html()).isFalse();
+        assertThat(article.slots()).isEmpty();
     }
 
     @Test
@@ -70,8 +74,11 @@ class SystemMailAdminServiceTest {
                 .isInstanceOf(ApiException.class).hasMessageContaining("{코드}");
         verify(repository, never()).saveDesignedTemplate(any(), any(), any(), eq(true), any());
 
-        service.save(SystemMail.PASSWORD_RESET.key(), "재설정", "{링크}", null);
-        verify(repository).saveTemplate(SystemMail.PASSWORD_RESET.key(), "재설정", "{링크}", true, null, null, manager.getId());
+        assertThatThrownBy(() -> service.save(SystemMail.PASSWORD_RESET.key(), "재설정", null, Map.of("fallback", "주소 없음")))
+                .isInstanceOf(ApiException.class).hasMessageContaining("{링크}");
+
+        service.save(SystemMail.REPORTER_ARTICLE.key(), "기사", "{기자} 기사", null);
+        verify(repository).saveTemplate(SystemMail.REPORTER_ARTICLE.key(), "기사", "{기자} 기사", true, null, null, manager.getId());
     }
 
     @Test
@@ -84,9 +91,15 @@ class SystemMailAdminServiceTest {
         var bad = service.preview(SystemMail.WINTER_PREREG_CONFIRMED.key(), "제목", null, Map.of("thanks", ""));
         assertThat(bad.problem()).contains("인사 제목");
 
-        var text = service.preview(SystemMail.PASSWORD_RESET.key(), "재설정", "{링크}", null);
+        var reset = service.preview(SystemMail.PASSWORD_RESET.key(), "재설정", null, Map.of("button", "비밀번호 바꾸기"));
+        assertThat(reset.problem()).isNull();
+        assertThat(reset.html()).contains(">비밀번호 바꾸기<").contains("href=\"https://demo.qstory.ai.kr/reset-password?token=example\"")
+                .doesNotContain("cid:");
+        assertThat(reset.text()).contains("https://demo.qstory.ai.kr/reset-password");
+
+        var text = service.preview(SystemMail.REPORTER_ARTICLE.key(), "기사", "{기자} 기사", null);
         assertThat(text.html()).isNull();
-        assertThat(text.text()).contains("https://demo.qstory.ai.kr/reset-password");
+        assertThat(text.text()).contains("서윤 기자 기사");
     }
 
     @Test

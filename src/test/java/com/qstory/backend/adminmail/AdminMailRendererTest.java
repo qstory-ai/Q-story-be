@@ -43,4 +43,12 @@ class AdminMailRendererTest {
                 .contains("<a href=\"https://qstory.ai.kr/a?b=1&amp;c=2\"");
         assertThat(mail.html().split("<p ").length - 1).isEqualTo(2);
     }
+    @Test
+    void winterPreregMailIsAdWithOwnFooter() {
+        var mail = AdminMailRenderer.render(MailAudience.WINTER_PREREG_PURCHASE, "모험대 구매가 열렸어요", "{이름}님 안녕하세요", null, false);
+        assertThat(mail.subject()).isEqualTo("(광고) 모험대 구매가 열렸어요");
+        assertThat(mail.text()).startsWith("회원님 안녕하세요").contains("1월 4일 구매 안내 받기(광고성 정보 수신)")
+                .doesNotContain("마케팅 알림").doesNotContain("서비스 안내 메일");
+        assertThat(mail.html()).contains("수신 거부를 알려 주세요");
+    }
 }
