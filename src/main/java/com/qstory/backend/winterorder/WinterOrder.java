@@ -51,6 +51,13 @@ public class WinterOrder {
     @Column(name = "prereg_id")
     private UUID preregId;
 
+    /** 프리미엄 실물책을 만들 아이(194). 이름은 주문할 때 이름을 그대로 남긴다. 기본형이면 null이다. */
+    @Column(name = "book_child_id")
+    private UUID bookChildId;
+
+    @Column(name = "book_child_name", columnDefinition = "text")
+    private String bookChildName;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, columnDefinition = "text")
     private WinterCohort cohort;

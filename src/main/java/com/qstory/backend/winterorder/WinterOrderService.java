@@ -5,6 +5,8 @@ import com.qstory.backend.common.error.ErrorCode;
 import com.qstory.backend.identity.Role;
 import com.qstory.backend.identity.entity.AppUser;
 import com.qstory.backend.identity.repository.AppUserRepository;
+import com.qstory.backend.parent.child.entity.Child;
+import com.qstory.backend.parent.child.repository.ChildRepository;
 import com.qstory.backend.identity.service.QaAccessService;
 import com.qstory.backend.winterprereg.WinterPreregDtos;
 import com.qstory.backend.winterprereg.WinterPreregService;
@@ -78,6 +80,7 @@ public class WinterOrderService {
 
     private final WinterOrderRepository repository;
     private final AppUserRepository users;
+    private final ChildRepository children;
     private final WinterPreregService prereg;
     private final QaAccessService access;
     private final WinterOrderMailer mailer;
@@ -87,7 +90,8 @@ public class WinterOrderService {
     private final Clock clock;
 
     @Autowired
-    public WinterOrderService(WinterOrderRepository repository, AppUserRepository users, WinterPreregService prereg,
+    public WinterOrderService(WinterOrderRepository repository, AppUserRepository users, ChildRepository children,
+            WinterPreregService prereg,
             QaAccessService access, WinterOrderMailer mailer, WinterAdventureService adventure,
             PlatformTransactionManager txManager,
             @Value("${qstory.winter-order.opens-at:2027-01-04T00:00:00+09:00}") String opensAt,
@@ -105,7 +109,7 @@ public class WinterOrderService {
             @Value("${qstory.winter-order.bank-holder:}") String bankHolder,
             @Value("${qstory.winter-order.premium-list-price:59900}") int premiumListPrice,
             @Value("${qstory.winter-order.premium-prereg-discount:10000}") int premiumPreregDiscount) {
-        this(repository, users, prereg, access, mailer, adventure, txManager, new Settings(
+        this(repository, users, children, prereg, access, mailer, adventure, txManager, new Settings(
                 OffsetDateTime.parse(opensAt.trim()).toInstant(), OffsetDateTime.parse(closesAt.trim()).toInstant(),
                 OffsetDateTime.parse(encoreFrom.trim()).toInstant(), LocalDate.parse(regularStartsOn.trim()),
                 LocalDate.parse(regularEndsOn.trim()), LocalDate.parse(encoreStartsOn.trim()),
@@ -114,12 +118,14 @@ public class WinterOrderService {
                 Clock.systemUTC());
     }
 
-    WinterOrderService(WinterOrderRepository repository, AppUserRepository users, WinterPreregService prereg,
+    WinterOrderService(WinterOrderRepository repository, AppUserRepository users, ChildRepository children,
+            WinterPreregService prereg,
             QaAccessService access, WinterOrderMailer mailer, WinterAdventureService adventure,
             PlatformTransactionManager txManager, Settings settings, Clock clock) {
         this.adventure = adventure;
         this.repository = repository;
         this.users = users;
+        this.children = children;
         this.prereg = prereg;
         this.access = access;
         this.mailer = mailer;
@@ -155,6 +161,7 @@ public class WinterOrderService {
             throw invalid("이용 기간과 금액, 취소·환불 규정을 확인해 주세요.");
         }
         String product = product(request.product());
+        Child bookChild = bookChild(user, product, request.childId());
         WinterOrderDtos.Quote quote = quote(user, now, product);
         UUID preregId = quote.preregApplied() ? preregId(user.getId()) : null;
         WinterOrder[] created = new WinterOrder[1];
@@ -174,7 +181,7 @@ public class WinterOrderService {
                         return new WinterOrderDtos.PlaceResult(false, view(existing), bank());
                     }
                 }
-                WinterOrder row = newOrder(user, quote, product, preregId, request, now);
+                WinterOrder row = newOrder(user, quote, product, preregId, bookChild, request, now);
                 repository.saveAndFlush(row);
                 created[0] = row;
                 return new WinterOrderDtos.PlaceResult(true, view(row), bank());
@@ -409,7 +416,7 @@ public class WinterOrderService {
                 log.info("winter-order.admin id={} action=CANCEL_FOR_GRANT from={} by={}", current.getId(),
                         WinterOrderStatus.PENDING, manager.getId());
             }
-            WinterOrder row = newOrder(user, quote, product, preregId, new WinterOrderDtos.PlaceRequest(true), now);
+            WinterOrder row = newOrder(user, quote, product, preregId, null, new WinterOrderDtos.PlaceRequest(true), now);
             LocalDate first = request.startsOn() != null ? request.startsOn()
                     : WinterAdventure.firstDay(LocalDate.ofInstant(now, KST), settings.regularStartsOn());
             row.setAccessStartsOn(first);
@@ -507,6 +514,17 @@ public class WinterOrderService {
     }
 
     /** 주문 본문의 상품. 비면 기본형, 모르는 값은 400이다. */
+    /**
+     * 프리미엄은 실물 그림책을 만들 아이 한 명을 꼭 고른다. 그 계정의 아이여야 한다.
+     * 기본형은 책이 없으니 보내온 값이 있어도 쓰지 않는다. 관리자 부여·상품 바꾸기는 아이 없이 둔다.
+     */
+    private Child bookChild(AppUser user, String product, UUID childId) {
+        if (!PREMIUM.equals(product)) return null;
+        if (childId == null) throw invalid("프리미엄은 그림책을 만들 아이를 한 명 골라 주세요.");
+        return children.findByIdAndParent_Id(childId, user.getId())
+                .orElseThrow(() -> invalid("이 계정에 등록된 아이가 아니에요. 아이를 다시 골라 주세요."));
+    }
+
     static String product(String raw) {
         if (raw == null || raw.isBlank()) return PRODUCT;
         String value = raw.strip().toUpperCase(Locale.ROOT);
@@ -538,7 +556,7 @@ public class WinterOrderService {
     }
 
     private WinterOrder newOrder(AppUser user, WinterOrderDtos.Quote quote, String product, UUID preregId,
-                                 WinterOrderDtos.PlaceRequest request, Instant now) {
+                                 Child bookChild, WinterOrderDtos.PlaceRequest request, Instant now) {
         WinterOrder row = new WinterOrder();
         row.setId(UUID.randomUUID());
         row.setOrderNo(String.format(Locale.ROOT, "W%04d", repository.nextOrderNo()));
@@ -550,6 +568,10 @@ public class WinterOrderService {
         row.setDiscount(quote.discount());
         row.setAmount(quote.amount());
         row.setPreregId(preregId);
+        if (bookChild != null) {
+            row.setBookChildId(bookChild.getId());
+            row.setBookChildName(bookChild.getName());
+        }
         row.setCohort(quote.cohort());
         row.setAccessStartsOn(quote.accessStartsOn());
         row.setAccessEndsOn(quote.accessEndsOn());
@@ -643,7 +665,7 @@ public class WinterOrderService {
         return new WinterOrderDtos.Order(o.getId(), o.getOrderNo(), o.getStatus(), o.getProduct(), o.getListPrice(),
                 o.getDiscount(), o.getAmount(), o.getCohort(), o.getAccessStartsOn(), o.getAccessEndsOn(),
                 o.getAccountEmail(), kst(o.getDepositDeadlineAt()), kst(o.getCreatedAt()), kst(o.getPaidAt()),
-                kst(o.getRefundRequestedAt()));
+                kst(o.getRefundRequestedAt()), o.getBookChildId(), o.getBookChildName());
     }
 
     static WinterOrderDtos.AdminItem adminView(WinterOrder o) {
@@ -651,6 +673,6 @@ public class WinterOrderService {
                 o.getDiscount(), o.getCohort(), o.getAccessStartsOn(), o.getAccessEndsOn(), kst(o.getCreatedAt()),
                 kst(o.getDepositDeadlineAt()), o.getDepositorName(), o.getDepositedAtText(), o.getDepositedAmountText(),
                 kst(o.getPaidAt()), kst(o.getRefundRequestedAt()), o.getAdminNote(), o.getEntryFrom(), o.getUtmSource(),
-                o.getUtmMedium(), o.getUtmCampaign(), o.getProduct());
+                o.getUtmMedium(), o.getUtmCampaign(), o.getProduct(), o.getBookChildId(), o.getBookChildName());
     }
 }

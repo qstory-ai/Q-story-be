@@ -20,6 +20,8 @@ import com.qstory.backend.identity.Role;
 import com.qstory.backend.identity.entity.AppUser;
 import com.qstory.backend.identity.repository.AppUserRepository;
 import com.qstory.backend.identity.service.QaAccessService;
+import com.qstory.backend.parent.child.entity.Child;
+import com.qstory.backend.parent.child.repository.ChildRepository;
 import com.qstory.backend.winterprereg.WinterPreregDtos;
 import com.qstory.backend.winterprereg.WinterPreregService;
 import java.time.Clock;
@@ -49,6 +51,8 @@ class WinterOrderServiceTest {
 
     private final WinterOrderRepository repo = mock(WinterOrderRepository.class);
     private final AppUserRepository users = mock(AppUserRepository.class);
+    private final ChildRepository children = mock(ChildRepository.class);
+    private final UUID childId = UUID.randomUUID();
     private final WinterPreregService prereg = mock(WinterPreregService.class);
     private final QaAccessService access = mock(QaAccessService.class);
     private final WinterOrderMailer mailer = mock(WinterOrderMailer.class);
@@ -72,12 +76,12 @@ class WinterOrderServiceTest {
     }
 
     private WinterOrderService at(Instant now) {
-        return new WinterOrderService(repo, users, prereg, access, mailer, adventureAt(now), txManager, settings("큐스토리은행"),
+        return new WinterOrderService(repo, users, children, prereg, access, mailer, adventureAt(now), txManager, settings("큐스토리은행"),
                 Clock.fixed(now, ZoneOffset.UTC));
     }
 
     private WinterOrderService noBankAt(Instant now) {
-        return new WinterOrderService(repo, users, prereg, access, mailer, adventureAt(now), txManager, settings(""),
+        return new WinterOrderService(repo, users, children, prereg, access, mailer, adventureAt(now), txManager, settings(""),
                 Clock.fixed(now, ZoneOffset.UTC));
     }
 
@@ -88,6 +92,10 @@ class WinterOrderServiceTest {
     @BeforeEach
     void setUp() {
         parent = AppUser.builder().id(userId).role(Role.PARENT).loginId("parent01").email("Parent@Example.com").build();
+        Child child = mock(Child.class);
+        when(child.getId()).thenReturn(childId);
+        when(child.getName()).thenReturn("하늘");
+        when(children.findByIdAndParent_Id(childId, userId)).thenReturn(Optional.of(child));
         when(users.findById(userId)).thenReturn(Optional.of(parent));
         AppUser manager = AppUser.builder().id(managerId).role(Role.TUTOR).loginId("manager").build();
         when(access.requireManager()).thenReturn(manager);
@@ -160,8 +168,11 @@ class WinterOrderServiceTest {
     void placePremiumChargesPremiumPrice() {
         preregistered();
         WinterOrderDtos.PlaceResult result = at(REGULAR_TIME).place(userId,
-                new WinterOrderDtos.PlaceRequest(true, null, null, null, null, "premium"));
+                new WinterOrderDtos.PlaceRequest(true, null, null, null, null, "premium", childId));
         assertEquals("PREMIUM", result.order().product());
+        assertEquals(childId, result.order().bookChildId());
+        assertEquals("하늘", result.order().bookChildName());
+        assertEquals("하늘", WinterOrderService.adminView(table.get(0)).bookChildName());
         assertEquals(59900, result.order().listPrice());
         assertEquals(10000, result.order().discount());
         assertEquals(49900, result.order().amount());
@@ -171,9 +182,34 @@ class WinterOrderServiceTest {
     @Test
     void placePremiumWithoutPreregChargesListPrice() {
         WinterOrderDtos.PlaceResult result = at(REGULAR_TIME).place(userId,
-                new WinterOrderDtos.PlaceRequest(true, null, null, null, null, "PREMIUM"));
+                new WinterOrderDtos.PlaceRequest(true, null, null, null, null, "PREMIUM", childId));
         assertEquals(59900, result.order().amount());
         assertEquals(0, result.order().discount());
+    }
+
+    @Test
+    void placePremiumRequiresBookChild() {
+        ApiException error = assertThrows(ApiException.class, () -> at(REGULAR_TIME).place(userId,
+                new WinterOrderDtos.PlaceRequest(true, null, null, null, null, "PREMIUM")));
+        assertTrue(error.getMessage().contains("아이"));
+        assertTrue(table.isEmpty());
+    }
+
+    @Test
+    void placePremiumRejectsChildOfAnotherAccount() {
+        UUID other = UUID.randomUUID();
+        assertThrows(ApiException.class, () -> at(REGULAR_TIME).place(userId,
+                new WinterOrderDtos.PlaceRequest(true, null, null, null, null, "PREMIUM", other)));
+        assertTrue(table.isEmpty());
+    }
+
+    @Test
+    void placeBasicIgnoresChild() {
+        WinterOrderDtos.PlaceResult result = at(REGULAR_TIME).place(userId,
+                new WinterOrderDtos.PlaceRequest(true, null, null, null, null, "BASIC", childId));
+        assertEquals("BASIC", result.order().product());
+        assertNull(result.order().bookChildId());
+        verify(children, never()).findByIdAndParent_Id(any(), any());
     }
 
     @Test
