@@ -72,7 +72,7 @@ class WelcomeMailRendererTest {
                 .contains("아이가 남긴 말로<br>대화를 이어 가요.").contains("“왜 멋진 종이 배를 타고<br>우리 집으로 가고 싶었어?”")
                 .contains("로봇 만들기").contains("꼬마 기자단").contains("동화작가")
                 .contains("이 메일에 편하게 답장해 주세요.").contains("Q-Story 대표 강지명 드림")
-                .contains("cid:welcome-hero").contains("cid:welcome-closing-top").contains("cid:welcome-footer-logo")
+                .contains("cid:welcome-hero").doesNotContain("cid:welcome-closing-top").contains("cid:welcome-footer-logo")
                 // #321 초안의 회원 전용 할인 홍보 문구는 어느 판에도 없다.
                 .doesNotContain("할인된 가격").doesNotContain("회원 전용 할인");
         assertThat(mail.text()).doesNotContain("**");
@@ -183,10 +183,10 @@ class WelcomeMailRendererTest {
                 "bgcolor=\"#ffe37a\"", "cid:welcome-openbook", "cid:welcome-library-books", "cid:welcome-report-chat", "cid:welcome-mom",
                 "cid:welcome-thumb-robot", "cid:welcome-thumb-reporter", "cid:welcome-thumb-author", "cid:welcome-playroom",
                 "cid:welcome-wave-sky", "bgcolor=\"#bfe4ff\"", "cid:welcome-winter-photo", "cid:welcome-week-top",
-                "cid:welcome-ticket-perf", "cid:welcome-village", "cid:welcome-closing-top", "보호자님의 이야기도",
+                "cid:welcome-ticket-perf", "cid:welcome-village", "보호자님의 이야기도",
                 "bgcolor=\"#7550d3\"", "cid:welcome-footer-logo", "광고 메일 수신 거부 / Unsubscribe");
         assertThat(render(Edition.BASIC).html()).containsSubsequence("cid:welcome-playroom", "cid:welcome-wave-white",
-                "cid:welcome-closing-top", "cid:welcome-footer-logo", "Q-Story 회원께 보내드리는 서비스 안내 메일이에요.");
+                "보호자님의 이야기도", "cid:welcome-footer-logo", "Q-Story 회원께 보내드리는 서비스 안내 메일이에요.");
     }
 
     @Test

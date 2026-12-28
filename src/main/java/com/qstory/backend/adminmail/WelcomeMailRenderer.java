@@ -101,7 +101,7 @@ public final class WelcomeMailRenderer {
                 "<div style=\"margin:0 0 24px;font-size:28px;line-height:38px;font-weight:800;color:" + INK
                         + ";letter-spacing:-0.4px;text-align:center\">" + inline(c.greetingTitle(), who, BRAND) + "</div>"
                         + x.greeting("intro", c.intro()));
-        String greeting = slotImg(c.greetingImage(), "greeting", "엄마는 쉬고 아이는 큐돌이와 그림책을 읽어요. 큐돌아, 로봇도 꿈을 꿔?", 520, 252, "border-radius:28px");
+        String greeting = slotImg(c.greetingImage(), "greeting", "소파에서 보호자와 아이가 태블릿으로 그림책을 함께 읽어요.", 520, 346, "border-radius:28px");
         if (!greeting.isEmpty()) cell(h, WHITE, "padding:12px 40px 24px", "align=\"center\"", greeting);
         if (!c.introAfter().isBlank() || marks) cell(h, WHITE, "padding:0 40px", "align=\"center\"", x.greeting("introAfter", c.introAfter()));
         x.extra(h, WHITE, "blockAfterGreeting", c.blockAfterGreeting(), "padding:8px 40px 0");
@@ -157,7 +157,7 @@ public final class WelcomeMailRenderer {
             cell(h, WHITE, "padding:0", "", bleed(img("wave-white", "", 600, 23)));
         }
 
-        // 05 맺음말. 편지 카드 윗부분(안경 쓴 큐돌이)은 그림이고 아래를 같은 색 카드로 잇는다.
+        // 05 맺음말. 시안(MAIL-01·02)대로 그림 없이 연보라 편지 카드 하나다.
         x.extra(h, WHITE, "blockBeforeClosing", c.blockBeforeClosing(), "padding:24px 40px 0");
         StringBuilder closing = new StringBuilder()
                 .append("<div style=\"padding:0 0 16px\">").append(title(c.closingTitle(), who, 23, 33, "left")).append("</div>")
@@ -166,10 +166,9 @@ public final class WelcomeMailRenderer {
         if (!c.signOff().isBlank()) closing.append(p(MailHtml.withoutPhotos(MailHtml.normalize(c.signOff(), who)), BODY, INK));
         closing.append("<p style=\"margin:8px 0 0;font-size:18px;line-height:28px;font-weight:700;color:").append(BRAND).append("\">")
                 .append(inline(c.signature(), who, BRAND)).append("</p>");
-        cell(h, WHITE, "padding:40px 24px 56px", "",
-                "<div style=\"font-size:0;line-height:0\">" + img("closing-top", "", WelcomeStyle.CARD, 189) + "</div>"
-                        + table(" bgcolor=\"" + LETTER + "\"", "background:" + LETTER + ";border-radius:0 0 32px 32px",
-                                "<tr><td style=\"padding:28px 36px 36px\">" + closing + "</td></tr>"));
+        cell(h, WHITE, "padding:96px 40px 56px", "",
+                table(" bgcolor=\"" + LETTER + "\"", "background:" + LETTER + ";border-radius:32px",
+                        "<tr><td style=\"padding:56px 36px 36px\">" + closing + "</td></tr>"));
         x.extra(h, WHITE, "blockAfterClosing", c.blockAfterClosing(), "padding:0 40px 40px");
 
         // 06 꼬리말

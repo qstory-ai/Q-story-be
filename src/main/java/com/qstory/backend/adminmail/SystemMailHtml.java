@@ -9,7 +9,7 @@ import java.util.Map;
 
 /**
  * 자동 메일의 HTML 본문. 피그마 '웰컴 메일' 페이지의 MAIL-06A(3378:223, 가입 인증번호), MAIL-06B(3378:257, 사전 신청 인증번호),
- * MAIL-03(3168:7167, 사전 신청 완료)을 메일용 표로 옮겼다.
+ * MAIL-03(3168:7167, 사전 신청 완료), MAIL-05(3168:7451, 이용권 열림)를 메일용 표로 옮겼다.
  *
  * <p>글은 칸(SystemMailSlots)에서 온다. 관리자가 칸을 고치면 SystemMailTemplates가 저장된 칸 값을 넘긴다.
  * 디자인(색, 간격, 그림, 표의 항목 이름, 가격)은 코드에 고정이다. 받는 쪽이 HTML을 못 보면 칸 값으로 만든 글자 본문이 나온다.
@@ -37,7 +37,8 @@ public final class SystemMailHtml {
 
     private static final Map<String, String> FILES = Map.of(
             "logo", "logo.png", "prereg-header", "prereg-header.jpg", "wave-sky", "wave-sky.png",
-            "prereg-village", "prereg-village.jpg", "footer-logo", "footer-logo.png");
+            "prereg-village", "prereg-village.jpg", "footer-logo", "footer-logo.png",
+            "order-paid-header", "order-paid-header.jpg", "order-paid-cover", "order-paid-cover.jpg");
     private static volatile Map<String, AdminMailSender.Image> loaded;
 
     private SystemMailHtml() {}
@@ -52,6 +53,7 @@ public final class SystemMailHtml {
         return switch (kind) {
             case EMAIL_VERIFICATION, WINTER_PREREG_CODE -> code(kind, s, values);
             case WINTER_PREREG_CONFIRMED -> preregConfirmed(kind, s, values, product, purchaseMailOptIn);
+            case WINTER_ORDER_PAID -> orderPaid(kind, s, values);
             default -> throw new IllegalArgumentException("no html for " + kind.key());
         };
     }
@@ -166,6 +168,96 @@ public final class SystemMailHtml {
                 .append(slot.linked("footer", "#ffffff")).append("</div>")
                 .append("</td></tr>");
         return close(h, List.of("prereg-header", "wave-sky", "prereg-village", "footer-logo"));
+    }
+
+    /**
+     * MAIL-05. 구매 내역 값(주문번호, 상품, 계정, 기간, 할인, 금액)은 주문에서 온 자리표시 값이다. 할인이 빈 글자면 할인 줄을 뺀다.
+     * 시안의 결제 금액 16,900원은 예전 값이라 쓰지 않는다. 첫 주 날짜는 1일 차에서 센다(WinterOrderMailer).
+     */
+    private static Rendered orderPaid(SystemMail kind, Map<String, String> s, Map<String, String> v) {
+        Slot slot = new Slot(kind, s, v);
+        StringBuilder h = open("그림책 모험대 이용권이 열렸어요", slot.plain("preheader"));
+        String href = esc(v.getOrDefault("링크", ""));
+
+        // 01 머리 그림. 로고, 제목, 그림책 사진, 아래 물결까지 한 장이다.
+        h.append("<tr><td bgcolor=\"#ffe37a\" style=\"padding:0;background:#ffe37a;font-size:0;line-height:0\">")
+                .append(img("order-paid-header", "그림책 모험대 이용권이 열렸어요!", 640, 688, "")).append("</td></tr>");
+
+        // 02 구매 내역
+        String discount = v.getOrDefault("할인", "");
+        String rows = row("이용권", slot.html("pass"))
+                + row("주문번호", esc(v.getOrDefault("주문번호", "")))
+                + row("이용 계정", "<span style=\"word-break:break-all\">" + esc(v.getOrDefault("계정", "")) + "</span>")
+                + row("이용 기간", "<span style=\"white-space:nowrap\">" + esc(v.getOrDefault("기간", "")) + "</span>")
+                + row("결제 방법", slot.html("payMethod"))
+                + (discount == null || discount.isBlank() ? "" : row("사전 신청 할인", esc(discount)));
+        String card = "<tr><td class=\"sm-card\" style=\"padding:36px 32px\">"
+                + "<div style=\"font-size:26px;line-height:36px;font-weight:800;color:" + INK + "\">" + slot.html("cardTitle") + "</div>"
+                + table("style=\"margin-top:8px\"", rows)
+                + "<div style=\"margin:16px 0;border-top:2px dashed #d5c5f5;height:0;line-height:0;font-size:0\">&nbsp;</div>"
+                + table("", "<tr><td valign=\"middle\" style=\"font-size:20px;line-height:28px;font-weight:700;color:" + INK
+                        + "\">결제 금액</td><td align=\"right\" valign=\"middle\" style=\"font-size:30px;line-height:40px;"
+                        + "font-weight:800;color:" + BRAND + ";white-space:nowrap\">" + esc(v.getOrDefault("금액", "")) + "</td></tr>")
+                + "</td></tr>";
+        h.append("<tr><td class=\"sm-px\" style=\"padding:48px 40px 64px;text-align:center\">")
+                .append("<h1 style=\"margin:0;font-size:32px;line-height:42px;font-weight:800;color:").append(INK)
+                .append(";letter-spacing:-0.5px\">").append(slot.html("thanks")).append("</h1>")
+                .append("<p style=\"margin:24px 0 0;font-size:18px;line-height:28px;color:").append(TEXT).append("\">")
+                .append(slot.html("intro")).append("</p>")
+                .append("<div style=\"height:24px;line-height:24px;font-size:0\">&nbsp;</div>")
+                .append(table("bgcolor=\"" + LETTER + "\" style=\"background:" + LETTER + ";border-radius:32px;text-align:left\"", card))
+                .append("<p style=\"margin:24px 0 0;font-size:18px;line-height:28px\"><a href=\"").append(href)
+                .append("\" target=\"_blank\" style=\"color:").append(BRAND).append(";font-weight:700;text-decoration:underline\">")
+                .append(slot.html("orderLink")).append("</a></p>")
+                .append("</td></tr>");
+
+        // 03 이번 주에 만날 그림책
+        h.append("<tr><td style=\"padding:0;font-size:0;line-height:0\">").append(img("wave-sky", "", 640, 24, "")).append("</td></tr>")
+                .append("<tr><td bgcolor=\"").append(SKY).append("\" class=\"sm-px\" style=\"background:").append(SKY).append(";padding:40px 40px 20px;text-align:center\">")
+                .append("<h2 style=\"margin:0;font-size:32px;line-height:42px;font-weight:800;color:").append(NAVY)
+                .append(";letter-spacing:-0.5px\">").append(slot.html("weekTitle")).append("</h2>")
+                .append("<div style=\"height:4px;line-height:4px;font-size:0\">&nbsp;</div>")
+                .append(img("order-paid-cover", slot.plain("bookTitle") + " 표지", 264, 318, "margin:0 auto"))
+                .append("<div style=\"margin-top:-8px;font-size:20px;line-height:30px;font-weight:700;color:").append(NAVY).append("\">")
+                .append(slot.html("bookTitle")).append("</div>")
+                .append("<div style=\"height:28px;line-height:28px;font-size:0\">&nbsp;</div>")
+                .append(table("bgcolor=\"#ffffff\" style=\"background:#ffffff;border:3px solid " + SKY_LINE + ";border-radius:32px;text-align:left\"",
+                        "<tr><td class=\"sm-card\" style=\"padding:8px 32px\">"
+                                + table("", step("월", false, "#d5c5f5", "#512fa8", slot.html("day1Title"), slot.html("day1Text"))
+                                        + step("수", true, SKY, NAVY, slot.html("day2Title"), slot.html("day2Text"))
+                                        + step("금", true, "#ffc7a0", "#632806", slot.html("day3Title"), slot.html("day3Text"))
+                                        + step("토", true, "#ffe37a", INK, slot.html("day4Title"), slot.html("day4Text")))
+                                + "</td></tr>"))
+                .append("</td></tr>")
+                .append("<tr><td bgcolor=\"").append(SKY).append("\" style=\"padding:28px 0 0;background:").append(SKY).append(";font-size:0;line-height:0\">")
+                .append(img("prereg-village", "", 640, 274, "")).append("</td></tr>");
+
+        // 04 이용 안내
+        StringBuilder info = new StringBuilder();
+        boolean first = true;
+        for (String k : List.of("gets", "refund", "contact", "seller")) {
+            info.append("<div style=\"").append(first ? "" : "margin-top:20px;").append("font-size:18px;line-height:28px;font-weight:700;color:")
+                    .append(INK).append("\">").append(slot.html(k + "Title")).append("</div>")
+                    .append("<div style=\"margin-top:4px;font-size:18px;line-height:28px;color:").append(TEXT).append("\">")
+                    .append(slot.linked(k + "Text", TEXT)).append("</div>");
+            first = false;
+        }
+        h.append("<tr><td class=\"sm-px\" style=\"padding:56px 40px 64px\">")
+                .append("<h2 style=\"margin:0;font-size:26px;line-height:36px;font-weight:800;color:").append(INK).append("\">")
+                .append(slot.html("infoTitle")).append("</h2>")
+                .append("<div style=\"height:16px;line-height:16px;font-size:0\">&nbsp;</div>")
+                .append(table("bgcolor=\"" + LETTER + "\" style=\"background:" + LETTER + ";border-radius:32px\"",
+                        "<tr><td class=\"sm-card\" style=\"padding:32px\">" + info + "</td></tr>"))
+                .append("</td></tr>");
+
+        // 푸터
+        h.append("<tr><td align=\"center\" bgcolor=\"").append(ACTION).append("\" style=\"background:").append(ACTION)
+                .append(";padding:40px;text-align:center\">")
+                .append(img("footer-logo", "Q-Story", 140, 50, "margin:0 auto"))
+                .append("<div style=\"margin-top:12px;font-size:14px;line-height:21px;color:#ffffff\">")
+                .append(slot.linked("footer", "#ffffff")).append("</div>")
+                .append("</td></tr>");
+        return close(h, List.of("order-paid-header", "wave-sky", "order-paid-cover", "prereg-village", "footer-logo"));
     }
 
     /**

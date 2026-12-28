@@ -73,4 +73,24 @@ class SystemMailHtmlTest {
         String preview = SystemMailHtml.preview(confirmed(Map.of(), "p@a.co", null, true, "https://q.test/w"));
         assertThat(preview).doesNotContain("cid:").contains("src=\"data:image/jpeg;base64,").contains("src=\"data:image/png;base64,");
     }
+
+    @Test
+    void orderPaidShowsTheOrderAndHidesAnEmptyDiscount() {
+        SystemMail k = SystemMail.WINTER_ORDER_PAID;
+        SystemMailHtml.Rendered r = SystemMailHtml.render(k, SystemMailSlots.defaults(k), k.samples(), null, false);
+        assertThat(r.html()).contains("cid:system-order-paid-header").contains("W0123").contains("parent@example.com")
+                .contains("2027. 1. 4 ~ 2. 3").contains("사전 신청 할인").contains("−5,000원").contains("19,900원")
+                .contains("그림책 모험대 1기 · 4주 · 기본형").contains("1월 4일 · 그림책 세계로 출발!").contains("1월 9일 오전 9시")
+                .contains("href=\"https://demo.qstory.ai.kr/winter/order\"").contains("<a href=\"mailto:qstoryai@gmail.com\"")
+                .doesNotContain("16,900").doesNotContainPattern("\\{[^{}\\s]{1,10}}");
+        assertThat(r.inline()).containsOnlyKeys("system-order-paid-header", "system-wave-sky", "system-order-paid-cover",
+                "system-prereg-village", "system-footer-logo");
+        r.inline().values().forEach(img -> assertThat(img.bytes()).isNotEmpty());
+
+        Map<String, String> noDiscount = new java.util.HashMap<>(k.samples());
+        noDiscount.put("할인", "");
+        assertThat(SystemMailHtml.render(k, SystemMailSlots.defaults(k), noDiscount, null, false).html()).doesNotContain("사전 신청 할인");
+        assertThat(SystemMailTemplates.html(k, k.defaultSubject(), SystemMailSlots.defaults(k), noDiscount, null, false).text().body())
+                .doesNotContain("사전 신청 할인").contains("결제 금액: 19,900원");
+    }
 }
