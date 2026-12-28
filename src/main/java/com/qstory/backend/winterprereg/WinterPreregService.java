@@ -266,6 +266,7 @@ public class WinterPreregService {
         UUID id = row.getId();
         String to = row.getEmail();
         boolean optIn = row.isPurchaseMailOptIn();
+        String product = row.getProduct();
         if (!mailer.available()) {
             log.warn("winter-prereg.confirmation-skipped id={} reason=mail-unavailable", id);
             return;
@@ -276,7 +277,7 @@ public class WinterPreregService {
             return;
         }
         try {
-            mailExecutor.execute(() -> deliverConfirmation(id, to, optIn));
+            mailExecutor.execute(() -> deliverConfirmation(id, to, product, optIn));
         } catch (RejectedExecutionException full) {
             log.warn("winter-prereg.confirmation-failed id={} reason=queue-full", id);
         }
@@ -286,11 +287,11 @@ public class WinterPreregService {
      * 보내기만 다시 시도한다. 보낸 시각 기록은 따로 한 번만 한다. 기록이 실패해도 메일을 다시 보내지 않는다
      * (같은 안내가 두 번 가지 않게).
      */
-    void deliverConfirmation(UUID id, String to, boolean optIn) {
+    void deliverConfirmation(UUID id, String to, String product, boolean optIn) {
         boolean sent = false;
         for (int attempt = 1; attempt <= SEND_TRIES && !sent; attempt++) {
             try {
-                mailer.sendWinterPreregConfirmed(to, optIn);
+                mailer.sendWinterPreregConfirmed(to, product, optIn);
                 sent = true;
                 log.info("winter-prereg.confirmation-sent id={} attempt={}", id, attempt);
             } catch (Exception error) {
