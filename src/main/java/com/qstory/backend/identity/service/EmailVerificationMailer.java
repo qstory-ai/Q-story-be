@@ -76,11 +76,10 @@ public class EmailVerificationMailer {
         return webBaseUrl + "/winter?view=me";
     }
 
-    /** 비밀번호 재설정 링크 메일. 실패하면 예외를 던진다. */
+    /** 비밀번호 재설정 링크 메일. 가입 인증번호 메일과 같은 틀의 HTML로 보낸다. 실패하면 예외를 던진다. */
     public void sendPasswordReset(String to, String link, long validMinutes) throws Exception {
-        SystemMail.Text mail = templates.render(SystemMail.PASSWORD_RESET,
-                Map.of("링크", link, "분", String.valueOf(validMinutes)));
-        sendPlain(to, mail.subject(), mail.body());
+        sendHtml(to, templates.renderHtml(SystemMail.PASSWORD_RESET,
+                Map.of("링크", link, "분", String.valueOf(validMinutes)), null, false));
     }
 
     /** 글자 메일 한 통. 관리자 화면의 자동 메일 시험 보내기도 이것을 쓴다. */

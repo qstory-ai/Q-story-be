@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * HTML로 나가는 자동 메일(가입 인증번호, 사전신청 인증번호, 사전신청 완료, 이용권 열림)의 문구 칸.
+ * HTML로 나가는 자동 메일(가입 인증번호, 비밀번호 재설정, 사전신청 인증번호, 사전신청 완료, 이용권 열림)의 문구 칸.
  *
  * <p>칸은 시안에 실제로 있는 글 덩어리 하나씩이고 시안 순서대로 둔다. 관리자는 칸마다 문구를 고치고, 저장하면
  * mail_template.content에 {"slots":{칸 이름: 문구}}로 남는다. 기본값과 같은 칸은 저장하지 않는다.
@@ -32,6 +32,20 @@ public final class SystemMailSlots {
             "회원가입 화면에 아래 번호를 입력해 주세요.");
     private static final List<Slot> PREREG_CODE = codeSlots("그림책 모험대 사전 신청\n인증번호예요",
             "사전 신청 화면에 아래 번호를 입력해 주세요.");
+    /** 가입 인증번호 메일 틀에서 번호 상자 자리에 버튼을 둔다. {링크}는 버튼 주소로 늘 들어가고, 버튼이 안 눌릴 때를 위해 fallback 칸에도 글로 둔다. */
+    private static final List<Slot> PASSWORD_RESET = List.of(
+            line("preheader", "받은편지함 미리보기", "메일 목록에서 제목 옆에 보이는 한 줄이에요. 본문에는 보이지 않아요.",
+                    "새 비밀번호를 정하는 링크예요 · {분}분 동안 쓸 수 있어요."),
+            multi("title", "머리말", "로고 아래 큰 제목이에요.", "Q-Story 비밀번호\n재설정 안내예요"),
+            line("guide", "안내 문장", "머리말 아래 한 줄이에요.", "아래 버튼을 눌러 새 비밀번호를 정해 주세요."),
+            line("button", "버튼 글자", "하늘색 상자 안 보라 버튼이에요. 누르면 재설정 화면으로 가요.", "새 비밀번호 정하기"),
+            line("validity", "유효 시간 문구", "버튼 바로 아래 작은 글씨예요.", "링크는 {분}분 동안 한 번만 쓸 수 있어요"),
+            multi("fallback", "주소 안내", "상자 아래 작은 글씨예요. {링크}가 꼭 있어야 해요. 버튼이 안 눌리는 메일 앱을 위한 자리예요.",
+                    "버튼이 눌리지 않으면 아래 주소를 복사해 브라우저에 붙여 넣어 주세요.\n{링크}"),
+            multi("notice", "주의 문구", "주소 안내 아래 문단이에요.",
+                    "직접 요청하지 않으셨다면 이 메일은 지우셔도 돼요.\n비밀번호는 바뀌지 않아요."),
+            line("footer", "맺음말", "맨 아래 회색 글이에요. " + SystemMailHtml.HELP_MAIL + "은 메일 링크가 돼요.",
+                    "Q-Story · 궁금한 점은 " + SystemMailHtml.HELP_MAIL + "으로 물어봐 주세요."));
     private static final List<Slot> PREREG_CONFIRMED = List.of(
             line("preheader", "받은편지함 미리보기", "메일 목록에서 제목 옆에 보이는 한 줄이에요. 본문에는 보이지 않아요.",
                     "할인 신청이 잘 접수됐어요. 지금은 결제할 것이 없어요."),
@@ -116,6 +130,7 @@ public final class SystemMailSlots {
     public static List<Slot> of(SystemMail kind) {
         return switch (kind) {
             case EMAIL_VERIFICATION -> SIGNUP_CODE;
+            case PASSWORD_RESET -> PASSWORD_RESET;
             case WINTER_PREREG_CODE -> PREREG_CODE;
             case WINTER_PREREG_CONFIRMED -> PREREG_CONFIRMED;
             case WINTER_ORDER_PAID -> ORDER_PAID;
@@ -227,6 +242,14 @@ public final class SystemMailSlots {
                 t.append(s.get(k + "Title")).append('\n').append(s.get(k + "Text")).append("\n\n");
             }
             t.append(s.get("footer")).append('\n');
+        } else if (kind == SystemMail.PASSWORD_RESET) {
+            // 글자 본문에는 버튼이 없으니 주소를 바로 쓴다. fallback 칸은 HTML 전용이다.
+            t.append(oneLine(s.get("title"))).append("\n\n")
+                    .append(s.get("guide")).append("\n\n")
+                    .append("{링크}\n\n")
+                    .append(s.get("validity")).append("\n\n")
+                    .append(s.get("notice")).append("\n\n")
+                    .append(s.get("footer")).append('\n');
         } else if (has(kind)) {
             t.append(oneLine(s.get("title"))).append("\n\n")
                     .append(s.get("guide")).append("\n\n")
