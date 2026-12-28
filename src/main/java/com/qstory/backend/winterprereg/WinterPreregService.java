@@ -333,9 +333,8 @@ public class WinterPreregService {
                     "사전신청은 " + at.getMonthValue() + "월 " + at.getDayOfMonth() + "일 " + at.getHour() + "시에 열려요.");
         }
         if (!now.isBefore(closesAt)) {
-            ZonedDateTime at = closesAt.atZone(KST);
-            throw ApiException.contractError(ErrorCode.WINTER_PREREG_CLOSED,
-                    "사전신청이 마감됐어요. " + at.getMonthValue() + "월 " + at.getDayOfMonth() + "일부터 구매할 수 있어요.");
+            // 1기는 사전 신청과 구매가 같이 끝난다(2026-12-28 결정). 마감 뒤에 구매를 안내하지 않는다.
+            throw ApiException.contractError(ErrorCode.WINTER_PREREG_CLOSED, "사전 신청과 구매가 끝났어요.");
         }
     }
 
