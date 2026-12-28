@@ -47,7 +47,7 @@ public class StoryCatalogService {
         return registry.all().stream()
                 .filter(story -> !StoryAvailability.RETIRED.equals(story.availability()))
                 .map(story -> toEntry(story, stats.get(story.storyId()), homeStories.contains(story.storyId()),
-                        adventure.get(story.storyId())))
+                        adventure.get(story.storyId()), callerOrNull))
                 .sorted(Comparator.comparing(StoryCatalogEntry::storyId))
                 .toList();
     }
@@ -60,7 +60,7 @@ public class StoryCatalogService {
         }
         entitlementService.assertAccessible(story, callerOrNull);
         return toEntry(story, stats().get(storyId), entitlementService.homeExperienceStoryIds(callerOrNull).contains(storyId),
-                entitlementService.adventureOpens(callerOrNull).get(storyId));
+                entitlementService.adventureOpens(callerOrNull).get(storyId), callerOrNull);
     }
 
     /**
@@ -82,7 +82,7 @@ public class StoryCatalogService {
      * adventureOpensOn은 모험대 이용권이 열린 보호자에게 이 이야기가 열리는 날이다. 있으면 공통 공개일 대신 쓴다.
      */
     private StoryCatalogEntry toEntry(StoryManifest story, StoryRepository.CatalogStats stats, boolean homeExperience,
-            java.time.LocalDate adventureOpensOn) {
+            java.time.LocalDate adventureOpensOn, CurrentUser callerOrNull) {
         StoryCatalogExtras catalog = story.catalog();
         return new StoryCatalogEntry(
                 story.storyId(), story.slug(), story.title(), story.availability(),
@@ -92,7 +92,8 @@ public class StoryCatalogService {
                 catalog.author(), catalog.keywords(), catalog.chapters().size(), activitiesOf(catalog),
                 stats == null ? null : stats.getPopularity(), stats == null ? null : stats.getPublishedAt(), homeExperience,
                 adventureOpensOn == null ? story.opensAt() : entitlementService.adventureOpensAt(adventureOpensOn),
-                adventureOpensOn != null);
+                adventureOpensOn != null,
+                adventureOpensOn == null && entitlementService.adventureLocked(story.storyId(), callerOrNull));
     }
 
     /** 책 상세의 챕터 보기. 장면 제목만 내려가고 본문은 /content에서만 받는다. 404와 402는 단건 조회와 같다. */

@@ -64,9 +64,13 @@ class AdventureScheduleAccessTest {
     }
 
     private EntitlementService service() {
+        return service(false);
+    }
+
+    private EntitlementService service(boolean openAccessAll) {
         EntitlementService service = new EntitlementService(
                 mock(OrganizationRepository.class), users, mock(TutorStudentRepository.class),
-                mock(OrganizationTutorRepository.class), new BetaProperties(false, false),
+                mock(OrganizationTutorRepository.class), new BetaProperties(false, openAccessAll),
                 mock(StoryCompletionRepository.class), Clock.fixed(Instant.parse("2027-01-20T03:00:00Z"), ZoneOffset.UTC));
         service.setAdventure(adventure);
         return service;
@@ -87,10 +91,49 @@ class AdventureScheduleAccessTest {
     }
 
     @Test
-    void withoutAPassTheCommonRulesApply() {
+    void withoutAPassTheAdventureStoryNeedsThePass() {
         when(adventure.storyOpens(userId)).thenReturn(Map.of());
         ApiException error = assertThrows(ApiException.class, () -> service().assertAccessible(week1, parent));
-        assertEquals(ErrorCode.STORY_NOT_YET_OPEN, error.code());
+        assertEquals(ErrorCode.ENTITLEMENT_REQUIRED, error.code());
+    }
+
+    @Test
+    void freeOpenAccessDoesNotOpenAdventureStoriesWithoutAPass() {
+        when(adventure.storyOpens(userId)).thenReturn(Map.of());
+        StoryManifest opened = story("SN");
+        when(opened.opensAt()).thenReturn(Instant.parse("2027-01-01T00:00:00Z"));
+        EntitlementService service = service(true);
+        ApiException error = assertThrows(ApiException.class, () -> service.assertAccessible(opened, parent));
+        assertEquals(ErrorCode.ENTITLEMENT_REQUIRED, error.code());
+        assertThrows(ApiException.class, () -> service.assertAccessible(opened, null));
+        assertThrows(ApiException.class, () -> service.assertAccessible(opened, new CurrentUser(userId, Role.TUTOR, null)));
+        assertTrue(service.adventureLocked("SN", parent));
+    }
+
+    @Test
+    void freeOpenAccessStillOpensOtherStories() {
+        when(adventure.storyOpens(userId)).thenReturn(Map.of());
+        StoryManifest free = story("HG");
+        when(free.opensAt()).thenReturn(null);
+        EntitlementService service = service(true);
+        assertDoesNotThrow(() -> service.assertAccessible(free, parent));
+        assertTrue(!service.adventureLocked("HG", parent));
+    }
+
+    @Test
+    void staffAndApprovedQaPreviewAdventureStoriesWithoutAPass() {
+        when(adventure.storyOpens(any())).thenReturn(Map.of());
+        assertDoesNotThrow(() -> service().assertAccessible(week1, new CurrentUser(UUID.randomUUID(), Role.STAFF, null)));
+        when(users.findById(any())).thenReturn(Optional.of(AppUser.builder().id(userId).role(Role.PARENT)
+                .qaAccessStatus(com.qstory.backend.identity.QaAccessStatus.APPROVED).build()));
+        assertDoesNotThrow(() -> service().assertAccessible(week1, parent));
+        assertTrue(!service().adventureLocked("SN", parent));
+    }
+
+    @Test
+    void purchaserIsNotMarkedLocked() {
+        when(adventure.storyOpens(userId)).thenReturn(Map.of("SN", TODAY, "W2", TODAY.plusDays(7)));
+        assertTrue(!service().adventureLocked("W2", parent), "다음 주 이야기는 잠금이 아니라 공개일로 보여 준다");
     }
 
     @Test
