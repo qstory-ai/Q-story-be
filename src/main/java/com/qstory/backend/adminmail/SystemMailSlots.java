@@ -66,7 +66,7 @@ public final class SystemMailSlots {
             line("cardTitle", "신청 내역 제목", "회색 카드 맨 위 제목이에요.", "신청 내역"),
             line("pass", "이용권 이름", "신청 내역 카드의 '이용권' 줄 값이에요. 뒤에 기본형·프리미엄이 붙어요.", "그림책 모험대 1기 · 4주"),
             multi("meetTitle", "시작 안내 제목", "하늘색 구역의 큰 제목이에요.", "1월 4일에 첫 모험을\n시작해 봐요!"),
-            line("step1Title", "1단계 제목", "순서 1번 빨간 글씨예요.", "1월 이용권은 1월 11일까지 구매할 수 있어요."),
+            line("step1Title", "1단계 제목", "순서 1번 굵은 글씨예요.", "1월 이용권은 1월 11일까지 구매할 수 있어요."),
             line("step1Text", "1단계 설명", "순서 1번 아래 줄이에요.", "안내 메일을 신청하셨다면 1월 4일에 보내 드려요."),
             line("step2Title", "2단계 제목", "순서 2번 굵은 글씨예요.", "신청한 이메일로 로그인해요."),
             line("step2Text", "2단계 설명", "순서 2번 아래 줄이에요.", "다른 계정에서는 할인이 적용되지 않아요."),
@@ -307,7 +307,7 @@ public final class SystemMailSlots {
                 t.append("STEP ").append(i).append(". ").append(s.get("step" + i + "Title")).append(' ').append(text).append('\n');
             }
             t.append("✓ ").append(s.get("doneTitle")).append(' ').append(s.get("doneText")).append("\n\n")
-                    .append("[").append(p == null ? "4주 이용권" : p == PREMIUM ? "4주 프리미엄형" : "4주 기본형").append("]\n")
+                    .append("[").append(p == null ? "4주 이용권" : p.guideName()).append("]\n")
                     .append("새 그림책 4편 · 모험 1·2·3 활동 12회 · 독서 리포트 매주 · 그림책 모험록 1권\n");
             if (p == BASIC) {
                 t.append(s.get("basicNote")).append('\n');

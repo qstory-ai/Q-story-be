@@ -53,7 +53,7 @@ class SystemMailHtmlTest {
         String basic = confirmed(Map.of(), "p@a.co", "BASIC", true, "https://q.test/winter?view=me").html();
         assertThat(basic).contains("그림책 모험대 1기 · 4주 기본형").contains("디지털 이용권 · 실물책 미포함")
                 .contains("24,900원").contains("19,900원").doesNotContain("49,900").doesNotContain("오늘 결제한 금액")
-                .contains("color:#fa5252").doesNotContain("border-top:2px dashed");
+                .doesNotContain("color:#fa5252").doesNotContain("border-top:2px dashed");
         String premium = confirmed(Map.of(), "p@a.co", "PREMIUM", true, "https://q.test/winter?view=me").html();
         assertThat(premium).contains("4주 프리미엄").contains("맞춤 PDF · 실물책 1권").contains("59,900원").contains("49,900원")
                 .doesNotContain("19,900");

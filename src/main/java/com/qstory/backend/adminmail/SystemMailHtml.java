@@ -35,7 +35,6 @@ public final class SystemMailHtml {
     static final String LETTER = "#f5f1fd";
     static final String CODE_BG = "#ddf1ff";
     static final String CARD = "#f1f3f4";
-    static final String RED = "#fa5252";
     static final String GOLD = "#ffdb5c";
     static final String HELP_MAIL = "qstoryai@gmail.com";
 
@@ -173,7 +172,7 @@ public final class SystemMailHtml {
                 .append("<div style=\"height:28px;line-height:28px;font-size:0\">&nbsp;</div>")
                 .append(table("bgcolor=\"#ffffff\" style=\"background:#ffffff;border:3px solid " + SKY_LINE + ";border-radius:32px;text-align:left\"",
                         "<tr><td class=\"sm-card\" style=\"padding:8px 32px\">"
-                                + table("", step("1", false, "#d5c5f5", "#512fa8", RED, slot.html("step1Title"), slot.html("step1Text"))
+                                + table("", step("1", false, "#d5c5f5", "#512fa8", INK, slot.html("step1Title"), slot.html("step1Text"))
                                         + step("2", true, SKY, NAVY, INK, slot.html("step2Title"), slot.html("step2Text"))
                                         + step("3", true, "#ffc7a0", "#632806", INK, slot.html("step3Title"), slot.html("step3Text")))
                                 + "</td></tr>"))

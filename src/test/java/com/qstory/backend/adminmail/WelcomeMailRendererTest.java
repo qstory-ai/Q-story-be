@@ -173,9 +173,9 @@ class WelcomeMailRendererTest {
         assertThat(mail.imageIds()).contains("greeting");
         // 피그마 02 인사말(2854:1248). 문단 일부 굵게는 본문과 같은 회색 굵은 글씨, 줄마다 굵게로 감싼 문단은 보라색 큰 글씨이고
         // 그림 아래 맺는 보라 문단은 한 단계 더 크다. 하트 이모지는 시안에서 지웠다.
-        assertThat(mail.html()).contains("<strong style=\"color:#5a5062;font-weight:800\">부모님도 가끔은 쉬어가고 싶은 날이 있잖아요.</strong>")
+        assertThat(mail.html()).contains("<strong style=\"color:#5a5062;font-weight:800\">부모님도 가끔은 쉬어 가고 싶은 날이 있잖아요.</strong>")
                 .containsPattern("font-size:18px[^>]*color:#6340c0[^>]*>부모님이 잠시 여유를 갖는 동안에도<br>아이가 즐겁게")
-                .containsPattern("font-size:20px[^>]*color:#6340c0[^>]*>함께 읽어주지 못한 날에도,<br>함께 나눌 이야기가 생겨요.</p>")
+                .containsPattern("font-size:20px[^>]*color:#6340c0[^>]*>함께 읽어 주지 못한 날에도,<br>함께 나눌 이야기가 생겨요.</p>")
                 .doesNotContain("💜");
         assertThat(mail.text()).contains("아이는 큐돌이와 그림책을 읽고,").doesNotContain("**");
     }
