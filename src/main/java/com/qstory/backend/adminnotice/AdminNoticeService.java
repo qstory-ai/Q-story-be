@@ -181,10 +181,10 @@ public class AdminNoticeService {
         if (body.trim().length() > MAX_BODY) throw invalid("내용은 " + MAX_BODY + "자까지 쓸 수 있어요.");
     }
 
-    /** 사전신청자 받는 사람은 메일 전용이다. 알림에서 받으면 전체 회원으로 퍼지므로 막는다. */
+    /** 사전신청 관련 받는 사람(구매 안내, 오픈 안내)은 메일 전용이다. 알림에서 받으면 전체 회원으로 퍼지므로 막는다. */
     private static void rejectMailOnly(MailAudience audience) {
-        if (audience == MailAudience.WINTER_PREREG_PURCHASE) {
-            throw invalid("사전 신청자에게는 알림을 보낼 수 없어요. 메일로 보내 주세요.");
+        if (audience == MailAudience.WINTER_PREREG_PURCHASE || audience == MailAudience.MARKETING_NOT_PREREG) {
+            throw invalid("사전 신청 관련 받는 사람에게는 알림을 보낼 수 없어요. 메일로 보내 주세요.");
         }
     }
 

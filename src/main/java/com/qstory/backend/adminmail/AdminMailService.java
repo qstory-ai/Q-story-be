@@ -59,7 +59,9 @@ public class AdminMailService {
 
     /** teamAddress: 시험 메일을 팀 메일함으로도 보낼 수 있게 화면에 보여 줄 주소. 설정이 비어 있으면 null. */
     /** winterPrereg: 겨울방학 모험대 사전신청자 중 구매 안내 메일 받기를 고른 사람 수(이미 산 사람은 뺀다). */
-    public record Audience(int marketing, int all, boolean mailEnabled, String teamAddress, int winterPrereg) {}
+    /** marketingNotPrereg: 마케팅 수신 동의 회원 중 아직 사전신청하지 않은 사람 수(사전신청 오픈 안내용). */
+    public record Audience(int marketing, int all, boolean mailEnabled, String teamAddress, int winterPrereg,
+                           int marketingNotPrereg) {}
     /** 메일에 넣은 이벤트와 단계. phase는 0부터 센 단계 번호. */
     public record EventRef(UUID eventId, String code, String name, int phase, String phaseName) {
         static EventRef of(MailEvent.Slot s) {
@@ -115,7 +117,8 @@ public class AdminMailService {
         access.requireManager();
         return new Audience(repository.recipients(MailAudience.MARKETING).size(),
                 repository.recipients(MailAudience.ALL).size(), sender.available(), teamAddress,
-                repository.recipients(MailAudience.WINTER_PREREG_PURCHASE).size());
+                repository.recipients(MailAudience.WINTER_PREREG_PURCHASE).size(),
+                repository.recipients(MailAudience.MARKETING_NOT_PREREG).size());
     }
 
     /** 지금 쓰는 내용을 관리자 본인 메일이나 팀 메일로 한 통 보내 본다. 본인 주소는 가려서 돌려준다. */
