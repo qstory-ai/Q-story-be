@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
  * 관리자 화면에서 쓴 제목·본문을 실제 메일 한 통(제목, 글자 본문, HTML 본문)으로 바꾼다. 외부 상태 없이 입력만으로 결과가 정해진다.
  *
  * <p>본문은 운영자가 쓴 그대로의 글이다. HTML로 해석하지 않고 모두 이스케이프한 뒤 줄바꿈만 살리고 http(s) 주소는 링크로 바꾼다.
- * {이름}은 받는 사람 이름으로 바꾼다. [사진:키 옵션]은 그 자리에 올린 사진을 넣는다(MailHtml.layout). 마케팅 수신 동의자에게 보내는 메일(MARKETING)은 정보통신망법에 맞춰 제목 앞에 (광고)를 붙이고
+ * {이름}은 받는 사람 이름으로 바꾼다. [사진:키 옵션]은 그 자리에 올린 사진을 넣는다(MailHtml.layout). 마케팅 수신 동의자에게 보내는 메일(MARKETING)과 사전신청 구매 안내(WINTER_PREREG_PURCHASE)는 정보통신망법에 맞춰 제목 앞에 (광고)를 붙이고
  * 아래에 수신 동의 사실, 수신 거부 방법, 보낸 곳을 적는다.
  */
 public final class AdminMailRenderer {
@@ -21,8 +21,8 @@ public final class AdminMailRenderer {
                     + "더 받고 싶지 않으시면 큐스토리 마이페이지 > 알림 설정에서 마케팅 알림을 꺼 주세요.";
     static final String SERVICE_FOOTER = "이 메일은 큐스토리 회원께 보내드리는 서비스 안내 메일이에요.";
     static final String WINTER_PREREG_FOOTER =
-            "이 메일은 겨울방학 그림책 모험대 사전 신청 때 구매 안내 메일 받기를 고르신 분께 보내드렸어요.\n"
-                    + "더 받고 싶지 않으시면 사전 신청 내역에서 구매 안내 메일 받기를 꺼 주세요.";
+            "이 메일은 겨울방학 그림책 모험대 사전 신청 때 1월 4일 구매 안내 받기(광고성 정보 수신)를 고르신 분께 보내드렸어요.\n"
+                    + "더 받고 싶지 않으시면 사전 신청 내역에서 구매 안내 메일을 끄거나 qstoryai@gmail.com으로 수신 거부를 알려 주세요.";
 
     private static final Pattern URL = Pattern.compile("https?://[^\\s<>\"']+");
 
@@ -33,7 +33,7 @@ public final class AdminMailRenderer {
     public static Rendered render(MailAudience audience, String subject, String body, String name, boolean withImage) {
         String who = name == null || name.isBlank() ? "회원" : name.trim();
         String finalSubject = subject.trim().replace(NAME_TOKEN, who);
-        if (audience == MailAudience.MARKETING && !finalSubject.startsWith("(광고)")) finalSubject = AD_PREFIX + finalSubject;
+        if (isAd(audience) && !finalSubject.startsWith("(광고)")) finalSubject = AD_PREFIX + finalSubject;
         String finalBody = body.replace("\r\n", "\n").replace(NAME_TOKEN, who).strip();
         String footer = footer(audience) + "\n" + SENDER_LINE;
         String text = MailHtml.withoutPhotos(finalBody) + "\n\n----\n" + footer + "\n";
@@ -50,6 +50,11 @@ public final class AdminMailRenderer {
                 .append("<div style=\"font-size:12px;line-height:1.6;color:#888\">").append(lines(footer)).append("</div>")
                 .append("</div></body></html>");
         return new Rendered(finalSubject, text, html.toString());
+    }
+
+    /** 광고 메일인지. 사전신청 구매 안내도 신청 폼에서 (광고) 수신 동의로 받았으므로 광고로 보낸다. */
+    static boolean isAd(MailAudience audience) {
+        return audience == MailAudience.MARKETING || audience == MailAudience.WINTER_PREREG_PURCHASE;
     }
 
     private static String footer(MailAudience audience) {
