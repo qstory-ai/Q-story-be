@@ -48,6 +48,18 @@ public class AdminMailRepository {
                               where c.user_id = u.id and c.consent_type = 'MARKETING' and c.agreed)
             """;
 
+    /**
+     * MARKETING_NOT_PREREG에 붙이는 조건. 이번 모험대 사전신청이 살아 있는 사람은 뺀다.
+     * 회원으로 신청했으면 user_id로, 비회원으로 신청했으면 신청 이메일(소문자)로 맞춘다.
+     */
+    private static final String NOT_PREREG = """
+            and not exists (select 1 from public.winter_prereg p
+                              where p.event_code = '%s'
+                                and p.canceled_at is null
+                                and (p.user_id = u.id
+                                     or p.email = lower(coalesce(nullif(trim(u.email), ''), u.login_id))))
+            """;
+
     private final JdbcTemplate jdbc;
 
     public AdminMailRepository(JdbcTemplate jdbc) {
@@ -79,7 +91,13 @@ public class AdminMailRepository {
             return jdbc.query(WINTER_PREREG_PURCHASE, (rs, i) -> new Recipient(rs.getString("name"), rs.getString("email")),
                     com.qstory.backend.winterprereg.WinterPreregService.EVENT_CODE);
         }
-        String sql = RECIPIENTS.formatted(audience == MailAudience.MARKETING ? MARKETING_ONLY : "");
+        String filter = switch (audience) {
+            case MARKETING -> MARKETING_ONLY;
+            case MARKETING_NOT_PREREG -> MARKETING_ONLY
+                    + NOT_PREREG.formatted(com.qstory.backend.winterprereg.WinterPreregService.EVENT_CODE);
+            default -> "";
+        };
+        String sql = RECIPIENTS.formatted(filter);
         return jdbc.query(sql, (rs, i) -> new Recipient(rs.getString("name"), rs.getString("email")));
     }
 
