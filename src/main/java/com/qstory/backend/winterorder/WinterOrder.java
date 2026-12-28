@@ -58,6 +58,26 @@ public class WinterOrder {
     @Column(name = "book_child_name", columnDefinition = "text")
     private String bookChildName;
 
+    /** 프리미엄 실물책 배송지(195). 연락처는 숫자만 남긴다. 기본형과 관리자 부여 주문은 null이다. */
+    @Column(name = "ship_name", columnDefinition = "text")
+    private String shipName;
+
+    @Column(name = "ship_phone", columnDefinition = "text")
+    private String shipPhone;
+
+    @Column(name = "ship_zip", columnDefinition = "text")
+    private String shipZip;
+
+    @Column(name = "ship_address", columnDefinition = "text")
+    private String shipAddress;
+
+    @Column(name = "ship_address_detail", columnDefinition = "text")
+    private String shipAddressDetail;
+
+    /** 배송지 개인정보 수집·이용에 동의한 시각. 배송지를 고칠 때마다 다시 적는다. */
+    @Column(name = "ship_agreed_at")
+    private Instant shipAgreedAt;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, columnDefinition = "text")
     private WinterCohort cohort;
@@ -104,6 +124,10 @@ public class WinterOrder {
 
     @Column(name = "refund_requested_at")
     private Instant refundRequestedAt;
+
+    /** 보호자가 환불을 요청할 때 고른 사유(195). SCHEDULE, NOT_INTERESTED, HARD_TO_USE, OTHER 중 하나이거나 null이다. */
+    @Column(name = "refund_reason", columnDefinition = "text")
+    private String refundReason;
 
     @Column(name = "refunded_at")
     private Instant refundedAt;

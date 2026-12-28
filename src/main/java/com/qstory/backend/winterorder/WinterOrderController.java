@@ -7,6 +7,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -44,7 +45,9 @@ public class WinterOrderController {
     }
 
     @Operation(summary = "Place a bank transfer order",
-            description = "Body {termsAgreed:true, product?: BASIC|PREMIUM, entryFrom?, utmSource?, utmMedium?, utmCampaign?}. 201 {created:true, order, bank} or 200 {created:false, ...} when an order "
+            description = "Body {termsAgreed:true, product?: BASIC|PREMIUM, childId?, shipping?: {name, phone, zip, address, "
+                    + "addressDetail?, agreed:true}, entryFrom?, utmSource?, utmMedium?, utmCampaign?}. PREMIUM needs childId and "
+                    + "shipping (400 VALIDATION_FAILED otherwise); BASIC ignores both. 201 {created:true, order, bank} or 200 {created:false, ...} when an order "
                     + "is already waiting for the deposit. 409 WINTER_ORDER_CLOSED outside the window, 409 WINTER_ORDER_EXISTS "
                     + "when the pass is already open.")
     @PostMapping("/v1/winter-order")
@@ -68,9 +71,20 @@ public class WinterOrderController {
         return service.requestCheck(currentUserResolver.require().userId(), request);
     }
 
-    @Operation(summary = "Ask for a refund", description = "PAID only. The pass stays open until an admin refunds.")
+    @Operation(summary = "Ask for a refund",
+            description = "PAID only. Optional body {reason?: SCHEDULE|NOT_INTERESTED|HARD_TO_USE|OTHER}; no body is fine. "
+                    + "400 VALIDATION_FAILED for an unknown reason. The pass stays open until an admin refunds.")
     @PostMapping("/v1/winter-order/me/refund")
-    public WinterOrderDtos.Mine requestRefund() {
-        return service.requestRefund(currentUserResolver.require().userId());
+    public WinterOrderDtos.Mine requestRefund(@RequestBody(required = false) WinterOrderDtos.RefundRequest request) {
+        return service.requestRefund(currentUserResolver.require().userId(), request);
+    }
+
+    @Operation(summary = "Add or change premium shipping",
+            description = "Body {name, phone, zip, address, addressDetail?, agreed:true}. Latest order must be PREMIUM and "
+                    + "PENDING, CHECKING or PAID, else 409 WINTER_ORDER_STATE. 400 VALIDATION_FAILED for a bad field. "
+                    + "Returns the same shape as GET /v1/winter-order/me.")
+    @PutMapping("/v1/winter-order/me/shipping")
+    public WinterOrderDtos.Mine updateShipping(@RequestBody(required = false) WinterOrderDtos.ShippingRequest request) {
+        return service.updateShipping(currentUserResolver.require().userId(), request);
     }
 }
