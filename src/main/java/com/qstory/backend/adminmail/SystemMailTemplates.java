@@ -53,6 +53,10 @@ public class SystemMailTemplates {
     static HtmlMail html(SystemMail kind, String subject, Map<String, String> slots, Map<String, String> values,
             String product, boolean purchaseMailOptIn) {
         SystemMail.Text text = kind.fill(new SystemMail.Text(subject, SystemMailSlots.text(kind, slots, product)), values);
+        if (kind == SystemMail.WINTER_ORDER_PAID) {
+            // 할인이 없는 주문은 HTML처럼 글자 본문에서도 할인 줄을 뺀다.
+            text = new SystemMail.Text(text.subject(), text.body().replaceAll("(?m)^사전 신청 할인: *\\R", ""));
+        }
         return new HtmlMail(text, SystemMailHtml.render(kind, slots, values, product, purchaseMailOptIn));
     }
 
