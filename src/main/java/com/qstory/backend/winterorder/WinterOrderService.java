@@ -44,7 +44,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>반은 주문 시각으로 정한다. encore-from 전이면 정규반, 그 뒤면 앵콜반이다. 반은 기록으로만 남는다. 1기는 반을 나누지 않기로 해서(2026-12-28) 기본값을 판매 마감(1월 12일 0시)으로 두어 모두 정규반이다.</li>
  *   <li>이용 기간은 가정마다 다르다(WinterAdventure). 입금을 확인한 날이 1일 차이고 그날부터 한 달 동안 쓴다. regular-starts-on
  *       (기본 1월 4일) 전에 확인하면 그날이 1일 차다. 주문할 때 적어 두는 기간은 오늘 확인한다고 쳤을 때의 미리보기다.</li>
- *   <li>주문 기간은 opens-at ~ closes-at이다. QA 테스트 계정은 기간과 상관없이 주문할 수 있다(dev QA용).</li>
+ *   <li>주문 기간은 opens-at ~ closes-at이다. 1기는 12월 28일부터 1월 11일까지다. QA 테스트 계정은 기간과 상관없이 주문할 수 있다(dev QA용).</li>
  * </ul>
  *
  * <p>입금 계좌는 서버 설정 QSTORY_WINTER_BANK_NAME, _ACCOUNT, _HOLDER다. 비어 있으면 주문은 받되 계좌 대신 준비 중으로 보인다.
@@ -94,7 +94,7 @@ public class WinterOrderService {
             WinterPreregService prereg,
             QaAccessService access, WinterOrderMailer mailer, WinterAdventureService adventure,
             PlatformTransactionManager txManager,
-            @Value("${qstory.winter-order.opens-at:2027-01-04T00:00:00+09:00}") String opensAt,
+            @Value("${qstory.winter-order.opens-at:2026-12-28T00:00:00+09:00}") String opensAt,
             @Value("${qstory.winter-order.closes-at:2027-01-12T00:00:00+09:00}") String closesAt,
             @Value("${qstory.winter-order.encore-from:2027-01-12T00:00:00+09:00}") String encoreFrom,
             @Value("${qstory.winter-order.regular-starts-on:2027-01-04}") String regularStartsOn,

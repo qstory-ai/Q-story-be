@@ -138,7 +138,7 @@ class WinterPreregServiceTest {
         ApiException after = assertThrows(ApiException.class,
                 () -> at(Instant.parse("2027-01-04T00:00:00Z")).applyGuest(guestRequest("g@b.co", "tok")));
         assertEquals(ErrorCode.WINTER_PREREG_CLOSED, after.code());
-        assertEquals("사전신청이 마감됐어요. 1월 4일부터 구매할 수 있어요.", after.getMessage());
+        assertEquals("사전 신청과 구매가 끝났어요.", after.getMessage());
         assertTrue(table.isEmpty());
     }
 
