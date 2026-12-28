@@ -81,4 +81,17 @@ class NotificationSettingsServiceTest {
         assertEquals(ErrorCode.VALIDATION_FAILED, e.code());
         verify(consents, never()).recordMarketingChange(any(), anyBoolean(), anyString());
     }
+
+    /** 모험대 알림은 마케팅 동의와 따로 바뀌고, 새 행이면 둘 다 켜진 채 시작한다. */
+    @Test
+    void adventureTogglesAreSavedWithoutConsentRecord() {
+        when(repository.findById(userId)).thenReturn(Optional.empty());
+        when(users.getReferenceById(userId)).thenReturn(AppUser.builder().id(userId).role(Role.PARENT).build());
+
+        var response = service.update(caller, new UpdateNotificationSettingsRequest(null, null, null, null, false, null));
+
+        assertEquals(false, response.adventureOpenEnabled());
+        assertEquals(true, response.adventureReportEnabled());
+        verify(consents, never()).recordMarketingChange(any(), anyBoolean(), anyString());
+    }
 }

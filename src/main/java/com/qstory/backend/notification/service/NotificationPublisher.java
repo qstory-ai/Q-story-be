@@ -36,6 +36,8 @@ public class NotificationPublisher {
     // 아무 발신자도 안 걸려 있는 토글은 이 표에 넣을 이유가 없다(발신자가 생기면 그때 추가).
     private static final Set<String> LESSON_REMINDER_KINDS = Set.of("lesson-reminder");
     private static final Set<String> LESSON_REPORT_KINDS = Set.of("tutor-report", "lesson-report");
+    private static final Set<String> ADVENTURE_OPEN_KINDS = Set.of("adventure-open");
+    private static final Set<String> ADVENTURE_REPORT_KINDS = Set.of("adventure-report");
 
     private final NotificationRepository notificationRepository;
     private final AppUserRepository userRepository;
@@ -88,17 +90,17 @@ public class NotificationPublisher {
     }
 
     /**
-     * kind가 LESSON_REMINDER_KINDS/LESSON_REPORT_KINDS에 속하면 그 사용자의 해당 토글을 따르고,
+     * kind가 수업·모험대 알림 표에 속하면 그 사용자의 해당 토글을 따르고,
      * 아직 preference 행이 없으면(가입 직후) 기본값 true로 간주한다(마이그레이션 DEFAULT와 일치).
      * 표에 없는 kind는 끌 수 없는 알림으로 취급해 항상 true.
      */
     private boolean isEnabled(UUID userId, String kind) {
-        boolean reminder = LESSON_REMINDER_KINDS.contains(kind);
-        if (!reminder && !LESSON_REPORT_KINDS.contains(kind)) {
-            return true;
-        }
-        return notificationSettingsRepository.findById(userId)
-                .map(settings -> reminder ? settings.isLessonReminderEnabled() : settings.isLessonReportEnabled())
-                .orElse(true);
+        java.util.function.Predicate<com.qstory.backend.parent.notification.entity.NotificationSettings> toggle;
+        if (LESSON_REMINDER_KINDS.contains(kind)) toggle = settings -> settings.isLessonReminderEnabled();
+        else if (LESSON_REPORT_KINDS.contains(kind)) toggle = settings -> settings.isLessonReportEnabled();
+        else if (ADVENTURE_OPEN_KINDS.contains(kind)) toggle = settings -> settings.isAdventureOpenEnabled();
+        else if (ADVENTURE_REPORT_KINDS.contains(kind)) toggle = settings -> settings.isAdventureReportEnabled();
+        else return true;
+        return notificationSettingsRepository.findById(userId).map(toggle::test).orElse(true);
     }
 }
