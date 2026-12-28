@@ -256,6 +256,8 @@ public class AccountErasureService {
         storyActivityRepository.deleteAllOfParent(parentId);
         // 114: 아이 얼굴 사진은 가린 행에 남기지 않고 지운다.
         jdbc.update("delete from child_photo where child_id in (select id from parent_child where parent_id = ?)", parentId);
+        // 196: 모험대 기록에도 아이가 한 말이 들어 있다.
+        jdbc.update("delete from winter_adventure_step where child_id in (select id from parent_child where parent_id = ?)", parentId);
         childRepository.maskAllOfParent(parentId, MASKED_CHILD_NAME, DEFAULT_CHILD_AVATAR_KEY, now);
     }
 
