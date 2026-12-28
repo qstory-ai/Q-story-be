@@ -336,12 +336,25 @@ public class WinterOrderService {
                     row.setAccessStartsOn(request.startsOn());
                     row.setAccessEndsOn(WinterAdventure.lastDay(request.startsOn()));
                 }
+                case CHANGE_PRODUCT -> {
+                    if (!WinterOrderStatus.PASS_OPEN.contains(from)) {
+                        throw state("이용권이 열린 주문만 상품을 바꿀 수 있어요.");
+                    }
+                    if (request.product() == null || request.product().isBlank()) throw invalid("바꿀 상품을 골라 주세요.");
+                    String product = product(request.product());
+                    if (product.equals(row.getProduct())) throw invalid("지금과 같은 상품이에요.");
+                    WinterOrderDtos.ProductPrice price = price(product, row.getPreregId() != null);
+                    row.setProduct(product);
+                    row.setListPrice(price.listPrice());
+                    row.setDiscount(price.discount());
+                    row.setAmount(price.amount());
+                }
             }
             if (note != null) row.setAdminNote(note);
             row.setUpdatedAt(now);
             repository.saveAndFlush(row);
-            log.info("winter-order.admin id={} action={} from={} to={} startsOn={} by={}", row.getId(), request.action(),
-                    from, row.getStatus(), row.getAccessStartsOn(), manager.getId());
+            log.info("winter-order.admin id={} action={} from={} to={} startsOn={} product={} by={}", row.getId(),
+                    request.action(), from, row.getStatus(), row.getAccessStartsOn(), row.getProduct(), manager.getId());
             return row;
         });
         if (paid[0]) {
@@ -349,6 +362,81 @@ public class WinterOrderService {
             if (!qa) mailer.sendPaid(order);
         }
         return adminView(order);
+    }
+
+    /**
+     * 관리자가 보호자 계정에 이용권을 바로 연다. 결제 완료(PAID) 주문을 하나 만든다.
+     *
+     * <ul>
+     *   <li>금액은 보호자가 주문할 때와 같다. 정가를 적고, 사전신청한 계정이면 그 상품의 사전신청 할인을 뺀 값이 amount다.</li>
+     *   <li>입금 대기·확인 중 주문이 있으면 그 주문을 취소(CANCELED)하고 새 주문을 만든다. 이미 이용권이 열려 있으면 409다.</li>
+     *   <li>1일 차는 startsOn이 있으면 그날, 없으면 입금 확인과 같은 규칙(오늘, 정규반 시작 전이면 시작일)이다.</li>
+     *   <li>결제 완료 메일(MAIL-05)을 보낸다. QA 테스트 계정에는 보내지 않는다.</li>
+     *   <li>주문 기간(opens-at ~ closes-at)과 상관없이 줄 수 있다.</li>
+     * </ul>
+     */
+    public WinterOrderDtos.AdminItem adminGrant(UUID userId, WinterOrderDtos.AdminGrant request) {
+        AppUser manager = access.requireManager();
+        if (userId == null || request == null) throw invalid("이용권을 줄 계정과 상품을 골라 주세요.");
+        if (request.product() == null || request.product().isBlank()) throw invalid("기본형이나 프리미엄 중에서 골라 주세요.");
+        String product = product(request.product());
+        String reason = text(request.note());
+        if (reason == null) throw invalid("이용권을 주는 사유를 적어 주세요.");
+        AppUser user = users.findById(userId).filter(u -> u.getDeletedAt() == null)
+                .orElseThrow(() -> ApiException.contractError(ErrorCode.NOT_FOUND, "계정을 찾을 수 없어요.", 404));
+        if (user.getRole() != Role.PARENT) throw invalid("모험대 이용권은 보호자 계정에만 줄 수 있어요.");
+        Instant now = clock.instant();
+        // 사전신청 연결은 따로 쓰기 트랜잭션을 열 수 있어서 잠그기 전에 미리 읽는다.
+        WinterOrderDtos.Quote quote = quote(user, now, product);
+        UUID preregId = quote.preregApplied() ? preregId(user.getId()) : null;
+        WinterOrder order = tx.execute(status -> {
+            WinterOrder current = lockLatest(user.getId());
+            UUID currentId = current == null ? null : current.getId();
+            if (!java.util.Objects.equals(currentId, request.expectedOrderId())) {
+                throw state("그새 이 계정의 주문이 바뀌었어요. 목록을 새로고침해 주세요.");
+            }
+            if (current != null && overdue(current, now)) expire(current, now);
+            if (current != null && WinterOrderStatus.PASS_OPEN.contains(current.getStatus())) {
+                throw state("이미 이용권이 열린 주문이 있어요. 상품이나 1일 차를 바꾸려면 그 주문에서 바꿔 주세요.");
+            }
+            if (current != null && WinterOrderStatus.AWAITING_DEPOSIT.contains(current.getStatus())) {
+                current.setStatus(WinterOrderStatus.CANCELED);
+                current.setCanceledAt(now);
+                current.setAdminNote(text("관리자 부여로 취소" + (current.getAdminNote() == null ? ""
+                        : " · " + current.getAdminNote())));
+                current.setUpdatedAt(now);
+                repository.saveAndFlush(current);
+                log.info("winter-order.admin id={} action=CANCEL_FOR_GRANT from={} by={}", current.getId(),
+                        WinterOrderStatus.PENDING, manager.getId());
+            }
+            WinterOrder row = newOrder(user, quote, product, preregId, new WinterOrderDtos.PlaceRequest(true), now);
+            LocalDate first = request.startsOn() != null ? request.startsOn()
+                    : WinterAdventure.firstDay(LocalDate.ofInstant(now, KST), settings.regularStartsOn());
+            row.setAccessStartsOn(first);
+            row.setAccessEndsOn(WinterAdventure.lastDay(first));
+            row.setStatus(WinterOrderStatus.PAID);
+            row.setDepositDeadlineAt(now);
+            row.setPaidAt(now);
+            row.setConfirmedBy(manager.getId());
+            row.setEntryFrom("admin");
+            row.setAdminNote(text("관리자 부여: " + reason));
+            try {
+                repository.saveAndFlush(row);
+            } catch (DataIntegrityViolationException duplicate) {
+                throw ApiException.contractError(ErrorCode.WINTER_ORDER_EXISTS,
+                        "이 계정에 다른 주문이 있어요. 목록을 새로고침해 주세요.");
+            }
+            log.info("winter-order.admin id={} action=GRANT product={} amount={} startsOn={} user={} by={}", row.getId(),
+                    product, row.getAmount(), first, user.getId(), manager.getId());
+            return row;
+        });
+        if (!user.isQaTestAccount()) mailer.sendPaid(order);
+        return adminView(order);
+    }
+
+    /** 관리자 화면 금액 미리보기. 상품마다 정가와 사전신청했을 때의 할인·금액이다. */
+    List<WinterOrderDtos.ProductPrice> adminPrices() {
+        return List.of(price(PRODUCT, true), price(PREMIUM, true));
     }
 
     /**
@@ -506,7 +594,7 @@ public class WinterOrderService {
                 open ? adventure.schedule(order) : null);
     }
 
-    private static boolean passOpen(WinterOrder order, LocalDate today) {
+    static boolean passOpen(WinterOrder order, LocalDate today) {
         return WinterOrderStatus.PASS_OPEN.contains(order.getStatus()) && !today.isAfter(order.getAccessEndsOn());
     }
 

@@ -126,11 +126,37 @@ public final class WinterOrderDtos {
     public record AdminPreregList(List<AdminPreregItem> items, AdminPreregSummary summary) {}
 
     /**
-     * CONFIRM(입금 확인), CANCEL(주문 취소), REFUND(환불 끝), SET_START(1일 차 바꾸기). expectedStatus가 지금 상태와 다르면 409다.
+     * CONFIRM(입금 확인), CANCEL(주문 취소), REFUND(환불 끝), SET_START(1일 차 바꾸기), CHANGE_PRODUCT(상품 바꾸기).
+     * expectedStatus가 지금 상태와 다르면 409다.
      * SET_START는 이용권이 열린 주문에서 startsOn을 꼭 보낸다. 끝나는 날은 서버가 28일 차로 다시 맞춘다.
+     * CHANGE_PRODUCT는 이용권이 열린 주문에서 product(BASIC|PREMIUM)를 꼭 보낸다. 금액은 그 상품 정가로 다시 맞추고,
+     * 사전신청으로 이어진 주문이면 그 상품의 사전신청 할인을 다시 붙인다.
      */
-    public enum AdminActionType { CONFIRM, CANCEL, REFUND, SET_START }
+    public enum AdminActionType { CONFIRM, CANCEL, REFUND, SET_START, CHANGE_PRODUCT }
 
     public record AdminAction(AdminActionType action, WinterOrderStatus expectedStatus, String note,
-                              @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate startsOn) {}
+                              @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate startsOn, String product) {
+
+        public AdminAction(AdminActionType action, WinterOrderStatus expectedStatus, String note, LocalDate startsOn) {
+            this(action, expectedStatus, note, startsOn, null);
+        }
+    }
+
+    /**
+     * 관리자가 보호자 계정에 모험대 이용권을 바로 연다(결제 완료 주문을 만든다).
+     * product는 BASIC 또는 PREMIUM, note는 사유(꼭 적는다). startsOn이 없으면 입금 확인과 같은 규칙으로 1일 차를 정한다.
+     * expectedOrderId는 목록에서 본 그 계정의 가장 최근 주문 id다(주문이 없었으면 null). 그새 바뀌었으면 409다.
+     */
+    public record AdminGrant(String product, String note,
+                             @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate startsOn, UUID expectedOrderId) {}
+
+    /**
+     * 모험대 이용권 탭의 보호자 한 줄. order는 그 계정의 가장 최근 주문(없으면 null), passOpen은 지금 이용권이 열려 있는지,
+     * prereg는 사전신청한 계정인지(금액 미리보기용, 줄 때 서버가 다시 확인한다).
+     */
+    public record AdminPassItem(UUID userId, String name, String detail, boolean qaTestAccount, boolean prereg,
+                                boolean passOpen, AdminItem order) {}
+
+    /** products는 상품마다 정가와 사전신청 할인(discount)이다. amount는 사전신청 할인을 뺀 금액이다. */
+    public record AdminPassPage(List<AdminPassItem> items, boolean hasNext, List<ProductPrice> products) {}
 }
