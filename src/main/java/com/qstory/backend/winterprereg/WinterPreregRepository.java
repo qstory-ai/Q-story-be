@@ -18,6 +18,9 @@ public interface WinterPreregRepository extends JpaRepository<WinterPrereg, UUID
     /** 취소하지 않은 신청 중 이 계정에 이어진 것. 계정 이메일을 바꿨다면 둘 이상일 수 있어 최근 것부터. */
     List<WinterPrereg> findByEventCodeAndUserIdAndCanceledAtIsNullOrderByCreatedAtDesc(String eventCode, UUID userId);
 
+    /** 관리자 목록. 취소한 신청까지 최근 것부터. */
+    List<WinterPrereg> findByEventCodeOrderByCreatedAtDesc(String eventCode);
+
     /** 신청 확인 메일을 보낸 뒤 메일 풀에서 부른다. */
     @Transactional
     @Modifying

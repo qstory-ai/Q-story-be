@@ -109,6 +109,22 @@ public final class WinterOrderDtos {
 
     public record AdminPage(List<AdminItem> items, boolean hasNext) {}
 
+    /** 관리자 사전신청 목록 한 줄. orderNo·orderStatus는 이어진 주문이 없으면 null이다. */
+    public record AdminPreregItem(UUID id, String email, boolean member, String product, boolean purchaseMailOptIn,
+                                  String entryFrom, String utmSource,
+                                  @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime createdAt,
+                                  @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime canceledAt,
+                                  boolean confirmationSent, String orderNo, WinterOrderStatus orderStatus) {}
+
+    /**
+     * 취소하지 않은 신청 기준 숫자. canceled만 취소한 신청 수다. ordered는 살아 있는 주문이 있는 신청,
+     * mailTargets는 1월 4일 안내 메일을 받기로 했고 아직 살아 있는 주문이 없는 신청이다.
+     */
+    public record AdminPreregSummary(int active, int canceled, int members, int guests, int mailOptIn, int ordered,
+                                     int mailTargets) {}
+
+    public record AdminPreregList(List<AdminPreregItem> items, AdminPreregSummary summary) {}
+
     /**
      * CONFIRM(입금 확인), CANCEL(주문 취소), REFUND(환불 끝), SET_START(1일 차 바꾸기). expectedStatus가 지금 상태와 다르면 409다.
      * SET_START는 이용권이 열린 주문에서 startsOn을 꼭 보낸다. 끝나는 날은 서버가 28일 차로 다시 맞춘다.
