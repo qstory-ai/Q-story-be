@@ -22,8 +22,7 @@ public record AppProperties(
         Payments payments,
         ConversationRecord conversationRecord,
         VoiceStreaming voiceStreaming,
-        VoiceLoudness voiceLoudness,
-        Finops finops) {
+        VoiceLoudness voiceLoudness) {
 
     private static boolean notBlank(String value) {
         return value != null && !value.isBlank();
@@ -33,7 +32,7 @@ public record AppProperties(
     public record ConversationRecord(int retentionDays) {}
 
     /**
-     * 음성 스트리밍 스위치(소리 품질·한도에 문제가 생기면 Railway 변수로 바로 끈다).
+     * 음성 스트리밍 스위치(소리 품질·한도에 문제가 생기면 서버 app.env 변수로 바로 끈다).
      * tts: POST /v1/narrations/stream이 Gemini가 만드는 대로 PCM을 내보낸다. companionReply: POST /v1/companion-chat/messages가
      * stream:true 요청에 답 문장을 먼저 한 줄로 보낸다(NDJSON).
      */
@@ -46,9 +45,6 @@ public record AppProperties(
             return enabled ? targetLufs : null;
         }
     }
-
-    /** 그라파나 비용 대시보드용 외부 청구 조회 토큰. */
-    public record Finops(String railwayApiToken) {}
 
     public record Payments(Toss toss) {}
 
