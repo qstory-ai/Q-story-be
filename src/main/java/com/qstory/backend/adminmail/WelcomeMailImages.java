@@ -10,15 +10,16 @@ import java.util.Map;
 
 /**
  * 가입 안내 메일 이미지(src/main/resources/mail/welcome). 피그마 MAIL-01(2854:1217)에서 뽑은 파일이고, 메일에 cid:welcome-{이름}으로 붙는다.
- * 겹친 장식(머리, 물결, 카드 윗부분 등)은 시안 좌표대로 다시 그려 화면 2배 크기로 캡처했다.
- * 처음 쓸 때 한 번 읽어 메모리에 둔다(모두 합쳐 470KB 정도). 메일마다 실제로 쓴 그림만 붙는다.
+ * 겹친 장식(머리, 물결, 카드 윗부분 등)은 시안 좌표대로 다시 그려 화면 2배 크기로 캡처했다. 폭 640px 메일 기준이다(MAIL-02 3164:9545).
+ * 처음 쓸 때 한 번 읽어 메모리에 둔다(모두 합쳐 720KB 정도). 메일마다 실제로 쓴 그림만 붙는다.
  */
 public final class WelcomeMailImages {
 
     private static final Map<String, String> FILES = Map.ofEntries(
             Map.entry("hero", "header.jpg"), Map.entry("greeting", "greeting.jpg"),
             Map.entry("wave-yellow", "wave-yellow.png"), Map.entry("wave-sky", "wave-sky.png"), Map.entry("wave-white", "wave-white.png"),
-            Map.entry("openbook", "openbook.png"), Map.entry("library-books", "library-books.jpg"),
+            Map.entry("openbook", "openbook.png"), Map.entry("book-tail", "book-tail.png"),
+            Map.entry("book-edge", "book-edge.png"), Map.entry("library-books", "library-books.jpg"),
             Map.entry("report-chat", "report-chat.jpg"), Map.entry("mom", "mom.png"),
             Map.entry("thumb-robot", "thumb-robot.jpg"), Map.entry("thumb-reporter", "thumb-reporter.jpg"),
             Map.entry("thumb-author", "thumb-author.jpg"), Map.entry("playroom", "playroom.jpg"),

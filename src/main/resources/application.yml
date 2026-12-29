@@ -347,6 +347,12 @@ qstory:
     site-url: ${QSTORY_QA_NOTION_SITE_URL:https://qa.qstory.ai.kr}
     label: ${QSTORY_QA_NOTION_LABEL:}
     interval-ms: ${QSTORY_QA_NOTION_INTERVAL_MS:30000}
+  winter-guide:
+    auto-send:
+      # 1월 4일 할인 구매 안내(MAIL-04) 자동 발송(adminmail/WinterPurchaseGuideScheduler). 운영만 켠다(application-prod.yml).
+      # 개발 서버·로컬은 꺼 둔다. date는 한국 날짜이고 그날 9시~11시 50분 사이 10분마다 한 번 보낸 적 있는지 보고 없으면 보낸다.
+      enabled: ${QSTORY_WINTER_GUIDE_AUTO_SEND:false}
+      date: ${QSTORY_WINTER_GUIDE_AUTO_SEND_DATE:2027-01-04}
   bot-dispatch:
     # 팀 봇 워크플로 정시 실행 요청(botdispatch/). GitHub Actions schedule은 몇 시간씩 밀릴 수 있어 정시에 workflow_dispatch를
     # 부른다(봇 쪽 schedule은 예비). 토큰이 비어 있으면 조용히 끈다. 킬스위치 - false면 토큰이 있어도 부르지 않는다.

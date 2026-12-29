@@ -1,5 +1,9 @@
 # Set SPRING_PROFILES_ACTIVE=prod on the deployed instance (ops/gabia app.env) to activate this.
 qstory:
+  # 1월 4일 오전 9시 할인 구매 안내(MAIL-04) 자동 발송은 운영에서만 켠다. 급히 막으려면 app.env에 QSTORY_WINTER_GUIDE_AUTO_SEND=false.
+  winter-guide:
+    auto-send:
+      enabled: ${QSTORY_WINTER_GUIDE_AUTO_SEND:true}
   # 프록시 서명이 없는 요청(네이티브 앱·WebSocket)의 주소 - Caddy(ops/gabia/Caddyfile)가 매 요청마다 덮어쓰는 X-Real-IP를 쓴다.
   # X-Forwarded-For의 첫 값(getRemoteAddr)은 클라이언트가 꾸밀 수 있다.
   rate-limit:
