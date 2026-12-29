@@ -185,4 +185,22 @@ class SystemMailAdminServiceTest {
                 .isInstanceOf(ApiException.class).hasMessageContaining("이미 보냈어요");
         verifyNoInteractions(campaigns);
     }
+
+    @Test
+    void automaticGuideUsesCurrentCountAndNoManager() {
+        when(repository.winterPreregPurchaseRecipients()).thenReturn(java.util.List.of(
+                new AdminMailRepository.PreregRecipient("a@x.com", "BASIC"),
+                new AdminMailRepository.PreregRecipient("b@x.com", null)));
+        service.sendGuideAutomatically();
+        verify(campaigns).startPrepared(eq(MailAudience.WINTER_PREREG_PURCHASE), startsWith("(광고) "), anyString(),
+                org.mockito.ArgumentMatchers.argThat(l -> l.size() == 2), eq(2), org.mockito.ArgumentMatchers.isNull());
+        verifyNoInteractions(access);
+    }
+
+    @Test
+    void automaticGuideSkipsQuietlyWhenAlreadySent() {
+        when(repository.campaignSent(MailAudience.WINTER_PREREG_PURCHASE)).thenReturn(true);
+        assertThat(service.sendGuideAutomatically()).isNull();
+        verifyNoInteractions(campaigns);
+    }
 }

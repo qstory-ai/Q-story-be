@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,7 +27,8 @@ import org.springframework.stereotype.Service;
  * HTML 메일(SystemMailSlots)은 칸별로 고쳐 content 칸에 JSON으로 저장하고, 미리보기와 시험 메일도 HTML로 만든다.
  * 미리보기·시험 메일은 고른 상품(product: BASIC·PREMIUM, 없으면 상품 미선택)으로 그린다.
  *
- * <p>1월 4일 할인 구매 안내(WINTER_PURCHASE_GUIDE)만은 자동으로 나가지 않고 관리자가 sendGuide로 한 번에 보낸다.
+ * <p>1월 4일 할인 구매 안내(WINTER_PURCHASE_GUIDE)는 단체 메일처럼 한 번에 보낸다. 운영 서버는 1월 4일 오전 9시에
+ * WinterPurchaseGuideScheduler가 sendGuideAutomatically로 보내고, 관리자가 sendGuide로 먼저 보낼 수도 있다. 어느 쪽이든 한 번만 나간다.
  * 받는 사람은 사전신청 구매 안내 받는 사람(AdminMailRepository.WINTER_PREREG_PURCHASE)과 같고, 각자 고른 상품의 가격으로 그린다.
  * 광고 메일이라 제목 앞에 (광고)를, 글자 본문 끝에 수신 동의 안내와 보내는 곳을 붙인다.
  */
@@ -179,7 +181,20 @@ public class SystemMailAdminService {
      */
     public AdminMailService.Started sendGuide(String key, Integer confirmCount) {
         AppUser manager = access.requireManager();
-        SystemMail kind = guideKind(key);
+        return startGuide(guideKind(key), confirmCount, manager.getId());
+    }
+
+    /**
+     * 1월 4일 아침 자동 발송(WinterPurchaseGuideScheduler). 이미 보냈으면 null을 돌려주고 아무것도 하지 않는다.
+     * 사람이 화면에서 확인하는 단계가 없으니 받는 사람 수는 지금 수를 그대로 쓰고, 보낸 사람(created_by)은 비워 둔다.
+     */
+    public AdminMailService.Started sendGuideAutomatically() {
+        if (repository.campaignSent(MailAudience.WINTER_PREREG_PURCHASE)) return null;
+        return startGuide(SystemMail.WINTER_PURCHASE_GUIDE, null, null);
+    }
+
+    /** confirmCount가 null이면 지금 받는 사람 수로 확인한다(자동 발송). managerId가 null이면 시스템이 보낸 것. */
+    private AdminMailService.Started startGuide(SystemMail kind, Integer confirmCount, UUID managerId) {
         // 같은 분께 광고 메일이 두 번 가지 않게 한 번만 보낸다. 화면을 새로 열어도 서버에서 막는다.
         if (repository.campaignSent(MailAudience.WINTER_PREREG_PURCHASE)) {
             throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "할인 구매 안내는 이미 보냈어요. 단체 메일 목록에서 결과를 확인해 주세요.", 409);
@@ -203,7 +218,7 @@ public class SystemMailAdminService {
         }
         String subject = firstSubject == null ? kind.defaultSubject() : firstSubject;
         return campaigns.startPrepared(MailAudience.WINTER_PREREG_PURCHASE, subject, firstText == null ? "" : firstText,
-                mails, confirmCount, manager.getId());
+                mails, confirmCount == null ? mails.size() : confirmCount, managerId);
     }
 
     /** 할인 구매 안내의 자리표시 값. 상품을 안 골랐으면 두 가격을 다 쓴다. */

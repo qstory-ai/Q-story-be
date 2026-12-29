@@ -133,10 +133,14 @@ class SystemMailHtmlTest {
         SystemMailHtml.Rendered basic = SystemMailHtml.render(k, SystemMailSlots.defaults(k), v, "BASIC", true);
         assertThat(basic.html()).contains("4주 기본형").contains("19,900원").contains("일반 구매가 24,900원에서 5,000원 할인")
                 .contains("href=\"https://q.test/winter/order\"").contains("href=\"https://q.test/winter?view=me\"")
-                .contains("STEP").contains("모험 1·2·3 활동").doesNotContain("맞춤 PDF").contains(AdminMailRenderer.SENDER_LINE)
+                .contains("STEP").contains("모험 1·2·3 활동").doesNotContain("맞춤 PDF").doesNotContain(AdminMailRenderer.SENDER_LINE)
                 .doesNotContainPattern("\\{[^{}\\s]{1,10}}");
         assertThat(basic.inline()).containsKeys("system-purchase-guide-header", "system-purchase-guide-village",
-                "system-icon-arrow", "system-icon-arrow-down", "system-icon-check");
+                "system-icon-arrow", "system-icon-arrow-down", "system-icon-check", "system-guide-ticket-notch",
+                "system-guide-flake-36", "system-guide-flake-30", "system-guide-flake-24", "system-guide-flake-20");
+        // 시안 티켓: 절취선 띠 하나, 눈송이 다섯(36은 위·아래 두 번)
+        assertThat(basic.html().split("cid:system-guide-ticket-notch", -1)).hasSize(2);
+        assertThat(basic.html().split("cid:system-guide-flake-", -1)).hasSize(6);
         basic.inline().values().forEach(img -> assertThat(img.bytes()).isNotEmpty());
 
         v.put("가격", "49,900원");
