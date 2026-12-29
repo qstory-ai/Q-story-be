@@ -565,6 +565,54 @@ public class WinterOrderService {
         return adminView(order);
     }
 
+    /**
+     * QA 공용 테스트 계정 '보호자(이용권)'에 기본형 이용권을 열어 둔다. 세션을 줄 때마다 부른다.
+     *
+     * <ul>
+     *   <li>열린 이용권이 있고 아직 끝나지 않았으면 그대로 둔다.</li>
+     *   <li>열린 이용권이 끝났으면 오늘을 1일 차로 다시 잡는다. QA 기간이 길어져도 계속 쓸 수 있다.</li>
+     *   <li>없으면 결제 완료 주문을 새로 만든다. 입금 대기 주문은 취소한다. 메일은 보내지 않는다.</li>
+     *   <li>QA 테스트 보호자 계정이 아니면 아무것도 하지 않는다.</li>
+     * </ul>
+     */
+    public void ensureTestPass(AppUser user) {
+        if (user == null || !user.isQaTestAccount() || user.getRole() != Role.PARENT) return;
+        Instant now = clock.instant();
+        LocalDate today = LocalDate.ofInstant(now, KST);
+        WinterOrderDtos.Quote quote = quote(user, now, PRODUCT);
+        tx.executeWithoutResult(status -> {
+            WinterOrder current = lockLatest(user.getId());
+            if (current != null && overdue(current, now)) expire(current, now);
+            if (current != null && WinterOrderStatus.PASS_OPEN.contains(current.getStatus())) {
+                if (current.getAccessEndsOn() != null && !current.getAccessEndsOn().isBefore(today)) return;
+                LocalDate first = WinterAdventure.firstDay(today, settings.regularStartsOn());
+                current.setAccessStartsOn(first);
+                current.setAccessEndsOn(WinterAdventure.lastDay(first));
+                current.setUpdatedAt(now);
+                repository.saveAndFlush(current);
+                log.info("winter-order.qa-test id={} action=RESTART startsOn={}", current.getId(), first);
+                return;
+            }
+            if (current != null && WinterOrderStatus.AWAITING_DEPOSIT.contains(current.getStatus())) {
+                current.setStatus(WinterOrderStatus.CANCELED);
+                current.setCanceledAt(now);
+                current.setUpdatedAt(now);
+                repository.saveAndFlush(current);
+            }
+            WinterOrder row = newOrder(user, quote, PRODUCT, null, null, new WinterOrderDtos.PlaceRequest(true), now);
+            LocalDate first = WinterAdventure.firstDay(today, settings.regularStartsOn());
+            row.setAccessStartsOn(first);
+            row.setAccessEndsOn(WinterAdventure.lastDay(first));
+            row.setStatus(WinterOrderStatus.PAID);
+            row.setDepositDeadlineAt(now);
+            row.setPaidAt(now);
+            row.setEntryFrom("qa-test");
+            row.setAdminNote("QA 테스트 계정 이용권");
+            repository.saveAndFlush(row);
+            log.info("winter-order.qa-test id={} action=GRANT startsOn={} user={}", row.getId(), first, user.getId());
+        });
+    }
+
     /** 관리자 화면 금액 미리보기. 상품마다 정가와 사전신청했을 때의 할인·금액이다. */
     List<WinterOrderDtos.ProductPrice> adminPrices() {
         return List.of(price(PRODUCT, true), price(PREMIUM, true));

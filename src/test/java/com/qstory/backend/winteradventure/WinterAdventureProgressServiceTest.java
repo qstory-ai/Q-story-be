@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -104,10 +105,16 @@ class WinterAdventureProgressServiceTest {
         assertEquals(ErrorCode.STORY_NOT_YET_OPEN, early.code());
         assertTrue(early.safeDetail().contains("1월 8일"));
 
+        when(adventure.opensEveryDay(userId)).thenReturn(true);
+        when(steps.findByChild_IdAndWeekAndStep(childId, 4, WinterAdventure.Step.CREATE)).thenReturn(Optional.empty());
+        assertEquals(WinterAdventure.Step.CREATE, service.complete(userId, childId,
+                new WinterAdventureDtos.CompleteRequest(4, "CREATE", null)).step(), "요일 잠금이 없는 계정은 4주차도 바로 연다");
+        when(adventure.opensEveryDay(userId)).thenReturn(false);
+
         when(adventure.openPass(userId)).thenReturn(Optional.empty());
         assertEquals(402, status(() -> service.complete(userId, childId,
                 new WinterAdventureDtos.CompleteRequest(1, "READ", null))));
-        verify(steps, never()).save(any());
+        verify(steps, times(1)).save(any());
     }
 
     @Test
