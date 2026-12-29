@@ -270,12 +270,12 @@ qstory:
   # 메일 서버(SMTP_HOST)가 비어 있으면 켜 두어도 꺼진 것으로 본다 - 코드를 보낼 수 없으니 가입을 막지 않는다.
   email-verification:
     required: ${EMAIL_VERIFICATION_REQUIRED:false}
-  # 겨울방학 그림책 모험대 1기 사전신청(187) 기간. closes-at 시각부터 마감이다. 2026-12-28에 1월 11일까지로 늘렸다(구매 기간과 같다). dev에서 미리 열어 볼 때는
+  # 겨울방학 그림책 모험대 1기 사전신청(187) 기간. closes-at 시각부터 마감이다. 2026-12-28에 1월 11일까지로 늘렸다가 12-29 피그마대로 1월 3일까지로 되돌렸다(1월 4일 0시 마감). dev에서 미리 열어 볼 때는
   # QSTORY_WINTER_PREREG_OPENS_AT=2026-12-27T00:00:00+09:00처럼 환경 변수로 덮어쓴다.
   winter-prereg:
     opens-at: ${QSTORY_WINTER_PREREG_OPENS_AT:2026-12-28T00:00:00+09:00}
-    closes-at: ${QSTORY_WINTER_PREREG_CLOSES_AT:2027-01-12T00:00:00+09:00}
-  # 겨울방학 모험대 1기 계좌이체 주문(189). 12월 28일부터 1월 11일까지 판다(2026-12-28 결정, 사전 신청과 같은 기간). 1월 4일 전에 입금을 확인해도 이용은 1월 4일부터다. 판매 기간 내내 누구나 사전 신청 할인가다. 반은 나누지 않아서 encore-from을 판매 마감과 같게 둔다. 계좌 세 값이 다 있어야 입금 안내가 보인다.
+    closes-at: ${QSTORY_WINTER_PREREG_CLOSES_AT:2027-01-04T00:00:00+09:00}
+  # 겨울방학 모험대 1기 계좌이체 주문(189). 12월 28일부터 1월 11일까지 판다(2026-12-28 결정). 1월 4일 전에 입금을 확인해도 이용은 1월 4일부터다. 사전 신청 내역이 있는 계정만 할인가고, 없으면 정가다(12-29 피그마 PAY-01C 기준). 반은 나누지 않아서 encore-from을 판매 마감과 같게 둔다. 계좌 세 값이 다 있어야 입금 안내가 보인다.
   winter-order:
     opens-at: ${QSTORY_WINTER_ORDER_OPENS_AT:2026-12-28T00:00:00+09:00}
     closes-at: ${QSTORY_WINTER_ORDER_CLOSES_AT:2027-01-12T00:00:00+09:00}

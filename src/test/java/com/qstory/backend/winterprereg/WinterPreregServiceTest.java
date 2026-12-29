@@ -138,7 +138,7 @@ class WinterPreregServiceTest {
         ApiException after = assertThrows(ApiException.class,
                 () -> at(Instant.parse("2027-01-04T00:00:00Z")).applyGuest(guestRequest("g@b.co", "tok")));
         assertEquals(ErrorCode.WINTER_PREREG_CLOSED, after.code());
-        assertEquals("사전 신청과 구매가 끝났어요.", after.getMessage());
+        assertEquals("사전 신청이 끝났어요. 1월 이용권은 1월 11일까지 일반가로 구매할 수 있어요.", after.getMessage());
         assertTrue(table.isEmpty());
     }
 
@@ -255,6 +255,34 @@ class WinterPreregServiceTest {
         verify(verification).consumeStrict("guest@b.co", "tok");
         assertEquals(1, table.size());
         verify(mailer, never()).sendWinterPreregConfirmed(anyString(), any(), anyBoolean());
+    }
+
+    @Test
+    void guestLookupShowsTheApplicationOnlyAfterTheTokenCheck() {
+        guestRow("guest@b.co");
+        WinterPreregDtos.Mine found = at(Instant.parse("2027-01-08T03:00:00Z"))
+                .lookupGuest(new WinterPreregDtos.GuestLookupRequest(" Guest@B.co ", "tok"));
+        assertTrue(found.applied());
+        assertEquals("guest@b.co", found.application().email());
+        verify(verification).consumeStrict("guest@b.co", "tok");
+    }
+
+    @Test
+    void guestLookupWithoutAnApplicationSaysSo() {
+        WinterPreregDtos.Mine none = service.lookupGuest(new WinterPreregDtos.GuestLookupRequest("none@b.co", "tok"));
+        assertFalse(none.applied());
+        assertNull(none.application());
+    }
+
+    @Test
+    void guestLookupWithoutAValidTokenRevealsNothing() {
+        guestRow("guest@b.co");
+        doThrow(ApiException.contractError(ErrorCode.EMAIL_VERIFICATION_REQUIRED, "이메일 인증을 먼저 해 주세요."))
+                .when(verification).consumeStrict("guest@b.co", null);
+        assertEquals(ErrorCode.EMAIL_VERIFICATION_REQUIRED, assertThrows(ApiException.class,
+                () -> service.lookupGuest(new WinterPreregDtos.GuestLookupRequest("guest@b.co", null))).code());
+        assertEquals(ErrorCode.VALIDATION_FAILED, assertThrows(ApiException.class,
+                () -> service.lookupGuest(new WinterPreregDtos.GuestLookupRequest("not-an-email", "tok"))).code());
     }
 
     @Test

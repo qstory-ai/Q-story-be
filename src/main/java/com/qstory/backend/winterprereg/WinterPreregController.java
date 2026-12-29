@@ -67,6 +67,15 @@ public class WinterPreregController {
         return respond(service.applyGuest(request));
     }
 
+    @Operation(summary = "Look up a guest pre-registration",
+            description = "No auth. Body {email, verificationToken}. Uses up the token from POST /v1/auth/email-verification/confirm "
+                    + "(send with purpose=winter-prereg). Works after the window closes. {applied, application}. "
+                    + "400 when the token is missing, used or for another email.")
+    @PostMapping("/v1/winter-prereg/guest/lookup")
+    public WinterPreregDtos.Mine lookupGuest(@RequestBody(required = false) WinterPreregDtos.GuestLookupRequest request) {
+        return service.lookupGuest(request);
+    }
+
     @Operation(summary = "Change the purchase mail opt-in",
             description = "Parent accounts only (403 FORBIDDEN otherwise). Body {purchaseMailOptIn}. Works after the window "
                     + "closes. Does not change discount eligibility. 200 {applied:true, application}, 404 NOT_FOUND "
