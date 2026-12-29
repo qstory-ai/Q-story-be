@@ -9,6 +9,9 @@ import com.qstory.backend.identity.repository.AppUserRepository;
 import com.qstory.backend.org.entity.Organization;
 import com.qstory.backend.org.repository.OrganizationRepository;
 import com.qstory.backend.org.tutor.service.OrganizationTutorService;
+import com.qstory.backend.common.util.ChildAge;
+import com.qstory.backend.parent.child.entity.Child;
+import com.qstory.backend.parent.child.repository.ChildRepository;
 import com.qstory.backend.winterorder.WinterOrderService;
 import java.time.Instant;
 import java.util.Locale;
@@ -23,6 +26,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 계정이 없으면 처음 부를 때 만든다. 선생님 계정은 기관 계정의 기관에 소속시킨다.
  * 보호자는 두 개다. PARENT는 이용권 없는 상태(사전 신청·구매 확인용), PARENT_PASS는 겨울방학 이용권이 열린 상태(모험대 확인용)다.
  * PARENT_PASS 이용권은 세션을 줄 때마다 WinterOrderService가 확인해 없거나 끝났으면 다시 연다.
+ * 세션을 줄 때마다 필수 동의 기록(기관 계정은 기관 보호자 동의 확인까지)이 있는지 보고 없으면 남긴다. 동의 화면에 막히지 않게 하려는 것이다.
+ * 보호자 계정은 아이가 하나도 없으면 테스트 아이를 하나 만든다. 홈 모험대 카드·모험록처럼 아이가 있어야 뜨는 화면을 바로 보려는 것이다.
+ * QA가 아이를 지우거나 더 만들어도 그대로 둔다. 하나도 없을 때만 다시 만든다.
  */
 @Service
 public class QaTestAccountService {
@@ -46,6 +52,11 @@ public class QaTestAccountService {
         }
     }
     static final String ORGANIZATION_NAME = "QA 테스트 기관";
+    static final String CHILD_NAME = "QA 아이";
+    /** fe entities/child/model/avatars.ts CHILD_AVATARS[0].key. */
+    static final String CHILD_AVATAR_KEY = "fox";
+    /** 그림책 모험대 대상(6-7세)에 맞춘 나이. 출생연도는 올해에서 이만큼 뺀다. */
+    static final int CHILD_AGE = 6;
 
     private final QaAccessService qaAccess;
     private final AuthService auth;
@@ -55,11 +66,16 @@ public class QaTestAccountService {
     private final PasswordEncoder passwordEncoder;
     private final TransactionTemplate tx;
     private final WinterOrderService winterOrders;
+    private final ConsentService consents;
+    private final ChildRepository children;
 
     public QaTestAccountService(QaAccessService qaAccess, AuthService auth, AppUserRepository users,
             OrganizationRepository organizations, OrganizationTutorService organizationTutors,
-            PasswordEncoder passwordEncoder, TransactionTemplate tx, WinterOrderService winterOrders) {
+            PasswordEncoder passwordEncoder, TransactionTemplate tx, WinterOrderService winterOrders,
+            ConsentService consents, ChildRepository children) {
         this.winterOrders = winterOrders;
+        this.consents = consents;
+        this.children = children;
         this.qaAccess = qaAccess;
         this.auth = auth;
         this.users = users;
@@ -110,11 +126,40 @@ public class QaTestAccountService {
             user.setOrganization(organization);
             user = users.save(user);
         }
+        if (role == Role.DIRECTOR) ensureOrganizationAck(user);
+        consents.recordQaTestAccount(user);
+        if (role == Role.PARENT) ensureChild(user);
         if (role == Role.TUTOR) {
             Organization organization = ensure(Kind.DIRECTOR).getOrganization();
             organizationTutors.linkTutor(organization, user, null);
         }
         return user;
+    }
+
+    /** 원장 계정의 다시 동의 화면(ORG_GUARDIAN_ACK)은 기관 행을 본다. 예전에 확인 없이 만든 테스트 기관도 여기서 채운다. */
+    private void ensureOrganizationAck(AppUser director) {
+        Organization organization = director.getOrganization();
+        if (organization.getGuardianConsentAckAt() != null) return;
+        organization.setGuardianConsentAckAt(Instant.now());
+        organization.setGuardianConsentAckVersion(ConsentService.QA_TEST_VERSION);
+        organization.setGuardianConsentAckBy(director.getId());
+        organizations.save(organization);
+        consents.recordOrganizationGuardianAck(director.getId(), ConsentService.QA_TEST_VERSION, ConsentService.QA_TEST_SOURCE);
+    }
+
+    private void ensureChild(AppUser parent) {
+        if (!children.findByParent_IdOrderByCreatedAtAsc(parent.getId()).isEmpty()) return;
+        int birthYear = ChildAge.currentYear() - CHILD_AGE;
+        Instant now = Instant.now();
+        children.save(Child.builder()
+                .parent(parent)
+                .name(CHILD_NAME)
+                .birthYear(birthYear)
+                .ageBand(ChildAge.parentBand(birthYear))
+                .avatarKey(CHILD_AVATAR_KEY)
+                .createdAt(now)
+                .updatedAt(now)
+                .build());
     }
 
     private AppUser create(Kind kind) {

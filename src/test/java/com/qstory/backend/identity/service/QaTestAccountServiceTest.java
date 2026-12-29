@@ -12,7 +12,11 @@ import com.qstory.backend.identity.repository.AppUserRepository;
 import com.qstory.backend.org.entity.Organization;
 import com.qstory.backend.org.repository.OrganizationRepository;
 import com.qstory.backend.org.tutor.service.OrganizationTutorService;
+import com.qstory.backend.parent.child.entity.Child;
+import com.qstory.backend.parent.child.repository.ChildRepository;
 import com.qstory.backend.winterorder.WinterOrderService;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -32,8 +36,11 @@ class QaTestAccountServiceTest {
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
     private final TransactionTemplate tx = mock(TransactionTemplate.class);
     private final WinterOrderService winterOrders = mock(WinterOrderService.class);
-    private final QaTestAccountService service =
-            new QaTestAccountService(qaAccess, auth, users, organizations, organizationTutors, encoder, tx, winterOrders);
+    private final ConsentService consents = mock(ConsentService.class);
+    private final ChildRepository children = mock(ChildRepository.class);
+    private final QaTestAccountService service = new QaTestAccountService(
+            qaAccess, auth, users, organizations, organizationTutors, encoder, tx, winterOrders, consents, children);
+    private final List<Child> savedChildren = new ArrayList<>();
     private final Map<String, AppUser> stored = new HashMap<>();
 
     @BeforeEach
@@ -56,6 +63,44 @@ class QaTestAccountServiceTest {
             return organization;
         });
         when(auth.issueResponse(any(), eq(false), isNull())).thenReturn(mock(AuthResponse.class));
+        when(children.findByParent_IdOrderByCreatedAtAsc(any())).thenAnswer(call -> savedChildren.stream()
+                .filter(child -> child.getParent().getId().equals(call.getArgument(0))).toList());
+        when(children.save(any())).thenAnswer(call -> {
+            Child child = call.<Child>getArgument(0);
+            savedChildren.add(child);
+            return child;
+        });
+    }
+
+    @Test
+    void everySessionRecordsConsentsAndParentsGetOneTestChild() {
+        service.session("PARENT");
+        service.session("PARENT");
+        service.session("PARENT_PASS");
+        AppUser parent = stored.get("qa-test-parent");
+        AppUser passParent = stored.get("qa-test-parent-pass");
+        verify(consents, times(2)).recordQaTestAccount(same(parent));
+        verify(consents).recordQaTestAccount(same(passParent));
+        assertEquals(2, savedChildren.size());
+        Child child = savedChildren.get(0);
+        assertSame(parent, child.getParent());
+        assertEquals("QA 아이", child.getName());
+        assertEquals("6-7", child.getAgeBand());
+        assertEquals("fox", child.getAvatarKey());
+        assertSame(passParent, savedChildren.get(1).getParent());
+    }
+
+    @Test
+    void teachersGetNoChildAndTheTestOrganizationIsAcknowledgedOnce() {
+        service.session("TUTOR");
+        service.session("DIRECTOR");
+        AppUser director = stored.get("qa-test-director");
+        Organization organization = director.getOrganization();
+        assertNotNull(organization.getGuardianConsentAckAt());
+        assertEquals(director.getId(), organization.getGuardianConsentAckBy());
+        verify(consents, times(1)).recordOrganizationGuardianAck(director.getId(), "qa-test", "QA_TEST");
+        verify(consents).recordQaTestAccount(same(stored.get("qa-test-tutor")));
+        assertTrue(savedChildren.isEmpty());
     }
 
     @Test
