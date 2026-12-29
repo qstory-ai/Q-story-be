@@ -44,7 +44,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *   <li>반은 주문 시각으로 정한다. encore-from 전이면 정규반, 그 뒤면 앵콜반이다. 반은 기록으로만 남는다. 1기는 반을 나누지 않기로 해서(2026-12-28) 기본값을 판매 마감(1월 12일 0시)으로 두어 모두 정규반이다.</li>
  *   <li>이용 기간은 가정마다 다르다(WinterAdventure). 입금을 확인한 날이 1일 차이고 그날부터 한 달 동안 쓴다. regular-starts-on
  *       (기본 1월 4일) 전에 확인하면 그날이 1일 차다. 주문할 때 적어 두는 기간은 오늘 확인한다고 쳤을 때의 미리보기다.</li>
- *   <li>주문 기간은 opens-at ~ closes-at이다. 1기는 12월 28일부터 1월 11일까지다. QA 테스트 계정은 기간과 상관없이 주문할 수 있다(dev QA용).</li>
+ *   <li>주문 기간은 opens-at ~ closes-at이다. 1기는 12월 28일부터 1월 11일까지다. 사전 신청은 1월 3일에 끝난다. QA 테스트 계정은 기간과 상관없이 주문할 수 있다(dev QA용).</li>
  * </ul>
  *
  * <p>입금 계좌는 서버 설정 QSTORY_WINTER_BANK_NAME, _ACCOUNT, _HOLDER다. 비어 있으면 주문은 받되 계좌 대신 준비 중으로 보인다.
@@ -403,7 +403,7 @@ public class WinterOrderService {
                     if (request.product() == null || request.product().isBlank()) throw invalid("바꿀 상품을 골라 주세요.");
                     String product = product(request.product());
                     if (product.equals(row.getProduct())) throw invalid("지금과 같은 상품이에요.");
-                    // 1기는 누구나 할인가로 샀다. 사전 신청 여부 대신 원래 주문이 할인을 받았는지를 따른다.
+                    // 원래 주문이 할인을 받았으면(12-28~29 누구나 할인 기간 주문 포함) 바꾼 상품도 할인가로 둔다.
                     WinterOrderDtos.ProductPrice price = price(product, row.getDiscount() > 0 || row.getPreregId() != null);
                     row.setProduct(product);
                     row.setListPrice(price.listPrice());
@@ -552,8 +552,8 @@ public class WinterOrderService {
      */
     private WinterOrderDtos.Quote quote(AppUser user, Instant now, String product) {
         boolean applied = preregApplied(user.getId());
-        // 1기는 판매 기간(1월 11일까지) 내내 누구나 할인가다. 사전 신청 여부는 기록으로만 남긴다(2026-12-28 결정).
-        boolean discounted = true;
+        // 사전 신청(1월 3일까지) 내역이 있는 계정만 할인가다. 없으면 1월 11일까지 정가로 산다(12-29 피그마 PAY-01C 기준).
+        boolean discounted = applied;
         WinterCohort cohort = now.isBefore(settings.encoreFrom()) ? WinterCohort.REGULAR : WinterCohort.ENCORE;
         List<WinterOrderDtos.ProductPrice> products = List.of(price(PRODUCT, discounted), price(PREMIUM, discounted));
         WinterOrderDtos.ProductPrice chosen = price(product, discounted);

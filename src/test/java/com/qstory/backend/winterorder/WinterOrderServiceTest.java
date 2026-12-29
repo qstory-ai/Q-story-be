@@ -378,12 +378,12 @@ class WinterOrderServiceTest {
     }
 
     @Test
-    void placePremiumWithoutPreregStillGetsTheDiscount() {
-        // 1기는 판매 기간 내내 누구나 할인가다(2026-12-28 결정).
+    void placePremiumWithoutPreregPaysTheListPrice() {
+        // 사전 신청 내역이 없으면 정가다(12-29 피그마 PAY-01C 기준).
         WinterOrderDtos.PlaceResult result = at(REGULAR_TIME).place(userId,
                 new WinterOrderDtos.PlaceRequest(true, null, null, null, null, "PREMIUM", childId, ship()));
-        assertEquals(49900, result.order().amount());
-        assertEquals(10000, result.order().discount());
+        assertEquals(59900, result.order().amount());
+        assertEquals(0, result.order().discount());
         assertNull(table.get(0).getPreregId());
     }
 
@@ -427,12 +427,12 @@ class WinterOrderServiceTest {
     }
 
     @Test
-    void quoteWithoutPreregShowsTheDiscountAndRegularCohort() {
+    void quoteWithoutPreregShowsTheListPriceAndRegularCohort() {
         WinterOrderDtos.Quote quote = at(REGULAR_TIME).quote(userId);
         assertTrue(quote.open());
         assertEquals(24900, quote.listPrice());
-        assertEquals(5000, quote.discount());
-        assertEquals(19900, quote.amount());
+        assertEquals(0, quote.discount());
+        assertEquals(24900, quote.amount());
         assertFalse(quote.preregApplied());
         assertEquals("parent@example.com", quote.accountEmail());
         assertEquals(WinterCohort.REGULAR, quote.cohort());
@@ -790,8 +790,9 @@ class WinterOrderServiceTest {
         WinterOrderDtos.AdminItem item = service.adminGrant(userId, grant("basic", "인터뷰 참여 감사", null, null));
         assertEquals(WinterOrderStatus.PAID, item.status());
         assertEquals("BASIC", item.product());
-        assertEquals(19900, item.amount());
-        assertEquals(5000, item.discount());
+        // 사전 신청 내역이 없으니 정가로 기록한다(12-29 피그마 기준).
+        assertEquals(24900, item.amount());
+        assertEquals(0, item.discount());
         assertEquals(LocalDate.of(2027, 1, 4), item.accessStartsOn());
         assertEquals(LocalDate.of(2027, 2, 3), item.accessEndsOn());
         assertEquals("admin", item.entryFrom());
@@ -891,13 +892,13 @@ class WinterOrderServiceTest {
     }
 
     @Test
-    void changingTheProductKeepsTheDiscountForABuyerWithoutPrereg() {
+    void changingTheProductKeepsTheListPriceForABuyerWithoutPrereg() {
         UUID id = paidOn(REGULAR_TIME);
         assertNull(table.get(0).getPreregId());
         WinterOrderDtos.AdminItem item = at(REGULAR_TIME).adminAct(id, new WinterOrderDtos.AdminAction(
                 WinterOrderDtos.AdminActionType.CHANGE_PRODUCT, WinterOrderStatus.PAID, "프리미엄으로", null, "PREMIUM"));
-        assertEquals(10000, item.discount());
-        assertEquals(49900, item.amount());
+        assertEquals(0, item.discount());
+        assertEquals(59900, item.amount());
     }
 
     @Test

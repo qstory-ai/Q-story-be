@@ -26,6 +26,9 @@ public final class WinterPreregDtos {
     public record GuestRequest(String email, String verificationToken, String product, Boolean privacyAgreed,
                                Boolean purchaseMailOptIn, String entryFrom, String utmSource) {}
 
+    /** 비회원 신청 내역 찾기. verificationToken은 purpose=winter-prereg로 받은 코드를 confirm해서 받은 값이다. */
+    public record GuestLookupRequest(String email, String verificationToken) {}
+
     /** 구매 안내 메일 수신 여부 바꾸기. 할인 자격과는 상관없다. */
     public record MailRequest(Boolean purchaseMailOptIn) {}
 
