@@ -120,6 +120,17 @@ class WinterPreregControllerTest {
     }
 
     @Test
+    void guestLookupNeedsNoLoginAndPassesTheToken() throws Exception {
+        when(service.lookupGuest(any())).thenReturn(new WinterPreregDtos.Mine(true, app(false)));
+        mvc.perform(post("/v1/winter-prereg/guest/lookup").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"g@b.co\",\"verificationToken\":\"tok\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.applied").value(true))
+                .andExpect(jsonPath("$.application.member").value(false));
+        verify(service).lookupGuest(new WinterPreregDtos.GuestLookupRequest("g@b.co", "tok"));
+    }
+
+    @Test
     void closedWindowIs409WithCode() throws Exception {
         when(service.applyGuest(any())).thenThrow(ApiException.contractError(ErrorCode.WINTER_PREREG_CLOSED,
                 "사전 신청과 구매가 끝났어요."));

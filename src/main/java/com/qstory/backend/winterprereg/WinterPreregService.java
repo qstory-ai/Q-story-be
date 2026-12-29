@@ -72,7 +72,7 @@ public class WinterPreregService {
             EmailVerificationService verification, EmailVerificationMailer mailer, PlatformTransactionManager txManager,
             @Qualifier("accountMailExecutor") Executor mailExecutor,
             @Value("${qstory.winter-prereg.opens-at:2026-12-28T00:00:00+09:00}") String opensAt,
-            @Value("${qstory.winter-prereg.closes-at:2027-01-12T00:00:00+09:00}") String closesAt) {
+            @Value("${qstory.winter-prereg.closes-at:2027-01-04T00:00:00+09:00}") String closesAt) {
         this(repository, users, verification, mailer, txManager, mailExecutor, opensAt, closesAt, Clock.systemUTC());
     }
 
@@ -154,6 +154,23 @@ public class WinterPreregService {
             verification.consumeStrict(email, in.verificationToken());
             return repository.findFirstByEventCodeAndEmailAndCanceledAtIsNull(EVENT_CODE, email);
         });
+    }
+
+    /**
+     * 비회원 신청 내역 찾기(피그마 PRE-15). 인증 코드로 받은 토큰을 먼저 쓰고, 그 이메일의 신청을 돌려준다.
+     * 인증하지 않으면 신청이 있는지조차 알려 주지 않는다. 신청 기간이 끝나도 조회할 수 있다.
+     */
+    public WinterPreregDtos.Mine lookupGuest(WinterPreregDtos.GuestLookupRequest request) {
+        WinterPreregDtos.GuestLookupRequest in = request == null
+                ? new WinterPreregDtos.GuestLookupRequest(null, null) : request;
+        if (!AuthValidator.isValidEmail(in.email())) {
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "올바른 이메일 주소를 입력해 주세요.");
+        }
+        String email = in.email().trim().toLowerCase(Locale.ROOT);
+        verification.consumeStrict(email, in.verificationToken());
+        WinterPrereg row = repository.findFirstByEventCodeAndEmailAndCanceledAtIsNull(EVENT_CODE, email).orElse(null);
+        log.info("winter-prereg.guest-lookup found={}", row != null);
+        return new WinterPreregDtos.Mine(row != null, row == null ? null : view(row));
     }
 
     /**
@@ -333,8 +350,9 @@ public class WinterPreregService {
                     "사전신청은 " + at.getMonthValue() + "월 " + at.getDayOfMonth() + "일 " + at.getHour() + "시에 열려요.");
         }
         if (!now.isBefore(closesAt)) {
-            // 1기는 사전 신청과 구매가 같이 끝난다(2026-12-28 결정). 마감 뒤에 구매를 안내하지 않는다.
-            throw ApiException.contractError(ErrorCode.WINTER_PREREG_CLOSED, "사전 신청과 구매가 끝났어요.");
+            // 사전 신청은 1월 3일에 끝나고 구매는 1월 11일까지 일반가로 열려 있다(12-29 피그마 PRE-13).
+            throw ApiException.contractError(ErrorCode.WINTER_PREREG_CLOSED,
+                    "사전 신청이 끝났어요. 1월 이용권은 1월 11일까지 일반가로 구매할 수 있어요.");
         }
     }
 

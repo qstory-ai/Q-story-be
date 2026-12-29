@@ -42,7 +42,7 @@ public final class SystemMailSlots {
     private static final List<Slot> SIGNUP_CODE = codeSlots("Q-Story 회원가입\n인증번호예요",
             "회원가입 화면에 아래 번호를 입력해 주세요.");
     private static final List<Slot> PREREG_CODE = codeSlots("그림책 모험대 사전 신청\n인증번호예요",
-            "사전 신청 화면에 아래 번호를 입력해 주세요.");
+            "사전 신청이나 신청 내역 찾기 화면에 아래 번호를 입력해 주세요.");
     /** 가입 인증번호 메일 틀에서 번호 상자 자리에 버튼을 둔다. {링크}는 버튼 주소로 늘 들어가고, 버튼이 안 눌릴 때를 위해 fallback 칸에도 글로 둔다. */
     private static final List<Slot> PASSWORD_RESET = List.of(
             line("preheader", "받은편지함 미리보기", "메일 목록에서 제목 옆에 보이는 한 줄이에요. 본문에는 보이지 않아요.",
