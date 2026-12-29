@@ -8,10 +8,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 /** 겨울방학 그림책 모험대 1기 주문 한 건(189). 금액·반·이용 기간은 주문할 때 값을 남긴다. */
 @Entity
@@ -131,6 +135,30 @@ public class WinterOrder {
 
     @Column(name = "refunded_at")
     private Instant refundedAt;
+
+    /** 실물 모험책 제작 단계(202). COLLECTING, EDITING, PROOF, PRINTING, SHIPPING 중 하나이거나 null이다. */
+    @Column(name = "book_stage", columnDefinition = "text")
+    private String bookStage;
+
+    /** 관리자가 올린 원고 쪽(202). [{label, url}] 모양이다. */
+    @JdbcTypeCode(SqlTypes.JSON)
+    @Column(name = "book_proof_pages", columnDefinition = "jsonb")
+    private List<Map<String, String>> bookProofPages;
+
+    @Column(name = "book_proof_due_on")
+    private LocalDate bookProofDueOn;
+
+    @Column(name = "book_ship_expected_on")
+    private LocalDate bookShipExpectedOn;
+
+    @Column(name = "book_proof_confirmed_at")
+    private Instant bookProofConfirmedAt;
+
+    @Column(name = "book_proof_note", columnDefinition = "text")
+    private String bookProofNote;
+
+    @Column(name = "book_proof_noted_at")
+    private Instant bookProofNotedAt;
 
     @Column(name = "admin_note", columnDefinition = "text")
     private String adminNote;
