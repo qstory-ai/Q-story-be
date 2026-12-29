@@ -41,11 +41,13 @@ public class WinterAdventureStep {
     @JoinColumn(name = "child_id", nullable = false)
     private Child child;
 
+    /** 196·198에서 smallint로 만들었다. 이게 없으면 int(integer)로 보고 부팅 검증에서 막힌다. */
+    @JdbcTypeCode(SqlTypes.SMALLINT)
     @Column(nullable = false)
     private int week;
 
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
+    @Column(nullable = false, columnDefinition = "text")
     private WinterAdventure.Step step;
 
     @Column(name = "story_id")
