@@ -25,7 +25,7 @@ import org.springframework.stereotype.Service;
  * <p>이야기 내용 API는 EntitlementService가 이 일정으로 막는다. 대화·창작 활동 API를 새로 만들면 lockedUntil로 막으면 된다.
  *
  * <p>요일 잠금을 안 거는 계정이 있다. 서버 설정 qstory.winter-adventure.open-all-days가 true면 모든 계정(개발 서버용),
- * 아니면 운영 계정과 승인된 QA 계정만이다. 이용권은 그대로 있어야 하고 날짜만 안 기다린다.
+ * 아니면 운영 계정, 승인된 QA 계정, QA 공용 테스트 계정만이다. 이용권은 그대로 있어야 하고 날짜만 안 기다린다.
  */
 @Service
 public class WinterAdventureService {
@@ -40,7 +40,7 @@ public class WinterAdventureService {
             @Value("${qstory.winter-adventure.story-ids:SN}") String storyIds,
             @Value("${qstory.winter-adventure.open-all-days:false}") boolean openAllDays,
             QaAccessService qaAccess) {
-        this(repository, parse(storyIds), Clock.systemUTC(), openAllDays ? userId -> true : qaAccess::canUseQa);
+        this(repository, parse(storyIds), Clock.systemUTC(), openAllDays ? userId -> true : qaAccess::isQaOrTestAccount);
     }
 
     WinterAdventureService(WinterOrderRepository repository, List<String> storyIds, Clock clock) {
@@ -63,7 +63,7 @@ public class WinterAdventureService {
         return LocalDate.ofInstant(clock.instant(), WinterOrderService.KST);
     }
 
-    /** 이 계정은 요일을 안 기다리고 모든 활동이 열리는가. 개발 서버 설정이거나 운영·QA 계정이면 true. */
+    /** 이 계정은 요일을 안 기다리고 모든 활동이 열리는가. 개발 서버 설정이거나 운영·QA·QA 테스트 계정이면 true. */
     public boolean opensEveryDay(UUID userId) {
         return userId != null && everyDay.test(userId);
     }
