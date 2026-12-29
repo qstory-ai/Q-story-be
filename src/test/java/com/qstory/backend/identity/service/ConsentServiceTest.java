@@ -119,6 +119,30 @@ class ConsentServiceTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
+    void sharedTestAccountGetsRequiredConsentsOnlyWhilePending() {
+        AppUser realParent = AppUser.builder().id(UUID.randomUUID()).role(Role.PARENT).build();
+        service.recordQaTestAccount(realParent);
+        verify(consents, never()).saveAll(any());
+
+        AppUser testParent = AppUser.builder().id(UUID.randomUUID()).role(Role.PARENT).qaTestAccount(true).build();
+        service.recordQaTestAccount(testParent);
+        ArgumentCaptor<List<UserConsent>> rows = ArgumentCaptor.forClass(List.class);
+        verify(consents).saveAll(rows.capture());
+        assertEquals(List.of("TERMS", "PRIVACY", "OVERSEAS_TRANSFER", "GUARDIAN"),
+                rows.getValue().stream().map(UserConsent::getConsentType).toList());
+        assertTrue(rows.getValue().stream().allMatch(row -> row.isAgreed()
+                && "QA_TEST".equals(row.getSource()) && "qa-test".equals(row.getVersion())));
+
+        // 다 받은 뒤에는 더 쌓지 않는다.
+        when(consents.findByUserIdAndConsentTypeInOrderByCreatedAtDesc(any(), any())).thenReturn(List.of(
+                consent("GUARDIAN", true), consent("OVERSEAS_TRANSFER", true)));
+        service.recordQaTestAccount(testParent);
+        verify(consents).saveAll(any());
+        assertEquals(List.of(), service.pendingConsents(testParent));
+    }
+
+    @Test
     void latestRowDecidesPending() {
         when(consents.findByUserIdAndConsentTypeInOrderByCreatedAtDesc(any(), any())).thenReturn(List.of(
                 consent("GUARDIAN", true), consent("OVERSEAS_TRANSFER", false), consent("OVERSEAS_TRANSFER", true)));
