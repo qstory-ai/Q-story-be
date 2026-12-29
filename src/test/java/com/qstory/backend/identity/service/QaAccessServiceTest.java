@@ -144,4 +144,24 @@ class QaAccessServiceTest {
         assertEquals(401, assertThrows(ApiException.class, service::requireQa).statusCode());
         assertEquals(401, assertThrows(ApiException.class, () -> service.accounts(0)).statusCode());
     }
+
+    @Test
+    void adventureSkipCoversApprovedQaStaffAndSharedTestAccountsOnly() {
+        AppUser approved = AppUser.builder().id(UUID.randomUUID()).role(Role.QA).qaAccessStatus(QaAccessStatus.APPROVED).build();
+        AppUser pending = AppUser.builder().id(UUID.randomUUID()).role(Role.QA).qaAccessStatus(QaAccessStatus.PENDING).build();
+        AppUser staff = AppUser.builder().id(UUID.randomUUID()).role(Role.STAFF).build();
+        AppUser testParent = AppUser.builder().id(UUID.randomUUID()).role(Role.PARENT).qaTestAccount(true).build();
+        AppUser customer = AppUser.builder().id(UUID.randomUUID()).role(Role.PARENT).build();
+        for (AppUser user : new AppUser[] {approved, pending, staff, testParent, customer}) {
+            when(users.findByIdAndDeletedAtIsNull(user.getId())).thenReturn(Optional.of(user));
+        }
+        assertTrue(service.isQaOrTestAccount(approved.getId()));
+        assertTrue(service.isQaOrTestAccount(staff.getId()));
+        assertTrue(service.isQaOrTestAccount(testParent.getId()));
+        assertFalse(service.isQaOrTestAccount(pending.getId()));
+        assertFalse(service.isQaOrTestAccount(customer.getId()));
+        assertFalse(service.isQaOrTestAccount(UUID.randomUUID()));
+        assertFalse(service.isQaOrTestAccount(null));
+        assertFalse(service.canUseQa(testParent.getId()));
+    }
 }

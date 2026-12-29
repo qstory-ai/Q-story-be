@@ -868,6 +868,55 @@ class WinterOrderServiceTest {
     }
 
     @Test
+    void testPassIsOnlyForSharedTestParents() {
+        at(REGULAR_TIME).ensureTestPass(parent);
+        parent.setQaTestAccount(true);
+        parent.setRole(Role.TUTOR);
+        at(REGULAR_TIME).ensureTestPass(parent);
+        at(REGULAR_TIME).ensureTestPass(null);
+        assertTrue(table.isEmpty());
+    }
+
+    @Test
+    void testParentGetsOnePaidPassWithoutMail() {
+        parent.setQaTestAccount(true);
+        Instant beforeStart = Instant.parse("2026-12-29T03:00:00Z");
+        at(beforeStart).ensureTestPass(parent);
+        at(beforeStart).ensureTestPass(parent);
+        assertEquals(1, table.size());
+        WinterOrder row = table.get(0);
+        assertEquals(WinterOrderStatus.PAID, row.getStatus());
+        assertEquals("BASIC", row.getProduct());
+        assertEquals(LocalDate.of(2027, 1, 4), row.getAccessStartsOn());
+        assertEquals(LocalDate.of(2027, 2, 3), row.getAccessEndsOn());
+        assertEquals("qa-test", row.getEntryFrom());
+        assertNull(row.getConfirmedBy());
+        verify(mailer, never()).sendPaid(any());
+        verify(mailer, never()).sendPlaced(any(), any());
+    }
+
+    @Test
+    void endedTestPassStartsAgainFromToday() {
+        parent.setQaTestAccount(true);
+        at(REGULAR_TIME).ensureTestPass(parent);
+        Instant later = Instant.parse("2027-03-02T03:00:00Z");
+        at(later).ensureTestPass(parent);
+        assertEquals(1, table.size());
+        assertEquals(LocalDate.of(2027, 3, 2), table.get(0).getAccessStartsOn());
+        assertEquals(LocalDate.of(2027, 4, 1), table.get(0).getAccessEndsOn());
+    }
+
+    @Test
+    void testParentsPendingOrderGivesWayToThePass() {
+        parent.setQaTestAccount(true);
+        at(REGULAR_TIME).place(userId, agreed());
+        at(REGULAR_TIME).ensureTestPass(parent);
+        assertEquals(2, table.size());
+        assertEquals(WinterOrderStatus.CANCELED, table.get(0).getStatus());
+        assertEquals(WinterOrderStatus.PAID, table.get(1).getStatus());
+    }
+
+    @Test
     void grantNeedsAManager() {
         when(access.requireManager()).thenThrow(ApiException.contractError(ErrorCode.FORBIDDEN, "관리자만", 403));
         assertThrows(ApiException.class, () -> at(REGULAR_TIME).adminGrant(userId, grant("BASIC", "사유", null, null)));
