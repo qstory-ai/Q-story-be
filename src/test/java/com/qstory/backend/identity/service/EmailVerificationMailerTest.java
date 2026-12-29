@@ -102,8 +102,8 @@ class EmailVerificationMailerTest {
         Parts mail = send("https://demo.qstory.ai.kr", m -> m.sendWinterPreregConfirmed("parent@example.com", "PREMIUM", false));
         assertThat(mail.subject).isEqualTo("[큐스토리] 겨울방학 그림책 모험대 1기 사전신청이 완료됐어요");
         assertThat(mail.text).isNotBlank();
-        assertThat(mail.html).contains("cid:system-prereg-header").contains("받지 않기")
-                .contains("프리미엄 49,900원").doesNotContain("19,900").doesNotContain("16,900");
+        assertThat(mail.html).contains("cid:system-prereg-header").contains("맞춤 PDF · 실물책 1권")
+                .contains("49,900원").doesNotContain("19,900").doesNotContain("16,900");
         assertThat(mail.inlineIds).containsExactlyInAnyOrder("<system-prereg-header>", "<system-wave-sky>",
                 "<system-prereg-village>", "<system-footer-logo>");
     }

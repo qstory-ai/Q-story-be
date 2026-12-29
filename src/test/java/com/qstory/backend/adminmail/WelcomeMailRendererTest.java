@@ -18,16 +18,22 @@ class WelcomeMailRendererTest {
     private static final String PROGRAM = "href=\"https://demo.qstory.ai.kr/winter?from=email\"";
     private static final String WINTER = "겨울방학 그림책 모험대 1기 · 4~9세";
     /** 티켓 제목. HTML에서는 날짜가 노란 굵은 글씨이고 시안대로 줄이 바뀐다. */
-    private static final String PRE = "회원 홈에서<br>사전 신청을 시작해요.";
+    private static final String PRE = "사전 신청을 시작해요.";
     private static final String PRE_TEXT = "12월 28일, 회원 홈에서\n사전 신청을 시작해요.";
-    private static final String OPEN = "까지<br>사전 신청을 받아요.";
-    private static final String OPEN_TEXT = "1월 3일까지\n사전 신청을 받아요.";
+    /** 사전 신청 단계 티켓 제목(199). */
+    private static final String OPEN = "지금 사전 신청하면";
+    private static final String OPEN_TEXT = "지금 사전 신청하면\n최대 10,000원 할인돼요.";
+    /** 사전 신청 단계 티켓 안 안내(199). */
+    private static final String PRESALE_NOTE = "사전 신청을 놓쳐도 1월 이용권은<br>1월 11일까지 일반가로 구매할 수 있어요.";
+    private static final String BADGE = "1월 3일까지 사전 신청하면 최대 10,000원 할인!";
     private static final String BENEFIT = "사전 신청 시, 1월 4일부터 4주 이용권을<br>할인가로 구매할 수 있어요.";
     private static final String BENEFIT_TEXT = "사전 신청 시, 1월 4일부터 4주 이용권을\n할인가로 구매할 수 있어요.";
     /** 이벤트 섹션(04)에만 쓰는 시안 그림. */
     private static final List<String> EVENT_IMAGES = List.of("winter-photo", "week-flake", "week-trees", "week-top",
-            "ticket-flake-tl", "ticket-flake-tr", "ticket-perf", "ticket-flake-bl", "ticket-flake-br", "village");
-    private static final String PROGRAM_BUTTON = "4주 프로그램과 할인 혜택 보기";
+            "ticket-flake-white-l", "ticket-flake-white-r", "ticket-notch");
+    /** 가격표가 있는 단계(사전 신청)에만 붙는 화살표 그림. */
+    private static final String PRICE_ARROW = "price-arrow";
+    private static final String PROGRAM_BUTTON = "사전 신청하러 가기";
     private static final String BUSINESS = "큐스토리 | qstoryai@gmail.com";
 
     /** 기본판, Winter 예고 단계, Winter 신청 단계. */
@@ -85,11 +91,13 @@ class WelcomeMailRendererTest {
         // 제목은 줄마다 말풍선 하나다.
         assertThat(mail.html()).contains(WINTER).contains(">“오늘은 무슨 책 읽지?”</td>").contains(">“다 읽고 나면 뭘 해 주지?”</td>")
                 .contains("큐돌이와 새 그림책을 읽어요.").contains("세상에 한 권뿐인 우리 아이의 그림책").contains(PRE).contains(BENEFIT)
-                .contains("<strong style=\"color:#ffdb5c;font-weight:800\">12월 28일</strong>")
+                .contains("<strong style=\"color:#6340c0;font-weight:800;font-size:44px;line-height:60px;letter-spacing:-1px\">12월 28일</strong>")
                 .doesNotContain(OPEN).doesNotContain(PROGRAM_BUTTON).doesNotContain(PROGRAM)
                 .contains("광고 메일 수신 거부").contains("href=\"https://demo.qstory.ai.kr/login?next=/mypage\"").contains(BUSINESS);
-        assertThat(mail.imageIds()).containsAll(EVENT_IMAGES).contains("wave-sky").doesNotContain("wave-white");
-        assertThat(mail.text()).contains(WINTER).contains("월  큐돌이와 새 그림책을 읽어요.").contains(PRE_TEXT).contains(BENEFIT_TEXT)
+        assertThat(mail.imageIds()).containsAll(EVENT_IMAGES).contains("wave-sky").contains("wave-night").doesNotContain(PRICE_ARROW)
+                .doesNotContain("wave-white");
+        assertThat(mail.html()).doesNotContain(BADGE).doesNotContain("19,900원");
+        assertThat(mail.text()).contains(WINTER).contains("1  큐돌이와 새 그림책을 읽어요.").contains(PRE_TEXT).contains(BENEFIT_TEXT)
                 .contains("수신 거부").contains(BUSINESS).doesNotContain(PROGRAM_BUTTON);
     }
 
@@ -97,10 +105,16 @@ class WelcomeMailRendererTest {
     void presalePhaseIsAdWithDeadlineAndButton() {
         var mail = render(Edition.PRESALE);
         assertThat(mail.subject()).isEqualTo("(광고) " + SUBJECT);
-        assertThat(mail.html()).contains(WINTER).contains(OPEN).contains(BENEFIT)
-                .contains(PROGRAM_BUTTON).contains(PROGRAM).doesNotContain(PRE)
+        // 분홍 강조 한 줄 → 소개 버튼 → 목록 → 티켓 제목 → 가격표 → 기간 → 안내 → 티켓 버튼 순서다(MAIL-02 04).
+        assertThat(mail.html()).containsSubsequence(WINTER, BADGE, PROGRAM_BUTTON, "큐돌이와 새 그림책을 읽어요.", OPEN,
+                        "기본형", "5,000원 할인", "24,900원", "cid:welcome-price-arrow", "19,900원", "프리미엄", "49,900원",
+                        "사전 신청 기간", "12월 28일~1월 3일", "1월 이용권 구매 기간", "1월 11일까지", PRESALE_NOTE, PROGRAM_BUTTON)
+                .contains(PROGRAM).doesNotContain(PRE).doesNotContain(BENEFIT)
                 .contains("광고 메일 수신 거부").contains(BUSINESS);
-        assertThat(mail.text()).contains(OPEN_TEXT).contains(PROGRAM_BUTTON + " →: https://demo.qstory.ai.kr/winter?from=email\n");
+        assertThat(mail.imageIds()).containsAll(EVENT_IMAGES).contains(PRICE_ARROW).contains("wave-night");
+        assertThat(mail.text()).contains(BADGE).contains(OPEN_TEXT).contains("- 기본형 (5,000원 할인): 24,900원 → 19,900원\n")
+                .contains("- 사전 신청 기간: 12월 28일~1월 3일\n")
+                .contains(PROGRAM_BUTTON + " →: https://demo.qstory.ai.kr/winter?from=email\n");
     }
 
     @Test
@@ -127,8 +141,8 @@ class WelcomeMailRendererTest {
         assertThat(mail.html()).contains("여름방학 모험대 · 6~8세").contains("여름에도 지우과 함께").contains("1주").contains("바다 동화")
                 .doesNotContain("겨울방학").doesNotContain("cid:welcome-winter-photo")
                 // 단계 안내도 버튼도 없으면 티켓을 넣지 않는다. 맺음 본문이 없으면 "4주 뒤" 카드도 없다.
-                .doesNotContain("cid:welcome-ticket-perf").doesNotContain("cid:welcome-week-top");
-        assertThat(mail.imageIds()).doesNotContain("winter-photo").contains("village");
+                .doesNotContain("cid:welcome-ticket-notch").doesNotContain("cid:welcome-week-top");
+        assertThat(mail.imageIds()).doesNotContain("winter-photo").contains("wave-night");
     }
 
     @Test
@@ -137,7 +151,8 @@ class WelcomeMailRendererTest {
         String html = EventBlockRenderer.html(slot.event().block(), slot.phase(), "지우");
         assertThat(html).startsWith("<table").contains(WINTER).contains(OPEN).contains(PROGRAM_BUTTON)
                 .doesNotContain("광고").doesNotContain("<html").doesNotContain("수신 거부");
-        assertThat(EventBlockRenderer.imageIds(slot.event().block(), slot.phase())).containsExactlyElementsOf(EVENT_IMAGES);
+        assertThat(EventBlockRenderer.imageIds(slot.event().block(), slot.phase())).containsExactlyInAnyOrderElementsOf(
+                java.util.stream.Stream.concat(EVENT_IMAGES.stream(), java.util.stream.Stream.of(PRICE_ARROW)).toList());
     }
 
     @Test
@@ -158,9 +173,9 @@ class WelcomeMailRendererTest {
         assertThat(mail.imageIds()).contains("greeting");
         // 피그마 02 인사말(2854:1248). 문단 일부 굵게는 본문과 같은 회색 굵은 글씨, 줄마다 굵게로 감싼 문단은 보라색 큰 글씨이고
         // 그림 아래 맺는 보라 문단은 한 단계 더 크다. 하트 이모지는 시안에서 지웠다.
-        assertThat(mail.html()).contains("<strong style=\"color:#5a5062;font-weight:800\">부모님도 가끔은 쉬어가고 싶은 날이 있잖아요.</strong>")
+        assertThat(mail.html()).contains("<strong style=\"color:#5a5062;font-weight:800\">부모님도 가끔은 쉬어 가고 싶은 날이 있잖아요.</strong>")
                 .containsPattern("font-size:18px[^>]*color:#6340c0[^>]*>부모님이 잠시 여유를 갖는 동안에도<br>아이가 즐겁게")
-                .containsPattern("font-size:20px[^>]*color:#6340c0[^>]*>함께 읽어주지 못한 날에도,<br>함께 나눌 이야기가 생겨요.</p>")
+                .containsPattern("font-size:20px[^>]*color:#6340c0[^>]*>함께 읽어 주지 못한 날에도,<br>함께 나눌 이야기가 생겨요.</p>")
                 .doesNotContain("💜");
         assertThat(mail.text()).contains("아이는 큐돌이와 그림책을 읽고,").doesNotContain("**");
     }
@@ -183,7 +198,7 @@ class WelcomeMailRendererTest {
                 "bgcolor=\"#ffe37a\"", "cid:welcome-openbook", "cid:welcome-library-books", "cid:welcome-report-chat", "cid:welcome-mom",
                 "cid:welcome-thumb-robot", "cid:welcome-thumb-reporter", "cid:welcome-thumb-author", "cid:welcome-playroom",
                 "cid:welcome-wave-sky", "bgcolor=\"#bfe4ff\"", "cid:welcome-winter-photo", "cid:welcome-week-top",
-                "cid:welcome-ticket-perf", "cid:welcome-village", "보호자님의 이야기도",
+                "cid:welcome-ticket-notch", "cid:welcome-wave-night", "보호자님의 이야기도",
                 "bgcolor=\"#7550d3\"", "cid:welcome-footer-logo", "광고 메일 수신 거부 / Unsubscribe");
         assertThat(render(Edition.BASIC).html()).containsSubsequence("cid:welcome-playroom", "cid:welcome-wave-white",
                 "보호자님의 이야기도", "cid:welcome-footer-logo", "Q-Story 회원께 보내드리는 서비스 안내 메일이에요.");

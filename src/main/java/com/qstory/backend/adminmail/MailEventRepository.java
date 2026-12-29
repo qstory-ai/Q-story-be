@@ -102,7 +102,20 @@ public class MailEventRepository {
     static List<MailEvent.Phase> phases(List<Map<String, Object>> list) {
         if (list == null) return List.of();
         return list.stream().map(m -> new MailEvent.Phase(str(m.get("name")), time(m.get("startsAt")), time(m.get("endsAt")),
-                str(m.get("notice")), str(m.get("buttonLabel")), str(m.get("buttonUrl")))).toList();
+                str(m.get("notice")), str(m.get("buttonLabel")), str(m.get("buttonUrl")), str(m.get("badge")),
+                rows(m.get("prices")).stream().map(r -> new MailEvent.Price(str(r.get("name")), str(r.get("discount")),
+                        str(r.get("list")), str(r.get("sale")))).toList(),
+                rows(m.get("periods")).stream().map(r -> new MailEvent.Period(str(r.get("label")), str(r.get("value")))).toList()))
+                .toList();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> rows(Object v) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (v instanceof List<?> items) {
+            for (Object o : items) if (o instanceof Map<?, ?> m) out.add((Map<String, Object>) m);
+        }
+        return out;
     }
 
     static Map<String, Object> blockMap(MailEvent.Block b) {
@@ -124,6 +137,16 @@ public class MailEventRepository {
         m.put("notice", p.notice());
         m.put("buttonLabel", p.buttonLabel());
         m.put("buttonUrl", p.buttonUrl());
+        m.put("badge", p.badge());
+        m.put("prices", p.prices().stream().map(r -> {
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("name", r.name());
+            row.put("discount", r.discount());
+            row.put("list", r.list());
+            row.put("sale", r.sale());
+            return row;
+        }).toList());
+        m.put("periods", p.periods().stream().map(r -> Map.of("label", r.label(), "value", r.value())).toList());
         return m;
     }
 

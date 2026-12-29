@@ -51,11 +51,16 @@ class SystemMailHtmlTest {
     @Test
     void confirmedShowsOnlyTheChosenProductPrice() {
         String basic = confirmed(Map.of(), "p@a.co", "BASIC", true, "https://q.test/winter?view=me").html();
-        assertThat(basic).contains("기본형 19,900원").contains("정가 24,900원").doesNotContain("49,900").contains(">받기<");
+        assertThat(basic).contains("그림책 모험대 1기 · 4주 기본형").contains("디지털 이용권 · 실물책 미포함")
+                .contains("24,900원").contains("19,900원").doesNotContain("49,900").doesNotContain("오늘 결제한 금액")
+                .doesNotContain("color:#fa5252").doesNotContain("border-top:2px dashed");
+        String premium = confirmed(Map.of(), "p@a.co", "PREMIUM", true, "https://q.test/winter?view=me").html();
+        assertThat(premium).contains("4주 프리미엄").contains("맞춤 PDF · 실물책 1권").contains("59,900원").contains("49,900원")
+                .doesNotContain("19,900");
 
         String undecided = confirmed(Map.of(), "p@a.co", "UNDECIDED", false, "https://q.test/winter?view=me").html();
-        assertThat(undecided).contains("기본형 19,900원").contains("프리미엄 49,900원").contains(">받지 않기<")
-                .contains("오늘 결제한 금액").contains(">0원<").doesNotContain("16,900").doesNotContain("실물책");
+        assertThat(undecided).contains("기본형 19,900원").contains("프리미엄 49,900원").doesNotContain(">0원<")
+                .doesNotContain("16,900").doesNotContain("이용권 구성");
     }
 
     @Test
@@ -97,9 +102,10 @@ class SystemMailHtmlTest {
         SystemMail k = SystemMail.WINTER_ORDER_PAID;
         SystemMailHtml.Rendered r = SystemMailHtml.render(k, SystemMailSlots.defaults(k), k.samples(), null, false);
         assertThat(r.html()).contains("cid:system-order-paid-header").contains("W0123").contains("parent@example.com")
-                .contains("2027. 1. 4 ~ 2. 3").contains("사전 신청 할인").contains("−5,000원").contains("19,900원")
-                .contains("그림책 모험대 1기 · 4주 · 기본형").contains("1월 4일 · 그림책 세계로 출발!").contains("1월 9일 오전 9시")
-                .contains("href=\"https://demo.qstory.ai.kr/winter/order\"").contains("<a href=\"mailto:qstoryai@gmail.com\"")
+                .contains("2027. 1. 4 – 1. 31").contains("사전 신청 할인").contains("−5,000원").contains("19,900원")
+                .contains("그림책 모험대 1기 · 4주 기본형").contains("그림책 세계로 출발!").contains("이번 주 모험 돌아보기")
+                .contains(">4</div>").contains("<a href=\"mailto:qstoryai@gmail.com\"").contains("background:#f1f3f4")
+                .doesNotContain("실물 모험책").doesNotContain("구매 내역 보기")
                 .doesNotContain("16,900").doesNotContainPattern("\\{[^{}\\s]{1,10}}");
         assertThat(r.inline()).containsOnlyKeys("system-order-paid-header", "system-wave-sky", "system-order-paid-cover",
                 "system-prereg-village", "system-footer-logo");
@@ -109,6 +115,33 @@ class SystemMailHtmlTest {
         noDiscount.put("할인", "");
         assertThat(SystemMailHtml.render(k, SystemMailSlots.defaults(k), noDiscount, null, false).html()).doesNotContain("사전 신청 할인");
         assertThat(SystemMailTemplates.html(k, k.defaultSubject(), SystemMailSlots.defaults(k), noDiscount, null, false).text().body())
-                .doesNotContain("사전 신청 할인").contains("결제 금액: 19,900원");
+                .doesNotContain("사전 신청 할인").doesNotContain("실물 모험책:").contains("결제 금액: 19,900원");
+
+        Map<String, String> premium = new java.util.HashMap<>(k.samples());
+        premium.put("상품", "프리미엄");
+        premium.put("실물책", "지우 · 1권");
+        String html = SystemMailHtml.render(k, SystemMailSlots.defaults(k), premium, "PREMIUM", false).html();
+        assertThat(html).contains("4주 프리미엄").contains("실물 모험책").contains("지우 · 1권").contains("실물 모험책 배송");
+    }
+
+    @Test
+    void purchaseGuideFollowsTheChosenProduct() {
+        SystemMail k = SystemMail.WINTER_PURCHASE_GUIDE;
+        Map<String, String> v = new java.util.HashMap<>(k.samples());
+        v.put("링크", "https://q.test/winter/order");
+        v.put("수신거부", "https://q.test/winter?view=me");
+        SystemMailHtml.Rendered basic = SystemMailHtml.render(k, SystemMailSlots.defaults(k), v, "BASIC", true);
+        assertThat(basic.html()).contains("4주 기본형").contains("19,900원").contains("일반 구매가 24,900원에서 5,000원 할인")
+                .contains("href=\"https://q.test/winter/order\"").contains("href=\"https://q.test/winter?view=me\"")
+                .contains("STEP").contains("모험 1·2·3 활동").doesNotContain("맞춤 PDF").contains(AdminMailRenderer.SENDER_LINE)
+                .doesNotContainPattern("\\{[^{}\\s]{1,10}}");
+        assertThat(basic.inline()).containsKeys("system-purchase-guide-header", "system-purchase-guide-village",
+                "system-icon-arrow", "system-icon-arrow-down", "system-icon-check");
+        basic.inline().values().forEach(img -> assertThat(img.bytes()).isNotEmpty());
+
+        v.put("가격", "49,900원");
+        String premium = SystemMailHtml.render(k, SystemMailSlots.defaults(k), v, "PREMIUM", true).html();
+        assertThat(premium).contains("4주 프리미엄").contains("49,900원").contains("10,000원 할인").contains("모험 1·2·3 활동")
+                .contains("맞춤 PDF").contains("실물 모험책");
     }
 }

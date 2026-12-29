@@ -9,6 +9,7 @@ import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.qstory.backend.common.error.ApiException;
@@ -29,8 +30,9 @@ class SystemMailAdminServiceTest {
     private final QaAccessService access = mock(QaAccessService.class);
     private final AdminMailRepository repository = mock(AdminMailRepository.class);
     private final EmailVerificationMailer mailer = mock(EmailVerificationMailer.class);
+    private final AdminMailService campaigns = mock(AdminMailService.class);
     private final SystemMailAdminService service = new SystemMailAdminService(access, repository,
-            new SystemMailTemplates(repository), mailer, "team@example.com");
+            new SystemMailTemplates(repository), mailer, campaigns, "team@example.com", "https://web.example/");
     private final AppUser manager = AppUser.builder().id(UUID.randomUUID()).role(Role.STAFF).displayName("운영")
             .email("ops@example.com").build();
 
@@ -83,21 +85,21 @@ class SystemMailAdminServiceTest {
 
     @Test
     void previewRendersHtmlWithSamplesAndReportsProblems() {
-        var p = service.preview(SystemMail.WINTER_PREREG_CONFIRMED.key(), "제목", null, Map.of("thanks", "{이메일}님 고마워요"));
+        var p = service.preview(SystemMail.WINTER_PREREG_CONFIRMED.key(), "제목", null, Map.of("thanks", "{이메일}님 고마워요"), null);
         assertThat(p.html()).contains("parent@example.com님 고마워요").contains("data:image/jpeg;base64,").doesNotContain("cid:");
         assertThat(p.text()).contains("parent@example.com님 고마워요");
         assertThat(p.problem()).isNull();
 
-        var bad = service.preview(SystemMail.WINTER_PREREG_CONFIRMED.key(), "제목", null, Map.of("thanks", ""));
+        var bad = service.preview(SystemMail.WINTER_PREREG_CONFIRMED.key(), "제목", null, Map.of("thanks", ""), null);
         assertThat(bad.problem()).contains("인사 제목");
 
-        var reset = service.preview(SystemMail.PASSWORD_RESET.key(), "재설정", null, Map.of("button", "비밀번호 바꾸기"));
+        var reset = service.preview(SystemMail.PASSWORD_RESET.key(), "재설정", null, Map.of("button", "비밀번호 바꾸기"), null);
         assertThat(reset.problem()).isNull();
         assertThat(reset.html()).contains(">비밀번호 바꾸기<").contains("href=\"https://demo.qstory.ai.kr/reset-password?token=example\"")
                 .doesNotContain("cid:");
         assertThat(reset.text()).contains("https://demo.qstory.ai.kr/reset-password");
 
-        var text = service.preview(SystemMail.REPORTER_ARTICLE.key(), "기사", "{기자} 기사", null);
+        var text = service.preview(SystemMail.REPORTER_ARTICLE.key(), "기사", "{기자} 기사", null, null);
         assertThat(text.html()).isNull();
         assertThat(text.text()).contains("서윤 기자 기사");
     }
@@ -105,7 +107,7 @@ class SystemMailAdminServiceTest {
     @Test
     void testMailForHtmlKindGoesAsHtml() throws Exception {
         when(mailer.available()).thenReturn(true);
-        service.sendTest(SystemMail.WINTER_PREREG_CODE.key(), "코드 {코드}", null, Map.of(), TestTarget.TEAM);
+        service.sendTest(SystemMail.WINTER_PREREG_CODE.key(), "코드 {코드}", null, Map.of(), TestTarget.TEAM, null);
         ArgumentCaptor<SystemMailHtml.Rendered> html = ArgumentCaptor.forClass(SystemMailHtml.Rendered.class);
         verify(mailer).sendHtml(eq("team@example.com"), eq("[시험] 코드 123456"), startsWith("그림책 모험대 사전 신청"), html.capture());
         assertThat(html.getValue().html()).contains(">123456<");
@@ -121,5 +123,66 @@ class SystemMailAdminServiceTest {
         assertThat(item.slots()).filteredOn(s -> s.name().equals("guide")).first()
                 .extracting(SystemMailAdminService.SlotItem::value).isEqualTo("새 안내");
         assertThat(item.body()).contains("새 안내");
+    }
+
+    @Test
+    void guidePreviewUsesProductPriceAndAdPrefix() {
+        var basic = service.preview(SystemMail.WINTER_PURCHASE_GUIDE.key(), "할인가로 구매하세요", null, Map.of(), "BASIC");
+        assertThat(basic.subject()).isEqualTo("(광고) 할인가로 구매하세요");
+        assertThat(basic.html()).contains("4주 기본형").contains("19,900원").doesNotContain("49,900원");
+        assertThat(basic.text()).contains("수신 거부").contains("https://web.example/winter?view=me")
+                .contains(AdminMailRenderer.SENDER_LINE);
+        var premium = service.preview(SystemMail.WINTER_PURCHASE_GUIDE.key(), "할인가로 구매하세요", null, Map.of(), "PREMIUM");
+        assertThat(premium.html()).contains("4주 프리미엄").contains("49,900원").contains("맞춤 PDF");
+        var none = service.preview(SystemMail.WINTER_PURCHASE_GUIDE.key(), "할인가로 구매하세요", null, Map.of(), null);
+        assertThat(none.html()).contains("19,900원").contains("49,900원");
+    }
+
+    @Test
+    void orderPaidPreviewShowsBookOnlyForPremium() {
+        var premium = service.preview(SystemMail.WINTER_ORDER_PAID.key(), "열렸어요", null, Map.of(), "PREMIUM");
+        assertThat(premium.html()).contains("실물 모험책").contains("지우 · 1권").contains("49,900원");
+        var basic = service.preview(SystemMail.WINTER_ORDER_PAID.key(), "열렸어요", null, Map.of(), "BASIC");
+        assertThat(basic.html()).doesNotContain("지우 · 1권").doesNotContain("실물 모험책 배송");
+        assertThat(basic.text()).doesNotContain("실물 모험책:");
+    }
+
+    @Test
+    void guideAudienceCountsByProduct() {
+        when(repository.winterPreregPurchaseRecipients()).thenReturn(java.util.List.of(
+                new AdminMailRepository.PreregRecipient("a@x.com", "BASIC"),
+                new AdminMailRepository.PreregRecipient("b@x.com", "PREMIUM"),
+                new AdminMailRepository.PreregRecipient("c@x.com", "UNDECIDED"),
+                new AdminMailRepository.PreregRecipient("d@x.com", null)));
+        var a = service.guideAudience(SystemMail.WINTER_PURCHASE_GUIDE.key());
+        assertThat(a).isEqualTo(new SystemMailAdminService.GuideAudience(4, 1, 1, 2));
+        assertThatThrownBy(() -> service.guideAudience(SystemMail.WINTER_ORDER_PAID.key())).isInstanceOf(ApiException.class);
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void sendGuideRendersEachProductOnceWithItsPrice() {
+        when(repository.winterPreregPurchaseRecipients()).thenReturn(java.util.List.of(
+                new AdminMailRepository.PreregRecipient("a@x.com", "BASIC"),
+                new AdminMailRepository.PreregRecipient("b@x.com", "PREMIUM"),
+                new AdminMailRepository.PreregRecipient("c@x.com", "BASIC")));
+        service.sendGuide(SystemMail.WINTER_PURCHASE_GUIDE.key(), 3);
+        ArgumentCaptor<java.util.List<AdminMailService.Prepared>> mails = ArgumentCaptor.forClass(java.util.List.class);
+        verify(campaigns).startPrepared(eq(MailAudience.WINTER_PREREG_PURCHASE), startsWith("(광고) "), anyString(),
+                mails.capture(), eq(3), eq(manager.getId()));
+        var list = mails.getValue();
+        assertThat(list).extracting(AdminMailService.Prepared::email).containsExactly("a@x.com", "b@x.com", "c@x.com");
+        assertThat(list.get(0).mail()).isSameAs(list.get(2).mail());
+        assertThat(list.get(0).mail().html()).contains("19,900원").contains("https://web.example/winter/order");
+        assertThat(list.get(1).mail().html()).contains("49,900원");
+        assertThat(list.get(0).inline()).containsKey("system-purchase-guide-header");
+    }
+
+    @Test
+    void sendGuideOnlyOnce() {
+        when(repository.campaignSent(MailAudience.WINTER_PREREG_PURCHASE)).thenReturn(true);
+        assertThatThrownBy(() -> service.sendGuide(SystemMail.WINTER_PURCHASE_GUIDE.key(), 3))
+                .isInstanceOf(ApiException.class).hasMessageContaining("이미 보냈어요");
+        verifyNoInteractions(campaigns);
     }
 }

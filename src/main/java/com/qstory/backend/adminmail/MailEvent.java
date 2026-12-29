@@ -22,6 +22,7 @@ public record MailEvent(UUID id, String code, String name, boolean enabled, Inst
 
     static final int MAX_PHASES = 10;
     static final int MAX_SCHEDULE = 7;
+    static final int MAX_ROWS = 4;
     static final String ICON_SNOW = "snow";
 
     /**
@@ -47,17 +48,46 @@ public record MailEvent(UUID id, String code, String name, boolean enabled, Inst
         }
     }
 
-    /** endsAt이 없으면 다음 단계 시작 전까지. 버튼은 글자와 주소를 둘 다 쓰거나 둘 다 비운다. 비우면 버튼 없이 나간다. */
-    public record Phase(String name, Instant startsAt, Instant endsAt, String notice, String buttonLabel, String buttonUrl) {
+    /**
+     * endsAt이 없으면 다음 단계 시작 전까지. 버튼은 글자와 주소를 둘 다 쓰거나 둘 다 비운다. 비우면 버튼 없이 나간다.
+     * badge는 본문 아래 분홍 강조 한 줄, prices와 periods는 티켓 안 흰 카드(가격표, 기간)다. 비우면 그 부분을 빼고 그린다.
+     */
+    public record Phase(String name, Instant startsAt, Instant endsAt, String notice, String buttonLabel, String buttonUrl,
+            String badge, List<Price> prices, List<Period> periods) {
         public Phase {
             name = nz(name);
             notice = nz(notice);
             buttonLabel = nz(buttonLabel);
             buttonUrl = nz(buttonUrl);
+            badge = nz(badge);
+            prices = prices == null ? List.of() : List.copyOf(prices);
+            periods = periods == null ? List.of() : List.copyOf(periods);
+        }
+
+        public Phase(String name, Instant startsAt, Instant endsAt, String notice, String buttonLabel, String buttonUrl) {
+            this(name, startsAt, endsAt, notice, buttonLabel, buttonUrl, "", List.of(), List.of());
         }
 
         public boolean hasButton() {
             return !buttonLabel.isBlank() && !buttonUrl.isBlank();
+        }
+    }
+
+    /** 가격표 한 줄. 예: 기본형 / 5,000원 할인 / 24,900원 / 19,900원. discount와 list는 비워도 된다. */
+    public record Price(String name, String discount, String list, String sale) {
+        public Price {
+            name = nz(name);
+            discount = nz(discount);
+            list = nz(list);
+            sale = nz(sale);
+        }
+    }
+
+    /** 기간 한 줄. 예: 사전 신청 기간 / 12월 28일~1월 3일. */
+    public record Period(String label, String value) {
+        public Period {
+            label = nz(label);
+            value = nz(value);
         }
     }
 
@@ -148,6 +178,22 @@ public record MailEvent(UUID id, String code, String name, boolean enabled, Inst
             if (p.hasButton()) {
                 WelcomeContent.line(n + "버튼 글자", p.buttonLabel(), true);
                 WelcomeContent.url(n + "버튼 링크", p.buttonUrl());
+            }
+            WelcomeContent.line(n + "강조 문구", p.badge(), false);
+            if (p.badge().contains("\n")) throw invalid(n + "강조 문구는 한 줄로 써 주세요.");
+            if (p.prices().size() > MAX_ROWS) throw invalid(n + "가격표는 " + MAX_ROWS + "줄까지 쓸 수 있어요.");
+            for (Price row : p.prices()) {
+                if (row.name().isBlank() || row.sale().isBlank()) throw invalid(n + "가격표 줄마다 상품 이름과 판매가를 채워 주세요.");
+                for (String v : List.of(row.name(), row.discount(), row.list(), row.sale())) {
+                    if (v.length() > 20 || v.contains("\n")) throw invalid(n + "가격표 칸은 한 줄 20자까지 쓸 수 있어요.");
+                }
+            }
+            if (p.periods().size() > MAX_ROWS) throw invalid(n + "기간은 " + MAX_ROWS + "줄까지 쓸 수 있어요.");
+            for (Period row : p.periods()) {
+                if (row.label().isBlank() || row.value().isBlank()) throw invalid(n + "기간 줄마다 이름과 날짜를 채워 주세요.");
+                for (String v : List.of(row.label(), row.value())) {
+                    if (v.length() > 30 || v.contains("\n")) throw invalid(n + "기간 칸은 한 줄 30자까지 쓸 수 있어요.");
+                }
             }
             prev = p.startsAt();
         }

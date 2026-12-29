@@ -8,8 +8,8 @@ import java.util.regex.Pattern;
 /**
  * 서버가 자동으로 보내는 메일들. 문구는 관리자 화면에서 고치고 mail_template 표에 template_key로 저장한다(SystemMailTemplates).
  *
- * <p>가입 인증·비밀번호 재설정·사전신청 인증·사전신청 완료·이용권 열림 메일은 HTML도 함께 나간다. 이 다섯은 본문 대신 칸(SystemMailSlots)을 고치고,
- * 글자 본문은 칸 값으로 만든다. 그래서 그 다섯의 defaultBody 자리는 null이다.
+ * <p>가입 인증·비밀번호 재설정·사전신청 인증·사전신청 완료·이용권 열림·할인 구매 안내 메일은 HTML도 함께 나간다. 이 여섯은 본문 대신 칸(SystemMailSlots)을 고치고,
+ * 글자 본문은 칸 값으로 만든다. 그래서 그 여섯의 defaultBody 자리는 null이다.
  *
  * <p>본문은 글자 메일(text/plain)이다. {코드} 같은 자리표시는 보낼 때 실제 값으로 바뀐다. 꼭 있어야 하는 자리표시(required)가
  * 빠지면 저장하지 않고, 저장된 문구가 어떤 이유로든 깨져 있으면 아래 기본 문구로 보낸다. 인증 코드·재설정 링크가 빠진 메일이 나가지 않게 하려는 것이다.
@@ -81,15 +81,25 @@ public enum SystemMail {
             List.of(new Token("주문번호", "주문번호", false, "W0123"),
                     new Token("상품", "고른 상품. '기본형' 또는 '프리미엄'", false, "기본형"),
                     new Token("계정", "이용권이 열린 계정 이메일", false, "parent@example.com"),
-                    new Token("기간", "이용 기간", false, "2027. 1. 4 ~ 2. 3"),
+                    new Token("기간", "이용 기간", false, "2027. 1. 4 – 1. 31"),
                     new Token("할인", "사전 신청 할인. 할인이 없으면 빈 글자이고 할인 줄이 빠져요", false, "−5,000원"),
                     new Token("금액", "결제 금액", false, "19,900원"),
+                    new Token("실물책", "프리미엄의 실물 모험책(아이 이름 · 1권). 기본형은 빈 글자이고 줄이 빠져요", false, ""),
                     new Token("구성", "상품마다 다른 구성 안내 한 줄", false, "실물책은 포함되지 않아요."),
                     new Token("월일", "첫 주 월요일(1일 차) 날짜", false, "1월 4일"),
                     new Token("수일", "첫 주 수요일 날짜", false, "1월 6일"),
                     new Token("금일", "첫 주 금요일 날짜", false, "1월 8일"),
                     new Token("토일", "첫 주 토요일(리포트) 날짜", false, "1월 9일"),
-                    new Token("링크", "구매 내역을 보는 주소", false, "https://demo.qstory.ai.kr/winter/order")));
+                    new Token("링크", "구매 내역을 보는 주소", false, "https://demo.qstory.ai.kr/winter/order"))),
+
+    WINTER_PURCHASE_GUIDE("system-winter-purchase-guide", "1월 4일 할인 구매 안내",
+            "사전 신청 때 구매 안내 메일 받기(광고성 정보 수신)를 고른 분께 관리자가 한 번에 보내요. 광고라 제목 앞에 (광고)가 붙어요.",
+            "[큐스토리] 그림책 모험대가 오늘 출발해요! 할인가로 구매하세요",
+            null, // 칸으로 만든다(SystemMailSlots)
+            List.of(new Token("가격", "사전 신청자 구매가. 고른 상품에 따라 달라요", false, "19,900원"),
+                    new Token("상품", "고른 상품. '기본형' 또는 '프리미엄'", false, "기본형"),
+                    new Token("링크", "할인가로 구매하는 주소", false, "https://demo.qstory.ai.kr/winter/order"),
+                    new Token("수신거부", "구매 안내 메일을 끄는 주소(사전 신청 내역)", false, "https://demo.qstory.ai.kr/winter?view=me")));
 
     /** 자리표시 하나. name은 중괄호 없이 쓴다. sample은 관리자 미리보기·시험 메일에 넣는 값이다. */
     public record Token(String name, String description, boolean required, String sample) {
