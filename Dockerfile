@@ -24,7 +24,7 @@ USER qstory
 
 EXPOSE 8080
 ENV PORT=8080
-# Empty by default; set at `docker run`/Railway for env-specific memory tuning, e.g.
+# Empty by default; set at `docker run` (ops/gabia app.env) for env-specific memory tuning, e.g.
 # JAVA_OPTS="-Xmx512m -Xss512k" - no rebuild needed. SPRING_PROFILES_ACTIVE (dev/staging/prod,
 # see application-*.yml) is a plain env var Spring reads itself, no JAVA_OPTS entry needed for it.
 ENV JAVA_OPTS=""

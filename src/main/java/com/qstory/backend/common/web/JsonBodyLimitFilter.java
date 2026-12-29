@@ -44,7 +44,7 @@ public class JsonBodyLimitFilter extends OncePerRequestFilter {
             new Rule(Pattern.compile("^/v1/me/recording-consent$"), SMALL),
             new Rule(Pattern.compile("^/v1/launch-notifications$"), SMALL),
             new Rule(Pattern.compile("^/v1/winter-prereg(/guest|/me)?$"), SMALL),
-            new Rule(Pattern.compile("^/v1/winter-order(/me/(cancel|deposit-check|refund))?$"), SMALL),
+            new Rule(Pattern.compile("^/v1/winter-order(/me/(cancel|deposit-check|refund|shipping))?$"), SMALL),
             new Rule(Pattern.compile("^/v1/partnership-inquiries$"), SMALL),
             new Rule(Pattern.compile("^/v1/stt/stream-tickets$"), SMALL),
             new Rule(Pattern.compile("^/v1/completion-surveys$"), SMALL),

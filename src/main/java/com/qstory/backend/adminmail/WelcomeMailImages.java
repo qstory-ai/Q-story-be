@@ -22,12 +22,11 @@ public final class WelcomeMailImages {
             Map.entry("report-chat", "report-chat.jpg"), Map.entry("mom", "mom.png"),
             Map.entry("thumb-robot", "thumb-robot.jpg"), Map.entry("thumb-reporter", "thumb-reporter.jpg"),
             Map.entry("thumb-author", "thumb-author.jpg"), Map.entry("playroom", "playroom.jpg"),
-            Map.entry("winter-photo", "winter-photo.jpg"), Map.entry("week-top", "week-top.jpg"),
-            Map.entry("ticket-perf", "ticket-perf.png"), Map.entry("village", "village.jpg"),
+            Map.entry("winter-photo", "winter-photo.png"), Map.entry("week-top", "week-top.png"),
             Map.entry("week-flake", "week-flake.png"), Map.entry("week-trees", "week-trees.png"),
-            Map.entry("ticket-flake-tl", "ticket-flake-tl.png"), Map.entry("ticket-flake-tr", "ticket-flake-tr.png"),
-            Map.entry("ticket-flake-bl", "ticket-flake-bl.png"), Map.entry("ticket-flake-br", "ticket-flake-br.png"),
-            Map.entry("footer-logo", "footer-logo.png"));
+            Map.entry("ticket-notch", "ticket-notch.png"), Map.entry("ticket-flake-white-l", "ticket-flake-white-l.png"),
+            Map.entry("ticket-flake-white-r", "ticket-flake-white-r.png"), Map.entry("price-arrow", "price-arrow.png"),
+            Map.entry("wave-night", "wave-night.png"), Map.entry("footer-logo", "footer-logo.png"));
 
     private static volatile Map<String, AdminMailSender.Image> loaded;
 

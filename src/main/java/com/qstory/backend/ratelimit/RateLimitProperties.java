@@ -10,8 +10,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param enabled 끄면 상한을 하나도 보지 않는다.
  * @param proxySharedSecret Vercel 프록시와 나눠 가진 비밀(QSTORY_PROXY_SHARED_SECRET). 프록시가 이 비밀로 서명한
  *     x-qstory-client-ip만 믿는다. 비어 있으면 그 헤더를 보지 않는다.
- * @param clientIpHeader 서명이 없을 때(네이티브 앱·WebSocket처럼 프록시를 거치지 않는 호출) 볼 주소 헤더. 운영(Railway)은
- *     에지 프록시가 매 요청마다 덮어쓰는 X-Real-IP. 비어 있으면 request.getRemoteAddr().
+ * @param clientIpHeader 서명이 없을 때(네이티브 앱·WebSocket처럼 프록시를 거치지 않는 호출) 볼 주소 헤더. 운영은
+ *     Caddy가 매 요청마다 덮어쓰는 X-Real-IP. 비어 있으면 request.getRemoteAddr().
  * @param ttsAnonymousDaily 로그인하지 않은 실시간 TTS(기본 Gemini 키)의 하루 상한 - Gemini 하루 한도와 같은 시각
  *     (미국 태평양 자정)에 다시 센다. 0 이하면 보지 않는다.
  * @param limits 상한별 덮어쓰기(키 = RateLimitRule.id()). 빠진 값은 RateLimitRule의 기본값.

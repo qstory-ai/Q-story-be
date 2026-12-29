@@ -39,7 +39,21 @@ public final class WinterOrderDtos {
                         @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime createdAt,
                         @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime paidAt,
                         @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime refundRequestedAt,
-                        UUID bookChildId, String bookChildName) {}
+                        UUID bookChildId, String bookChildName, ShippingInfo shipping, String refundReason) {}
+
+    /** 프리미엄 실물책 배송지(195). phone은 숫자만, zip은 숫자 5자리다. addressDetail은 없으면 null이다. */
+    public record ShippingInfo(String name, String phone, String zip, String address, String addressDetail) {}
+
+    /**
+     * 배송지 적기. 주문할 때 PlaceRequest.shipping으로 보내거나 나중에 PUT /v1/winter-order/me/shipping으로 보낸다.
+     * agreed는 배송지 개인정보 수집·이용 동의이고 꼭 true다. phone은 '-'와 공백을 빼고 숫자 9~11자리, zip은 숫자 5자리다.
+     * name은 40자, address는 200자, addressDetail은 100자까지다. addressDetail은 없어도 된다.
+     */
+    public record ShippingRequest(String name, String phone, String zip, String address, String addressDetail,
+                                  Boolean agreed) {}
+
+    /** 환불 요청 본문. reason은 SCHEDULE, NOT_INTERESTED, HARD_TO_USE, OTHER 중 하나이거나 없어도 된다. 본문 자체가 없어도 된다. */
+    public record RefundRequest(String reason) {}
 
     /**
      * order는 이 계정의 가장 최근 주문이다(없으면 null). bank는 입금을 기다리거나 기한이 지난 주문에만 붙는다.
@@ -78,21 +92,27 @@ public final class WinterOrderDtos {
      * entryFrom과 utm은 구매 화면에 들어온 경로다. 없어도 된다. 서버가 글자를 정리해서 주문에 남긴다.
      * product는 BASIC 또는 PREMIUM이다. 없으면 BASIC이다.
      * childId는 프리미엄 실물책을 만들 아이(parent_child.id)다. 프리미엄이면 꼭 있어야 하고 기본형이면 쓰지 않는다.
+     * shipping은 프리미엄 실물책 배송지다(195). 프리미엄이면 꼭 있어야 하고 기본형이면 쓰지 않는다.
      */
     public record PlaceRequest(Boolean termsAgreed, String entryFrom, String utmSource, String utmMedium,
-                               String utmCampaign, String product, UUID childId) {
+                               String utmCampaign, String product, UUID childId, ShippingRequest shipping) {
         public PlaceRequest(Boolean termsAgreed) {
-            this(termsAgreed, null, null, null, null, null, null);
+            this(termsAgreed, null, null, null, null, null, null, null);
+        }
+
+        public PlaceRequest(Boolean termsAgreed, String entryFrom, String utmSource, String utmMedium,
+                            String utmCampaign, String product, UUID childId) {
+            this(termsAgreed, entryFrom, utmSource, utmMedium, utmCampaign, product, childId, null);
         }
 
         public PlaceRequest(Boolean termsAgreed, String entryFrom, String utmSource, String utmMedium,
                             String utmCampaign) {
-            this(termsAgreed, entryFrom, utmSource, utmMedium, utmCampaign, null, null);
+            this(termsAgreed, entryFrom, utmSource, utmMedium, utmCampaign, null, null, null);
         }
 
         public PlaceRequest(Boolean termsAgreed, String entryFrom, String utmSource, String utmMedium,
                             String utmCampaign, String product) {
-            this(termsAgreed, entryFrom, utmSource, utmMedium, utmCampaign, product, null);
+            this(termsAgreed, entryFrom, utmSource, utmMedium, utmCampaign, product, null, null);
         }
     }
 
@@ -112,7 +132,10 @@ public final class WinterOrderDtos {
                             @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime paidAt,
                             @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime refundRequestedAt,
                             String adminNote, String entryFrom, String utmSource, String utmMedium,
-                            String utmCampaign, String product, UUID bookChildId, String bookChildName) {}
+                            String utmCampaign, String product, UUID bookChildId, String bookChildName,
+                            ShippingInfo shipping,
+                            @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime shippingAgreedAt,
+                            String refundReason) {}
 
     public record AdminPage(List<AdminItem> items, boolean hasNext) {}
 

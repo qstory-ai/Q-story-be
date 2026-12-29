@@ -6,7 +6,10 @@ import com.qstory.backend.identity.entity.AppUser;
 import com.qstory.backend.identity.service.EmailVerificationMailer;
 import com.qstory.backend.identity.service.QaAccessService;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.slf4j.Logger;
@@ -20,7 +23,12 @@ import org.springframework.stereotype.Service;
  * <p>권한은 가입 안내 메일과 같이 QaAccessService.requireManager()로 막는다. 저장하면 mail_template 표의 해당 키 한 행을 덮어쓰고,
  * 기본으로 되돌리면 그 행을 지운다. 다음에 나가는 메일부터 바로 바뀐다(캐시 없음).
  * 시험 메일은 견본 값(SystemMail.Token.sample)을 채워 관리자 본인이나 팀 메일로만 보낸다. 기사 메일의 PDF는 붙이지 않는다.
- * HTML 메일 세 가지(SystemMailSlots)는 칸별로 고쳐 content 칸에 JSON으로 저장하고, 미리보기와 시험 메일도 HTML로 만든다.
+ * HTML 메일(SystemMailSlots)은 칸별로 고쳐 content 칸에 JSON으로 저장하고, 미리보기와 시험 메일도 HTML로 만든다.
+ * 미리보기·시험 메일은 고른 상품(product: BASIC·PREMIUM, 없으면 상품 미선택)으로 그린다.
+ *
+ * <p>1월 4일 할인 구매 안내(WINTER_PURCHASE_GUIDE)만은 자동으로 나가지 않고 관리자가 sendGuide로 한 번에 보낸다.
+ * 받는 사람은 사전신청 구매 안내 받는 사람(AdminMailRepository.WINTER_PREREG_PURCHASE)과 같고, 각자 고른 상품의 가격으로 그린다.
+ * 광고 메일이라 제목 앞에 (광고)를, 글자 본문 끝에 수신 동의 안내와 보내는 곳을 붙인다.
  */
 @Service
 public class SystemMailAdminService {
@@ -41,19 +49,29 @@ public class SystemMailAdminService {
     /** 저장 전 문구로 만든 미리보기. html은 그림을 data: 주소로 넣은 HTML(글자 메일이면 null), problem은 저장을 막는 문제(없으면 null). */
     public record Preview(String subject, String text, String html, String problem) {}
 
+    /** 할인 구매 안내를 받을 사람 수. 상품별로 나눠 보여 준다(undecided는 고르지 않음). */
+    public record GuideAudience(int total, int basic, int premium, int undecided) {}
+
     private final QaAccessService access;
     private final AdminMailRepository repository;
     private final SystemMailTemplates templates;
     private final EmailVerificationMailer mailer;
+    private final AdminMailService campaigns;
     private final String teamAddress;
+    private final String webBaseUrl;
 
     public SystemMailAdminService(QaAccessService access, AdminMailRepository repository, SystemMailTemplates templates,
-            EmailVerificationMailer mailer, @Value("${ADMIN_MAIL_TEAM_ADDRESS:qstoryai@gmail.com}") String teamAddress) {
+            EmailVerificationMailer mailer, AdminMailService campaigns,
+            @Value("${ADMIN_MAIL_TEAM_ADDRESS:qstoryai@gmail.com}") String teamAddress,
+            @Value("${QSTORY_WEB_BASE_URL:https://demo.qstory.ai.kr}") String webBaseUrl) {
         this.access = access;
         this.repository = repository;
         this.templates = templates;
         this.mailer = mailer;
+        this.campaigns = campaigns;
         this.teamAddress = teamAddress == null || teamAddress.isBlank() ? null : teamAddress.trim();
+        String base = webBaseUrl == null ? "" : webBaseUrl.trim();
+        this.webBaseUrl = base.endsWith("/") ? base.substring(0, base.length() - 1) : base;
     }
 
     public List<Item> list() {
@@ -90,9 +108,9 @@ public class SystemMailAdminService {
 
     /**
      * 저장 전 문구에 견본 값을 채운 미리보기. 문제가 있어도 막지 않고 problem에 담아 돌려준다(입력하는 동안 계속 부르기 때문).
-     * 사전신청 완료 메일은 상품을 안 고른 경우(두 가격)와 구매 안내 메일 받기로 그린다.
+     * product(BASIC·PREMIUM)를 주면 그 상품으로, 없으면 상품을 안 고른 경우로 그린다.
      */
-    public Preview preview(String key, String subject, String body, Map<String, String> slots) {
+    public Preview preview(String key, String subject, String body, Map<String, String> slots, String product) {
         access.requireManager();
         SystemMail kind = kind(key);
         String safeSubject = subject == null ? "" : subject;
@@ -102,13 +120,15 @@ public class SystemMailAdminService {
             return new Preview(t.subject(), t.body(), null, kind.problem(subject, body));
         }
         Map<String, String> merged = SystemMailSlots.merge(kind, slots);
-        SystemMailTemplates.HtmlMail mail = SystemMailTemplates.html(kind, safeSubject, merged, kind.samples(), null, true);
-        return new Preview(mail.text().subject(), mail.text().body(), SystemMailHtml.preview(mail.html()),
+        String code = productCode(product);
+        SystemMailTemplates.HtmlMail mail = SystemMailTemplates.html(kind, safeSubject, merged, samples(kind, code), code, true);
+        return new Preview(adSubject(kind, mail.text().subject()), adText(kind, mail.text().body()), SystemMailHtml.preview(mail.html()),
                 SystemMailSlots.problem(kind, subject, merged));
     }
 
     /** 저장 전 문구에 견본 값을 채워 한 통 보낸다. 받는 곳은 본인 또는 팀 메일뿐이다. HTML 메일은 HTML로 보낸다. */
-    public AdminMailService.TestResult sendTest(String key, String subject, String body, Map<String, String> slots, TestTarget target) {
+    public AdminMailService.TestResult sendTest(String key, String subject, String body, Map<String, String> slots, TestTarget target,
+            String product) {
         AppUser manager = access.requireManager();
         SystemMail kind = kind(key);
         boolean html = SystemMailSlots.has(kind);
@@ -121,8 +141,9 @@ public class SystemMailAdminService {
         String to = recipient(manager, target);
         try {
             if (html) {
-                SystemMailTemplates.HtmlMail mail = SystemMailTemplates.html(kind, subject, merged, kind.samples(), null, true);
-                mailer.sendHtml(to, "[시험] " + mail.text().subject(), mail.text().body(), mail.html());
+                String code = productCode(product);
+                SystemMailTemplates.HtmlMail mail = SystemMailTemplates.html(kind, subject, merged, samples(kind, code), code, true);
+                mailer.sendHtml(to, "[시험] " + adSubject(kind, mail.text().subject()), adText(kind, mail.text().body()), mail.html());
             } else {
                 SystemMail.Text mail = kind.fill(new SystemMail.Text(subject, body), kind.samples());
                 mailer.sendPlain(to, "[시험] " + mail.subject(), mail.body());
@@ -132,6 +153,108 @@ public class SystemMailAdminService {
             throw ApiException.contractError(ErrorCode.INTERNAL_ERROR, "메일을 보내지 못했어요. 잠시 뒤 다시 시도해 주세요.", 502);
         }
         return new AdminMailService.TestResult(target == TestTarget.TEAM ? to : AdminMailService.mask(to));
+    }
+
+    /** 할인 구매 안내를 지금 보내면 받을 사람 수. */
+    public GuideAudience guideAudience(String key) {
+        access.requireManager();
+        guideKind(key);
+        int basic = 0;
+        int premium = 0;
+        int undecided = 0;
+        List<AdminMailRepository.PreregRecipient> list = repository.winterPreregPurchaseRecipients();
+        for (AdminMailRepository.PreregRecipient r : list) {
+            switch (productCode(r.product()) == null ? "" : productCode(r.product())) {
+                case "BASIC" -> basic++;
+                case "PREMIUM" -> premium++;
+                default -> undecided++;
+            }
+        }
+        return new GuideAudience(list.size(), basic, premium, undecided);
+    }
+
+    /**
+     * 저장된 할인 구매 안내 문구로 받는 사람 모두에게 보낸다. confirmCount는 화면에서 본 받는 사람 수이고 지금 수와 다르면 멈춘다.
+     * 상품별로 한 번씩만 그려 같은 메일을 돌려 쓴다. 보내기 기록과 진행률은 단체 메일 목록에 함께 뜬다.
+     */
+    public AdminMailService.Started sendGuide(String key, Integer confirmCount) {
+        AppUser manager = access.requireManager();
+        SystemMail kind = guideKind(key);
+        // 같은 분께 광고 메일이 두 번 가지 않게 한 번만 보낸다. 화면을 새로 열어도 서버에서 막는다.
+        if (repository.campaignSent(MailAudience.WINTER_PREREG_PURCHASE)) {
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "할인 구매 안내는 이미 보냈어요. 단체 메일 목록에서 결과를 확인해 주세요.", 409);
+        }
+        Map<String, AdminMailService.Prepared> byProduct = new HashMap<>();
+        List<AdminMailService.Prepared> mails = new ArrayList<>();
+        String firstSubject = null;
+        String firstText = null;
+        for (AdminMailRepository.PreregRecipient r : repository.winterPreregPurchaseRecipients()) {
+            String code = productCode(r.product());
+            AdminMailService.Prepared made = byProduct.computeIfAbsent(code == null ? "" : code, c -> {
+                SystemMailTemplates.HtmlMail mail = templates.renderHtml(kind, guideValues(code), code, true);
+                return new AdminMailService.Prepared(null, new AdminMailRenderer.Rendered(adSubject(kind, mail.text().subject()),
+                        adText(kind, mail.text().body()), mail.html().html()), mail.html().inline());
+            });
+            if (firstSubject == null) {
+                firstSubject = made.mail().subject();
+                firstText = made.mail().text();
+            }
+            mails.add(new AdminMailService.Prepared(r.email(), made.mail(), made.inline()));
+        }
+        String subject = firstSubject == null ? kind.defaultSubject() : firstSubject;
+        return campaigns.startPrepared(MailAudience.WINTER_PREREG_PURCHASE, subject, firstText == null ? "" : firstText,
+                mails, confirmCount, manager.getId());
+    }
+
+    /** 할인 구매 안내의 자리표시 값. 상품을 안 골랐으면 두 가격을 다 쓴다. */
+    Map<String, String> guideValues(String code) {
+        SystemMailSlots.Product p = SystemMailSlots.product(code);
+        Map<String, String> v = new LinkedHashMap<>();
+        v.put("가격", p == null ? "기본형 " + SystemMailSlots.BASIC.sale() + "·프리미엄 " + SystemMailSlots.PREMIUM.sale() : p.sale());
+        v.put("상품", p == null ? "기본형·프리미엄" : p.name());
+        v.put("링크", webBaseUrl + "/winter/order");
+        v.put("수신거부", webBaseUrl + "/winter?view=me");
+        return v;
+    }
+
+    /** 미리보기·시험 메일용 견본 값. 상품을 고르면 그 상품에 맞는 값으로 바꾼다. */
+    Map<String, String> samples(SystemMail kind, String code) {
+        Map<String, String> v = new LinkedHashMap<>(kind.samples());
+        SystemMailSlots.Product p = SystemMailSlots.product(code);
+        if (kind == SystemMail.WINTER_PURCHASE_GUIDE) {
+            v.putAll(guideValues(code));
+        } else if (kind == SystemMail.WINTER_ORDER_PAID && p != null) {
+            boolean premium = p == SystemMailSlots.PREMIUM;
+            v.put("상품", p.name());
+            v.put("금액", p.sale());
+            v.put("할인", "−" + p.discount());
+            v.put("구성", premium ? "아이 한 명의 맞춤 PDF와 실물 모험책 1권도 드려요." : "실물책은 포함되지 않아요.");
+            v.put("실물책", premium ? "지우 · 1권" : "");
+        }
+        return v;
+    }
+
+    /** 광고 메일(할인 구매 안내)은 제목 앞에 (광고)를 붙인다. 정보통신망법 제50조. */
+    static String adSubject(SystemMail kind, String subject) {
+        return kind == SystemMail.WINTER_PURCHASE_GUIDE ? AdminMailRenderer.AD_PREFIX + subject : subject;
+    }
+
+    /** 광고 메일의 글자 본문 끝에 수신 동의 안내와 보내는 곳을 붙인다. HTML은 푸터에 이미 있다. */
+    static String adText(SystemMail kind, String text) {
+        return kind == SystemMail.WINTER_PURCHASE_GUIDE
+                ? text + "\n\n----\n" + AdminMailRenderer.WINTER_PREREG_FOOTER + "\n" + AdminMailRenderer.SENDER_LINE
+                : text;
+    }
+
+    private static String productCode(String product) {
+        SystemMailSlots.Product p = SystemMailSlots.product(product);
+        return p == null ? null : p.code();
+    }
+
+    private static SystemMail guideKind(String key) {
+        SystemMail kind = kind(key);
+        if (kind != SystemMail.WINTER_PURCHASE_GUIDE) throw invalid("이 메일은 한 번에 보내기를 쓰지 않아요.");
+        return kind;
     }
 
     private Item item(SystemMail kind) {

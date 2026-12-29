@@ -152,6 +152,7 @@ public final class WelcomeMailRenderer {
         if (marketing) {
             cell(h, WHITE, "padding:0", "", bleed(img("wave-sky", "", 600, 23)));
             cell(h, WHITE, "padding:0", "", EventBlockRenderer.html(slot.event().block(), slot.phase(), who));
+            cell(h, WHITE, "padding:0", "", bleed(img("wave-night", "", 600, 23)));
             x.extra(h, WHITE, "blockAfterEvent", c.blockAfterEvent(), "padding:24px 40px 0");
         } else {
             cell(h, WHITE, "padding:0", "", bleed(img("wave-white", "", 600, 23)));
@@ -176,7 +177,7 @@ public final class WelcomeMailRenderer {
         StringBuilder foot = new StringBuilder()
                 .append("<div style=\"padding:0 0 14px;font-size:0;line-height:0\">").append(img("footer-logo", "Q-Story", 140, 51)).append("</div>")
                 .append("<div style=\"").append(small).append("\">Q-Story · ")
-                .append(marketing ? "광고성 이메일 수신에 동의하신 보호자님께 보내드려요." : "Q-Story 회원께 보내드리는 서비스 안내 메일이에요.")
+                .append(marketing ? "광고성 이메일 수신에 동의하신 보호자님께 보내 드려요." : "Q-Story 회원께 보내드리는 서비스 안내 메일이에요.")
                 .append("</div>");
         if (marketing) {
             foot.append("<div style=\"padding:8px 0 0;font-size:12px;line-height:18px;color:#e5dcfb\">").append(lines(c.businessInfo(), who)).append("</div>")
@@ -221,7 +222,7 @@ public final class WelcomeMailRenderer {
         t.append(plain(c.signature(), who)).append("\n\n");
         extraText(t, c.blockAfterClosing(), who);
         t.append("----\n")
-                .append(marketing ? "광고성 이메일 수신에 동의하신 보호자님께 보내드려요.\n" + plain(c.businessInfo(), who)
+                .append(marketing ? "광고성 이메일 수신에 동의하신 보호자님께 보내 드려요.\n" + plain(c.businessInfo(), who)
                         + "\n수신 거부: " + c.unsubscribeUrl().trim() + " (로그인 후 마이페이지 > 알림 설정에서 마케팅 알림 끄기)"
                         : "Q-Story 회원께 보내드리는 서비스 안내 메일이에요.")
                 .append("\n");
