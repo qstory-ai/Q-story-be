@@ -49,6 +49,12 @@ public class QaAccessService {
         return userId != null && users.findByIdAndDeletedAtIsNull(userId).map(user -> accessOf(user).canUseQa()).orElse(false);
     }
 
+    /** 승인된 QA·직원 계정이거나 QA 공용 테스트 계정이면 true. 모험대 요일 잠금을 건너뛸지 정할 때 쓴다. */
+    public boolean isQaOrTestAccount(UUID userId) {
+        return userId != null && users.findByIdAndDeletedAtIsNull(userId)
+                .map(user -> user.isQaTestAccount() || accessOf(user).canUseQa()).orElse(false);
+    }
+
     private Access accessOf(AppUser user) {
         if (user.getRole() == Role.STAFF) return new Access("APPROVED", true, true);
         QaAccessStatus status = user.getQaAccessStatus();

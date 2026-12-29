@@ -12,6 +12,7 @@ import com.qstory.backend.identity.repository.AppUserRepository;
 import com.qstory.backend.org.entity.Organization;
 import com.qstory.backend.org.repository.OrganizationRepository;
 import com.qstory.backend.org.tutor.service.OrganizationTutorService;
+import com.qstory.backend.winterorder.WinterOrderService;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -30,8 +31,9 @@ class QaTestAccountServiceTest {
     private final OrganizationTutorService organizationTutors = mock(OrganizationTutorService.class);
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
     private final TransactionTemplate tx = mock(TransactionTemplate.class);
+    private final WinterOrderService winterOrders = mock(WinterOrderService.class);
     private final QaTestAccountService service =
-            new QaTestAccountService(qaAccess, auth, users, organizations, organizationTutors, encoder, tx);
+            new QaTestAccountService(qaAccess, auth, users, organizations, organizationTutors, encoder, tx, winterOrders);
     private final Map<String, AppUser> stored = new HashMap<>();
 
     @BeforeEach
@@ -65,7 +67,7 @@ class QaTestAccountServiceTest {
     }
 
     @Test
-    void rejectsRolesOtherThanTheThreeCustomerRoles() {
+    void rejectsRolesOtherThanTheTestAccountKinds() {
         for (String role : new String[] {"STAFF", "QA", "nope", null}) {
             assertEquals(400, assertThrows(ApiException.class, () -> service.session(role)).statusCode());
         }
@@ -82,6 +84,21 @@ class QaTestAccountServiceTest {
         assertTrue(parent.getEmail().endsWith("@qstory.invalid"));
         verify(users, times(1)).saveOrThrowDuplicate(any(), anyString());
         verify(auth, times(2)).issueResponse(same(parent), eq(false), isNull());
+        verifyNoInteractions(winterOrders);
+    }
+
+    @Test
+    void passParentIsASecondParentWhosePassIsCheckedOnEverySession() {
+        QaTestAccountService.Session first = service.session("parent_pass");
+        service.session("PARENT_PASS");
+        AppUser passParent = stored.get("qa-test-parent-pass");
+        assertEquals("PARENT_PASS", first.role());
+        assertTrue(passParent.isQaTestAccount());
+        assertEquals(Role.PARENT, passParent.getRole());
+        assertEquals("QA 보호자(이용권)", passParent.getDisplayName());
+        assertNull(stored.get("qa-test-parent"));
+        verify(winterOrders, times(2)).ensureTestPass(same(passParent));
+        verify(auth, times(2)).issueResponse(same(passParent), eq(false), isNull());
     }
 
     @Test
