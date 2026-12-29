@@ -244,15 +244,19 @@ public class ReportAnalysisService {
             }
         }
 
-        // 질문 분류와 개인화 문장(가정 회차만). 실패해도 위 관찰·카드는 그대로 남긴다.
+        // 질문 분류는 아이 한 명의 회차(가정 · 선생님 개별)에서 돌린다. 키오스크 회차도 "기록된 질문"이 세어지게(UT 준비 12-29).
+        // 반 회차는 여러 아이 말이 섞여 있어 돌리지 않는다. 개인화 문장은 지금처럼 가정 회차만.
+        // 실패해도 위 관찰·카드는 그대로 남긴다.
         List<Map<String, Object>> questions = List.of();
         Map<String, Object> questionSummary = null;
         Map<String, Object> personal = null;
-        if (input.sessionKind() == SessionKind.HOME) {
+        if (classifiesQuestions(input.sessionKind())) {
             try {
                 questions = personalTurnIds.isEmpty() ? List.of() : classify(usedModels, storyContext, turnsById, personalTurnIds);
                 questionSummary = QuestionStats.summarize(questions);
-                personal = personal(usedModels, input, story, questions, questionSummary, turnsById, personalTurnIds);
+                if (input.sessionKind() == SessionKind.HOME) {
+                    personal = personal(usedModels, input, story, questions, questionSummary, turnsById, personalTurnIds);
+                }
             } catch (RuntimeException error) {
                 log.warn("report-analysis.personal-failed reason={}", error.toString());
             }
@@ -292,6 +296,11 @@ public class ReportAnalysisService {
         result.put("notAnalyzed", notAnalyzed);
         result.put("rejected", rejected);
         return new Analysis(result, joinedModelId(usedModels, modelId));
+    }
+
+    /** 질문 분류를 돌리는 회차. 아이 한 명의 말만 담긴 가정 · 선생님 개별 회차. */
+    static boolean classifiesQuestions(SessionKind kind) {
+        return kind == SessionKind.HOME || kind == SessionKind.TUTOR;
     }
 
     static String joinedModelId(Set<String> usedModels, String configured) {
