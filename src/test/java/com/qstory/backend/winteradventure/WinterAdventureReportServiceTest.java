@@ -95,6 +95,9 @@ class WinterAdventureReportServiceTest {
         assertEquals(403, early.statusCode());
         assertEquals(ErrorCode.STORY_NOT_YET_OPEN, early.code());
         assertEquals("1월 10일 일요일 오전 9시에 열려요.", early.getMessage());
+
+        when(adventure.opensEveryDay(userId)).thenReturn(true);
+        assertEquals("아름", at("2027-01-04T03:00:00Z").report(userId, childId, 4).name(), "요일 잠금이 없는 계정은 바로 연다");
     }
 
     @Test

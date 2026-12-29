@@ -50,6 +50,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
             new Route("POST", "^/v1/narrations(/stream)?$", RateLimitRule.TTS),
             new Route("POST", "^/v1/companion-chat/messages$",
                     RateLimitRule.COMPANION_CHAT, RateLimitRule.COMPANION_CHAT_GLOBAL),
+            new Route("POST", "^/v1/winter-adventure/children/" + UUID + "/weeks/[1-4]/chat$",
+                    RateLimitRule.COMPANION_CHAT, RateLimitRule.COMPANION_CHAT_GLOBAL),
+            new Route("POST", "^/v1/winter-adventure/children/" + UUID + "/weeks/[1-4]/work$",
+                    RateLimitRule.ACTIVITY_WORK, RateLimitRule.ACTIVITY_WORK_GLOBAL),
             new Route("POST", "^/v1/(companion-chat/transcriptions/base64|stt/stream-tickets)$",
                     RateLimitRule.STT, RateLimitRule.STT_GLOBAL),
             // 로그인·가입·비밀번호

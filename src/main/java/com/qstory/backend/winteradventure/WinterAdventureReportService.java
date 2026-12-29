@@ -85,7 +85,7 @@ public class WinterAdventureReportService {
                         "그림책 모험대 이용권이 있어야 볼 수 있어요.", 402));
         LocalDate first = order.getAccessStartsOn();
         Instant opensAt = opensAt(first, week);
-        if (clock.instant().isBefore(opensAt)) {
+        if (clock.instant().isBefore(opensAt) && !adventure.opensEveryDay(userId)) {
             LocalDate day = LocalDate.ofInstant(opensAt, KST);
             throw ApiException.contractError(ErrorCode.STORY_NOT_YET_OPEN,
                     day.getMonthValue() + "월 " + day.getDayOfMonth() + "일 일요일 오전 9시에 열려요.", 403);

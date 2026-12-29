@@ -43,6 +43,12 @@ public class QaAccessService {
         return accessOf(activeCaller());
     }
 
+    /** 이 계정이 운영 계정이거나 승인된 QA 계정인가. 로그인한 사람이 아니라 id로 본다(모험대 요일 잠금). */
+    @Transactional(readOnly = true)
+    public boolean canUseQa(UUID userId) {
+        return userId != null && users.findByIdAndDeletedAtIsNull(userId).map(user -> accessOf(user).canUseQa()).orElse(false);
+    }
+
     private Access accessOf(AppUser user) {
         if (user.getRole() == Role.STAFF) return new Access("APPROVED", true, true);
         QaAccessStatus status = user.getQaAccessStatus();
