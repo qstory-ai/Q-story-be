@@ -4,6 +4,9 @@ qstory:
   winter-guide:
     auto-send:
       enabled: ${QSTORY_WINTER_GUIDE_AUTO_SEND:true}
+  winter-adventure:
+    insights:
+      enabled: ${QSTORY_WINTER_INSIGHTS_ENABLED:true}
   # 프록시 서명이 없는 요청(네이티브 앱·WebSocket)의 주소 - Caddy(ops/gabia/Caddyfile)가 매 요청마다 덮어쓰는 X-Real-IP를 쓴다.
   # X-Forwarded-For의 첫 값(getRemoteAddr)은 클라이언트가 꾸밀 수 있다.
   rate-limit:
