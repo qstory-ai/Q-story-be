@@ -109,4 +109,16 @@ class WinterOrderControllerTest {
         verify(service).place(userId, new WinterOrderDtos.PlaceRequest(true, null, null, null, null, "PREMIUM", child,
                 new WinterOrderDtos.ShippingRequest("김하늘", "01012345678", "04524", "서울", null, true)));
     }
+
+    @Test
+    void bookConfirmAndFixArePosts() throws Exception {
+        when(service.confirmBookProof(any())).thenReturn(empty);
+        when(service.sendBookFix(any(), any())).thenReturn(empty);
+        mvc.perform(post("/v1/winter-order/me/book/confirm")).andExpect(status().isOk());
+        verify(service).confirmBookProof(userId);
+        mvc.perform(post("/v1/winter-order/me/book/fix").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"note\":\"3쪽 이름\"}"))
+                .andExpect(status().isOk());
+        verify(service).sendBookFix(userId, new WinterOrderDtos.BookFixRequest("3쪽 이름"));
+    }
 }

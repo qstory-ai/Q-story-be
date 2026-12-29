@@ -958,4 +958,111 @@ class WinterOrderServiceTest {
                 WinterOrderDtos.AdminActionType.CHANGE_PRODUCT, WinterOrderStatus.PENDING, null, null, "PREMIUM")));
         assertEquals(ErrorCode.WINTER_ORDER_STATE, error.code());
     }
+
+    // ---------------------------------------------------------------- 모험책 원고(202)
+
+    private UUID paidPremium() {
+        WinterOrderService service = at(REGULAR_TIME);
+        UUID id = service.place(userId, premium(ship())).order().id();
+        service.adminAct(id,
+                new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.CONFIRM, WinterOrderStatus.PENDING, null, null));
+        return id;
+    }
+
+    private static WinterOrderDtos.AdminBookUpdate proof(List<WinterOrderDtos.ProofPage> pages) {
+        return new WinterOrderDtos.AdminBookUpdate(WinterOrderDtos.BookStage.PROOF, pages, LocalDate.of(2027, 2, 7), null);
+    }
+
+    private static final List<WinterOrderDtos.ProofPage> PAGES = List.of(
+            new WinterOrderDtos.ProofPage("표지", "https://cdn.example.com/cover.webp"),
+            new WinterOrderDtos.ProofPage("1주차", "https://cdn.example.com/w1.webp"));
+
+    @Test
+    void bookIsOnlyOnPremiumOrders() {
+        WinterOrderService service = at(REGULAR_TIME);
+        assertNull(service.place(userId, agreed()).order().book());
+        table.clear();
+        WinterOrderDtos.Book book = service.place(userId, premium(ship())).order().book();
+        assertNotNull(book);
+        assertNull(book.stage());
+        assertTrue(book.proofPages().isEmpty());
+    }
+
+    @Test
+    void adminUploadsProofAndParentConfirms() {
+        UUID id = paidPremium();
+        WinterOrderService service = at(REGULAR_TIME);
+        WinterOrderDtos.AdminItem item = service.adminUpdateBook(id, proof(PAGES));
+        assertEquals(WinterOrderDtos.BookStage.PROOF, item.book().stage());
+        assertEquals("표지", item.book().proofPages().get(0).label());
+        assertEquals(LocalDate.of(2027, 2, 7), item.book().proofDueOn());
+
+        WinterOrderDtos.Mine mine = service.confirmBookProof(userId);
+        assertEquals(WinterOrderDtos.BookStage.PRINTING, mine.order().book().stage());
+        assertNotNull(mine.order().book().proofConfirmedAt());
+        // 두 번 눌러도 그대로다.
+        assertEquals(WinterOrderDtos.BookStage.PRINTING, service.confirmBookProof(userId).order().book().stage());
+        // 인쇄를 시작하면 배송지는 화면에서 못 바꾼다.
+        ApiException locked = assertThrows(ApiException.class, () -> service.updateShipping(userId, ship()));
+        assertEquals(ErrorCode.WINTER_ORDER_STATE, locked.code());
+    }
+
+    @Test
+    void confirmNeedsProofStageWithPages() {
+        UUID id = paidPremium();
+        WinterOrderService service = at(REGULAR_TIME);
+        assertEquals(ErrorCode.WINTER_ORDER_STATE,
+                assertThrows(ApiException.class, () -> service.confirmBookProof(userId)).code());
+        service.adminUpdateBook(id, proof(List.of()));
+        assertEquals(ErrorCode.WINTER_ORDER_STATE,
+                assertThrows(ApiException.class, () -> service.confirmBookProof(userId)).code());
+    }
+
+    @Test
+    void fixNoteSendsTheBookBackToEditing() {
+        UUID id = paidPremium();
+        WinterOrderService service = at(REGULAR_TIME);
+        service.adminUpdateBook(id, proof(PAGES));
+        assertEquals("고칠 곳을 적어 주세요.", reject(() -> service.sendBookFix(userId, new WinterOrderDtos.BookFixRequest("  "))));
+        assertEquals("고칠 곳을 적어 주세요.", reject(() -> service.sendBookFix(userId, null)));
+        reject(() -> service.sendBookFix(userId, new WinterOrderDtos.BookFixRequest("가".repeat(1001))));
+
+        WinterOrderDtos.Book book = service.sendBookFix(userId, new WinterOrderDtos.BookFixRequest(" 3쪽 이름 ")).order().book();
+        assertEquals(WinterOrderDtos.BookStage.EDITING, book.stage());
+        assertEquals("3쪽 이름", book.proofNote());
+        assertNotNull(book.proofNotedAt());
+        assertEquals("3쪽 이름", WinterOrderService.adminView(table.get(0)).book().proofNote());
+        // 편집 중에는 다시 보낼 수 없다.
+        assertEquals(ErrorCode.WINTER_ORDER_STATE, assertThrows(ApiException.class,
+                () -> service.sendBookFix(userId, new WinterOrderDtos.BookFixRequest("또"))).code());
+    }
+
+    @Test
+    void bookActionsNeedAPaidPremiumOrder() {
+        WinterOrderService service = at(REGULAR_TIME);
+        service.place(userId, premium(ship()));
+        assertEquals(ErrorCode.WINTER_ORDER_STATE,
+                assertThrows(ApiException.class, () -> service.confirmBookProof(userId)).code());
+        table.clear();
+        UUID basic = paidOn(REGULAR_TIME);
+        assertEquals(ErrorCode.WINTER_ORDER_STATE,
+                assertThrows(ApiException.class, () -> service.adminUpdateBook(basic, proof(PAGES))).code());
+    }
+
+    @Test
+    void adminProofPagesAreChecked() {
+        UUID id = paidPremium();
+        WinterOrderService service = at(REGULAR_TIME);
+        reject(() -> service.adminUpdateBook(id, proof(List.of(new WinterOrderDtos.ProofPage("표지", "http://x.com/a.png")))));
+        reject(() -> service.adminUpdateBook(id, proof(List.of(new WinterOrderDtos.ProofPage(" ", "https://x.com/a.png")))));
+        reject(() -> service.adminUpdateBook(id, proof(java.util.Collections.nCopies(41,
+                new WinterOrderDtos.ProofPage("쪽", "https://x.com/a.png")))));
+        reject(() -> service.adminUpdateBook(id, null));
+        // 새 원고를 올리면 지난 확정은 지워진다.
+        service.adminUpdateBook(id, proof(PAGES));
+        service.confirmBookProof(userId);
+        WinterOrderDtos.AdminItem again = service.adminUpdateBook(id, proof(PAGES));
+        assertNull(again.book().proofConfirmedAt());
+        assertEquals(WinterOrderDtos.BookStage.PROOF, again.book().stage());
+    }
 }
