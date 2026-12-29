@@ -87,4 +87,20 @@ public class WinterOrderController {
     public WinterOrderDtos.Mine updateShipping(@RequestBody(required = false) WinterOrderDtos.ShippingRequest request) {
         return service.updateShipping(currentUserResolver.require().userId(), request);
     }
+
+    @Operation(summary = "Confirm the premium book proof",
+            description = "MY-25. PAID premium order in the PROOF stage with proof pages only. Moves the book to PRINTING. "
+                    + "Calling again after confirming returns the same order. 409 WINTER_ORDER_STATE otherwise.")
+    @PostMapping("/v1/winter-order/me/book/confirm")
+    public WinterOrderDtos.Mine confirmBookProof() {
+        return service.confirmBookProof(currentUserResolver.require().userId());
+    }
+
+    @Operation(summary = "Send fixes for the premium book proof",
+            description = "MY-25. Body {note} (1-1000 chars). PROOF stage only; moves the book back to EDITING. "
+                    + "400 VALIDATION_FAILED for an empty or long note, 409 WINTER_ORDER_STATE otherwise.")
+    @PostMapping("/v1/winter-order/me/book/fix")
+    public WinterOrderDtos.Mine sendBookFix(@RequestBody(required = false) WinterOrderDtos.BookFixRequest request) {
+        return service.sendBookFix(currentUserResolver.require().userId(), request);
+    }
 }
