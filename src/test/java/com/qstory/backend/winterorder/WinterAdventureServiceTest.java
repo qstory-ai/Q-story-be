@@ -81,4 +81,29 @@ class WinterAdventureServiceTest {
         assertTrue(at("2027-02-04").storyOpens(userId).isEmpty(), "한 달이 지나면 이용권이 닫힌다");
         assertEquals(Optional.empty(), at("2027-02-04").lockedUntil(userId, "SN", WinterAdventure.Step.TALK));
     }
+
+    @Test
+    void everyDayAccountsSkipTheWaitButStillNeedAPass() {
+        LocalDate first = LocalDate.of(2027, 1, 13);
+        Instant noon = LocalDate.of(2027, 1, 13).atTime(12, 0).atZone(WinterOrderService.KST).toInstant();
+        WinterAdventureService open = new WinterAdventureService(repo, List.of("SN", "", "W3"),
+                Clock.fixed(noon, ZoneOffset.UTC), id -> id.equals(userId));
+
+        when(repo.findFirstByEventCodeAndUserIdOrderByCreatedAtDesc(anyString(), any())).thenReturn(Optional.empty());
+        assertTrue(open.storyOpens(userId).isEmpty(), "이용권이 없으면 요일 잠금을 풀어도 안 열린다");
+
+        paid(first, WinterOrderStatus.PAID);
+        assertTrue(open.opensEveryDay(userId));
+        assertFalse(open.opensEveryDay(UUID.randomUUID()));
+        assertFalse(open.opensEveryDay(null));
+        assertEquals(Optional.empty(), open.lockedUntil(userId, "W3", WinterAdventure.Step.REVIEW));
+        assertEquals(Map.of("SN", first, "W3", first), open.storyOpens(userId), "아직 안 온 공개일은 오늘로 당긴다");
+        WinterOrderDtos.Schedule schedule = open.schedule(open.openPass(userId).orElseThrow());
+        assertTrue(schedule.weeks().stream().allMatch(w -> w.steps().stream().allMatch(WinterOrderDtos.ScheduleStep::open)));
+        assertEquals(null, schedule.next());
+        assertEquals(LocalDate.of(2027, 2, 8), schedule.weeks().get(3).steps().get(3).opensOn(), "원래 날짜는 그대로 보여 준다");
+
+        assertEquals(Optional.of(LocalDate.of(2027, 1, 27)),
+                at("2027-01-13").lockedUntil(userId, "W3", WinterAdventure.Step.READ), "기본은 그대로 날짜를 기다린다");
+    }
 }

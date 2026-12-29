@@ -106,7 +106,7 @@ public class WinterAdventureProgressService {
                 .orElseThrow(() -> ApiException.contractError(ErrorCode.ENTITLEMENT_REQUIRED,
                         "그림책 모험대 이용권이 있어야 열려요.", 402));
         LocalDate opensOn = WinterAdventure.opensOn(order.getAccessStartsOn(), week, step);
-        if (adventure.today().isBefore(opensOn)) {
+        if (adventure.today().isBefore(opensOn) && !adventure.opensEveryDay(userId)) {
             throw ApiException.contractError(ErrorCode.STORY_NOT_YET_OPEN,
                     opensOn.getMonthValue() + "월 " + opensOn.getDayOfMonth() + "일에 열려요.", 403);
         }
