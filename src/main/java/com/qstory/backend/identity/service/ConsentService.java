@@ -110,6 +110,30 @@ public class ConsentService {
         }
     }
 
+    /** QA 공용 테스트 계정 동의 기록의 버전·출처. 실제 고객 동의와 섞이지 않게 따로 둔다. */
+    public static final String QA_TEST_VERSION = "qa-test";
+    public static final String QA_TEST_SOURCE = "QA_TEST";
+
+    /**
+     * QA 공용 테스트 계정(qaTestAccount)이 동의 화면에 막히지 않게 필수 동의를 대신 남긴다. 아직 받지 않은 필수 동의가 있을 때만
+     * 쓰고, 이미 다 받았으면 아무것도 하지 않는다. 마케팅 동의와 가입 안내 메일은 건드리지 않는다.
+     */
+    @Transactional
+    public void recordQaTestAccount(AppUser user) {
+        if (user == null || !user.isQaTestAccount()) return;
+        List<String> pending = pendingConsents(user);
+        if (pending.stream().noneMatch(type -> GUARDIAN.equals(type) || OVERSEAS_TRANSFER.equals(type))) return;
+        Instant now = Instant.now();
+        List<UserConsent> rows = new ArrayList<>(List.of(
+                row(user.getId(), "TERMS", QA_TEST_VERSION, true, QA_TEST_SOURCE, now),
+                row(user.getId(), "PRIVACY", QA_TEST_VERSION, true, QA_TEST_SOURCE, now),
+                row(user.getId(), OVERSEAS_TRANSFER, QA_TEST_VERSION, true, QA_TEST_SOURCE, now)));
+        if (user.getRole() == Role.PARENT) {
+            rows.add(row(user.getId(), GUARDIAN, QA_TEST_VERSION, true, QA_TEST_SOURCE, now));
+        }
+        consentRepository.saveAll(rows);
+    }
+
     /** 가입 뒤 마케팅 수신 동의 문구(새 동화·이벤트 소식 받기) 버전 - 마이페이지·동화 완주 뒤 안내에서 켜고 끈 기록에 붙는다. */
     public static final String MARKETING_OPTIN_VERSION = "2026-12-v1";
 
