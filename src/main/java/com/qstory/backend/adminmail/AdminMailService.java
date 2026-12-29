@@ -80,6 +80,9 @@ public class AdminMailService {
     public record EventInput(String code, String name, boolean enabled, Instant startsAt, Instant endsAt,
             MailEvent.Block block, List<MailEvent.Phase> phases) {}
     public record Started(UUID id, int recipientCount) {}
+
+    /** 미리 만든 메일 한 통(받는 주소, 제목·본문·HTML, cid 그림). 자동 메일 틀로 보내는 단체 메일(할인 구매 안내)이 쓴다. */
+    public record Prepared(String email, AdminMailRenderer.Rendered mail, Map<String, AdminMailSender.Image> inline) {}
     public record TestResult(String sentTo) {}
 
     private final QaAccessService access;
@@ -164,6 +167,52 @@ public class AdminMailService {
         }
         log.info("admin-mail.campaign-started id={} audience={} recipients={}", id, audience, recipients.size());
         return new Started(id, recipients.size());
+    }
+
+    /**
+     * 미리 만든 메일들을 단체 메일 한 건으로 보낸다. 보내는 중 막기, 받는 사람 수 확인, 기록(admin_mail_campaign), 한 통씩 쉬며 보내기는
+     * startCampaign과 같다. 권한 확인은 부르는 쪽(SystemMailAdminService)이 먼저 한다.
+     */
+    public Started startPrepared(MailAudience audience, String subject, String body, List<Prepared> mails, Integer confirmCount,
+            UUID managerId) {
+        requireMail();
+        if (repository.sendingInProgress()) throw conflict("보내는 중인 메일이 있어요. 끝난 뒤 다시 보내 주세요.");
+        if (mails.isEmpty()) throw invalid("받을 사람이 없어요.");
+        if (confirmCount == null || confirmCount != mails.size()) {
+            throw conflict("받는 사람 수가 바뀌었어요. 지금 " + mails.size() + "명이에요. 확인하고 다시 보내 주세요.");
+        }
+        UUID id = repository.createCampaign(audience, subject.trim(), body, false, mails.size(), managerId);
+        try {
+            executor.execute(() -> sendPrepared(id, mails));
+        } catch (RejectedExecutionException e) {
+            repository.finish(id, 0, mails.size());
+            throw conflict("지금은 보낼 수 없어요. 잠시 뒤 다시 시도해 주세요.");
+        }
+        log.info("admin-mail.prepared-started id={} audience={} recipients={}", id, audience, mails.size());
+        return new Started(id, mails.size());
+    }
+
+    void sendPrepared(UUID id, List<Prepared> mails) {
+        int sent = 0;
+        int failed = 0;
+        for (Prepared m : mails) {
+            try {
+                sender.send(m.email(), m.mail(), m.inline(), null);
+                sent++;
+            } catch (Exception e) {
+                failed++;
+                log.warn("admin-mail.campaign-send-failed id={} error={}", id, e.getClass().getSimpleName());
+            }
+            if ((sent + failed) % 20 == 0) repository.progress(id, sent, failed);
+            try {
+                Thread.sleep(SEND_INTERVAL_MS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        repository.finish(id, sent, failed + (mails.size() - sent - failed));
+        log.info("admin-mail.campaign-done id={} sent={} failed={}", id, sent, failed);
     }
 
     void sendAll(UUID id, MailAudience audience, String subject, String body, AdminMailSender.Image image,

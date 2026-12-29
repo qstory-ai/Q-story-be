@@ -18,6 +18,9 @@ import org.springframework.stereotype.Repository;
 public class AdminMailRepository {
 
     public record Recipient(String name, String email) {}
+
+    /** 1월 4일 할인 구매 안내(SystemMail.WINTER_PURCHASE_GUIDE) 받는 사람. product는 신청 때 고른 상품(BASIC, PREMIUM, UNDECIDED, null). */
+    public record PreregRecipient(String email, String product) {}
     public record Template(String subject, String body, boolean enabled, String imageType, byte[] image, Instant updatedAt,
                            String content) {}
     /** 가입 안내 메일 받는 사람. marketing은 받는 지금 마케팅 수신이 켜져 있고 동의 기록도 있는지(MARKETING_ONLY와 같은 기준). */
@@ -71,7 +74,7 @@ public class AdminMailRepository {
      * {이름}이 "회원"으로 바뀐다. QA 계정과 탈퇴 계정에 붙은 신청, 이미 모험대 이용권을 산(결제 대기 포함) 이메일은 뺀다.
      */
     private static final String WINTER_PREREG_PURCHASE = """
-            select distinct on (p.email) u.display_name as name, p.email
+            select distinct on (p.email) u.display_name as name, p.email, p.product
             from public.winter_prereg p
             left join public.app_user u on u.id = p.user_id
             where p.event_code = ?
@@ -85,6 +88,12 @@ public class AdminMailRepository {
                                 and (o.prereg_id = p.id or o.user_id = p.user_id or lower(o.account_email) = p.email))
             order by p.email
             """;
+
+    /** 사전신청 구매 안내 받는 사람과 고른 상품. 걸러 내는 조건은 WINTER_PREREG_PURCHASE 받는 사람과 같다. */
+    public List<PreregRecipient> winterPreregPurchaseRecipients() {
+        return jdbc.query(WINTER_PREREG_PURCHASE, (rs, i) -> new PreregRecipient(rs.getString("email"), rs.getString("product")),
+                com.qstory.backend.winterprereg.WinterPreregService.EVENT_CODE);
+    }
 
     public List<Recipient> recipients(MailAudience audience) {
         if (audience == MailAudience.WINTER_PREREG_PURCHASE) {
@@ -162,6 +171,15 @@ public class AdminMailRepository {
                                where status = 'SENDING' and created_at > now() - interval '2 hours')
                 """, Boolean.class);
         return Boolean.TRUE.equals(busy);
+    }
+
+    /** 이 받는 사람 묶음으로 이미 보냈거나 보내는 중이면 true. 한 통도 못 보내고 끝난 기록은 다시 보낼 수 있게 뺀다. */
+    public boolean campaignSent(MailAudience audience) {
+        Boolean sent = jdbc.queryForObject("""
+                select exists (select 1 from public.mail_campaign
+                               where audience = ? and (sent_count > 0 or status = 'SENDING'))
+                """, Boolean.class, audience.name());
+        return Boolean.TRUE.equals(sent);
     }
 
     public UUID createCampaign(MailAudience audience, String subject, String body, boolean hasImage, int recipients, UUID by) {

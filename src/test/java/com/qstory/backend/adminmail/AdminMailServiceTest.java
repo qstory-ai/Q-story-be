@@ -152,9 +152,9 @@ class AdminMailServiceTest {
         parentSignsUp(user, true, null);
         service.sendWelcome(user);
         verify(sender).send(eq("j@example.com"),
-                argThat(m -> m.subject().startsWith("(광고) [Q-Story]") && m.html().contains("회원 홈에서<br>사전 신청을 시작해요.")
-                        && m.html().contains("사전 신청 시, 1월 4일부터 4주 이용권을<br>할인가로") && !m.html().contains("4주 프로그램과 할인 혜택 보기")),
-                argThat(images -> images.containsKey("welcome-winter-photo") && images.size() == 23), eq("qstoryai@gmail.com"));
+                argThat(m -> m.subject().startsWith("(광고) [Q-Story]") && m.html().contains("사전 신청을 시작해요.")
+                        && m.html().contains("사전 신청 시, 1월 4일부터 4주 이용권을<br>할인가로") && !m.html().contains("사전 신청하러 가기")),
+                argThat(images -> images.containsKey("welcome-winter-photo") && images.size() == 21), eq("qstoryai@gmail.com"));
     }
 
     @Test
@@ -163,8 +163,8 @@ class AdminMailServiceTest {
         parentSignsUp(user, true, null);
         at(OPENS, "team@example.com").sendWelcome(user);
         verify(sender).send(eq("j@example.com"),
-                argThat(m -> m.subject().startsWith("(광고) ") && m.html().contains("까지<br>사전 신청을 받아요.")
-                        && m.html().contains("4주 프로그램과 할인 혜택 보기")),
+                argThat(m -> m.subject().startsWith("(광고) ") && m.html().contains("지금 사전 신청하면")
+                        && m.html().contains("사전 신청하러 가기") && m.html().contains("49,900원")),
                 anyMap(), any());
     }
 
@@ -232,7 +232,7 @@ class AdminMailServiceTest {
         when(access.requireManager()).thenReturn(manager);
         when(sender.available()).thenReturn(true);
         var open = service.previewWelcome(Map.of(), winter.id(), 1, false);
-        assertThat(open.html()).contains("까지<br>사전 신청을 받아요.");
+        assertThat(open.html()).contains("지금 사전 신청하면");
         assertThat(open.event().phaseName()).isEqualTo("사전 신청");
         var basic = service.previewWelcome(Map.of(), null, null, false);
         assertThat(basic.event()).isNull();
@@ -240,7 +240,7 @@ class AdminMailServiceTest {
         assertThatThrownBy(() -> service.previewWelcome(Map.of(), winter.id(), 5, true)).hasMessageContaining("없는 단계");
         assertThatThrownBy(() -> service.previewWelcome(Map.of(), UUID.randomUUID(), 0, true)).hasMessageContaining("없는 이벤트");
         service.sendWelcomeTest(Map.of(), winter.id(), 1, false, TestTarget.TEAM);
-        verify(sender).send(eq("team@example.com"), argThat(m -> m.subject().startsWith("(광고)") && m.html().contains("까지<br>사전 신청을 받아요.")),
+        verify(sender).send(eq("team@example.com"), argThat(m -> m.subject().startsWith("(광고)") && m.html().contains("지금 사전 신청하면")),
                 anyMap(), any());
     }
 

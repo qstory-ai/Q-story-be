@@ -16,7 +16,9 @@ class MailEventTest {
         MailEvent w = winter();
         w.validate();
         assertThat(w.block().eyebrow()).isEqualTo("겨울방학 그림책 모험대 1기 · 4~9세");
-        assertThat(w.block().schedule()).extracting(MailEvent.ScheduleItem::label).containsExactly("월", "수", "금");
+        // 199 이후 목록 이름은 요일 대신 1/2/3이다(MAIL-02 04).
+        assertThat(w.block().schedule()).extracting(MailEvent.ScheduleItem::label).containsExactly("1", "2", "3");
+        assertThat(w.block().intro()).contains("**시작한 날부터 4주 동안 매주 새 그림책 한 편과**");
         assertThat(w.block().icon()).isEqualTo("snow");
         assertThat(w.phases()).extracting(MailEvent.Phase::name).containsExactly("사전 신청 예고", "사전 신청");
         assertThat(w.phases().get(0).startsAt()).isEqualTo(WINTER_START);
@@ -25,8 +27,20 @@ class MailEventTest {
         assertThat(w.phases().get(1).hasButton()).isTrue();
         // 피그마 MAIL-01 04 티켓 문구(177). 첫 문단이 티켓 제목, 둘째 문단이 점선 아래 안내다.
         assertThat(w.phases().get(0).notice()).startsWith("**12월 28일**, 회원 홈에서\n사전 신청을 시작해요.\n\n");
-        assertThat(w.phases()).allSatisfy(p -> assertThat(p.notice())
-                .endsWith("사전 신청 시, 1월 4일부터 4주 이용권을\n할인가로 구매할 수 있어요."));
+        assertThat(w.phases().get(0).notice()).endsWith("사전 신청 시, 1월 4일부터 4주 이용권을\n할인가로 구매할 수 있어요.");
+        // 사전 신청 단계는 199의 티켓 문구, 강조 한 줄, 가격표, 기간을 쓴다.
+        MailEvent.Phase presale = w.phases().get(1);
+        assertThat(presale.notice()).startsWith("지금 사전 신청하면\n**최대 10,000원 할인**돼요.");
+        assertThat(presale.buttonLabel()).isEqualTo("사전 신청하러 가기 →");
+        assertThat(presale.badge()).isEqualTo("1월 3일까지 사전 신청하면 최대 10,000원 할인!");
+        assertThat(presale.prices()).containsExactly(
+                new MailEvent.Price("기본형", "5,000원 할인", "24,900원", "19,900원"),
+                new MailEvent.Price("프리미엄", "10,000원 할인", "59,900원", "49,900원"));
+        assertThat(presale.periods()).containsExactly(
+                new MailEvent.Period("사전 신청 기간", "12월 28일~1월 3일"),
+                new MailEvent.Period("1월 이용권 구매 기간", "1월 11일까지"));
+        assertThat(w.phases().get(0).badge()).isEmpty();
+        assertThat(w.phases().get(0).prices()).isEmpty();
         assertThat(w.block().schedule().get(1).text()).isEqualTo("책 속 주인공과 대화를 나누며\n궁금했던 걸 직접 물어봐요.");
         // 시드 시작은 오늘(12-19) 이전이라 배포되면 바로 진행 중이다.
         assertThat(w.startsAt()).isBefore(kst("2026-12-19T00:00:00"));
@@ -79,9 +93,55 @@ class MailEventTest {
                 presale.get("name").asText(), presale.get("buttonUrl").asText());
         MailEvent.Phase after = winter().phases().get(1);
         assertThat(after.buttonUrl()).isEqualTo("https://demo.qstory.ai.kr/winter");
-        assertThat(after.buttonLabel()).isEqualTo(presale.get("buttonLabel").asText());
-        assertThat(after.notice()).isEqualTo(presale.get("notice").asText());
         assertThat(winter().phases().get(0).buttonUrl()).isEmpty();
+    }
+
+    /** 199은 177·186·188을 거친 값과 글자가 같아야 운영 DB에서 바뀐다. 조건 글자가 하나라도 다르면 아무것도 안 바뀐다. */
+    @Test
+    void preregTicketMigrationMatchesThePreviousValues() throws Exception {
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        List<String> copy = jsonLiterals(java.nio.file.Files.readString(FIGMA_COPY), "update public.mail_event");
+        var block = mapper.readTree(copy.get(0));
+        var presale = mapper.readTree(copy.get(2)).get(1);
+        var t = preregTicketMigration();
+        assertThat(t.get("introWas")).isEqualTo(block.get("intro").asText());
+        assertThat(t.get("labelsWas")).isEqualTo(List.of(
+                block.get("schedule").get(0).get("label").asText(),
+                block.get("schedule").get(1).get("label").asText(),
+                block.get("schedule").get(2).get("label").asText()));
+        assertThat(t.get("noticeWas")).isEqualTo(presale.get("notice").asText());
+        assertThat(t.get("buttonLabelWas")).isEqualTo(presale.get("buttonLabel").asText());
+        // 199이 실제로 적용돼 새 값이 들어갔다.
+        MailEvent w = winter();
+        assertThat(w.block().intro()).isEqualTo(t.get("intro"));
+        assertThat(w.phases().get(1).notice()).isEqualTo(t.get("notice"));
+        assertThat(w.phases().get(1).buttonLabel()).isEqualTo(t.get("buttonLabel"));
+        // 바뀌는 칸 말고는 그대로다.
+        assertThat(w.phases().get(1).name()).isEqualTo(presale.get("name").asText());
+        assertThat(w.phases().get(0).notice()).isEqualTo(mapper.readTree(copy.get(2)).get(0).get("notice").asText());
+    }
+
+    @Test
+    void phaseRowsAreValidated() {
+        MailEvent w = winter();
+        MailEvent.Phase p = w.phases().get(1);
+        java.util.function.Function<MailEvent.Phase, MailEvent> with = q -> new MailEvent(w.id(), w.code(), w.name(), true,
+                w.startsAt(), w.endsAt(), w.block(), List.of(w.phases().get(0), q), w.createdAt(), w.updatedAt());
+        MailEvent.Price ok = new MailEvent.Price("기본형", "", "", "19,900원");
+        assertThatThrownBy(() -> with.apply(new MailEvent.Phase(p.name(), p.startsAt(), p.endsAt(), p.notice(), p.buttonLabel(),
+                p.buttonUrl(), p.badge(), List.of(ok, ok, ok, ok, ok), p.periods())).validate())
+                .isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> with.apply(new MailEvent.Phase(p.name(), p.startsAt(), p.endsAt(), p.notice(), p.buttonLabel(),
+                p.buttonUrl(), p.badge(), List.of(new MailEvent.Price("기본형", "", "", "")), p.periods())).validate())
+                .isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> with.apply(new MailEvent.Phase(p.name(), p.startsAt(), p.endsAt(), p.notice(), p.buttonLabel(),
+                p.buttonUrl(), p.badge(), p.prices(), List.of(new MailEvent.Period("기간", "")))).validate())
+                .isInstanceOf(RuntimeException.class);
+        assertThatThrownBy(() -> with.apply(new MailEvent.Phase(p.name(), p.startsAt(), p.endsAt(), p.notice(), p.buttonLabel(),
+                p.buttonUrl(), "줄\n바꿈", p.prices(), p.periods())).validate())
+                .isInstanceOf(RuntimeException.class);
+        // 가격 없는 단계(예고)는 그대로 통과한다.
+        with.apply(new MailEvent.Phase(p.name(), p.startsAt(), p.endsAt(), p.notice(), p.buttonLabel(), p.buttonUrl())).validate();
     }
 
     @Test

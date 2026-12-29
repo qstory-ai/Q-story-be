@@ -5,15 +5,14 @@ import static com.qstory.backend.adminmail.MailHtml.img;
 import static com.qstory.backend.adminmail.MailHtml.inline;
 import static com.qstory.backend.adminmail.MailHtml.plain;
 import static com.qstory.backend.adminmail.WelcomeStyle.ACTION;
-import static com.qstory.backend.adminmail.WelcomeStyle.BODY;
 import static com.qstory.backend.adminmail.WelcomeStyle.BRAND;
-import static com.qstory.backend.adminmail.WelcomeStyle.HIGHLIGHT;
 import static com.qstory.backend.adminmail.WelcomeStyle.INK;
 import static com.qstory.backend.adminmail.WelcomeStyle.LINE;
 import static com.qstory.backend.adminmail.WelcomeStyle.SKY;
 import static com.qstory.backend.adminmail.WelcomeStyle.SKY_DEEP;
 import static com.qstory.backend.adminmail.WelcomeStyle.SKY_LINE;
 import static com.qstory.backend.adminmail.WelcomeStyle.TEXT;
+import static com.qstory.backend.adminmail.WelcomeStyle.YELLOW;
 import static com.qstory.backend.adminmail.WelcomeStyle.multi;
 import static com.qstory.backend.adminmail.WelcomeStyle.p;
 import static com.qstory.backend.adminmail.WelcomeStyle.table;
@@ -31,11 +30,17 @@ import java.util.regex.Pattern;
  *   <li>eyebrow: 맨 위 남색 알약 라벨
  *   <li>title: 줄마다 말풍선 하나. 왼쪽, 오른쪽을 번갈아 둔다.
  *   <li>icon: snow면 시안의 겨울 사진(폴라로이드), 사진 키면 올린 사진을 흰 액자에, 빈 값이면 사진 없음
- *   <li>intro: 가운데 정렬 문단. 문단 전체가 **굵게**면 남색 강조 문단. 단계 버튼이 있으면 바로 아래에 같은 버튼을 보라 알약으로 한 번 더 둔다(MAIL-02)
+ *   <li>intro: 가운데 정렬 문단. 문단 전체가 **굵게**면 남색 강조 문단
+ *   <li>phase.badge: intro 아래 분홍 강조 한 줄. 단계 버튼이 있으면 그 아래에 같은 버튼을 보라 알약으로 한 번 더 둔다(MAIL-02)
  *   <li>schedule: 흰 카드 안 동그라미 요일 목록
  *   <li>outro: 첫 문단은 카드 밖 안내, 나머지는 "4주 뒤" 카드(위쪽 장식은 그림 week-top). 둘째 문단이 카드 제목처럼 크게 나온다.
- *   <li>phase.notice: 보라 티켓. 첫 문단이 큰 제목(**굵게**는 노란색), 나머지는 점선 아래 작은 글. 버튼은 흰 알약.
- *       --- 한 줄 아래 글은 버튼 밑에 옅은 작은 글로 나온다(MAIL-02 "지금은 결제하지 않아요")
+ *   <li>phase.notice: 노란 티켓. 첫 문단이 큰 제목(**굵게**는 크게 보라색), 점선 아래 흰 카드에 phase.prices(가격표),
+ *       phase.periods(기간), 나머지 문단(작은 안내)이 차례로 들어간다. 버튼은 보라 알약.
+ *       --- 한 줄 아래 글은 버튼 밑에 작은 글로 나온다
+ * </ul>
+ *
+ * <p>바탕은 피그마처럼 하늘색에서 남색으로 내려가는 그라데이션이다. 그라데이션을 못 그리는 메일 앱(Outlook 등)은 위쪽 표(목록까지)를 하늘색,
+ * 아래쪽 표(맺음 글부터)를 진한 파랑으로 칠해 글자가 읽히게 한다. 섹션 끝은 남색이고 다음 섹션은 물결 그림 wave-night로 이어진다.
  * </ul>
  *
  * <p>가입 안내 메일(WelcomeMailRenderer)이 공통 본문 사이에 끼워 넣는다. 나중에 이벤트 안내 캠페인 메일도 같은 이벤트를 이 클래스로 그린다.
@@ -56,13 +61,30 @@ public final class EventBlockRenderer {
         return WelcomeMailRenderer.welcomeIds(html(block, phase, ""));
     }
 
-    /** 표 하나로 된 섹션. 600px 메일 폭 칸(td)에 여백 없이 넣는다. 하늘색 바탕 위에 블록을 그리고 맨 아래에 겨울 마을 그림을 둔다. */
+    /** 위쪽 하늘색 그라데이션 바탕. 못 그리는 메일 앱은 하늘색만 칠한다. */
+    static final String TOP_BG = "background-color:" + SKY + ";background-image:linear-gradient(180deg," + SKY + " 0%,#87a0fb 100%)";
+    /** 아래쪽 남색 그라데이션 바탕. 못 그리는 메일 앱은 BOTTOM_FALLBACK 한 가지로 칠한다(맺음 글이 밝은 글씨라 어두워야 읽힌다). */
+    static final String BOTTOM_FALLBACK = "#4c5baa";
+    static final String BOTTOM_BG = "background-color:" + BOTTOM_FALLBACK + ";background-image:linear-gradient(180deg,#87a0fb 0%,#788efa 27%,#000621 100%)";
+    /** 섹션 끝 색. 다음 섹션 물결 그림(wave-night) 위쪽 색과 같다. */
+    static final String NIGHT = "#000621";
+
+    private static final String PRICE_INK = "#3f3846";
+    private static final String MUTED = "#766b80";
+    private static final String RED = "#fa5252";
+    private static final String DIVIDER = "#d6cedf";
+    private static final String INTRO_DEEP = "#184563";
+
+    /**
+     * 표 두 개로 된 섹션. 600px 메일 폭 칸(td)에 여백 없이 넣는다. 위 표는 머리 라벨부터 목록까지, 아래 표는 맺음 글부터 티켓까지다.
+     * 바탕을 둘로 나눈 건 그라데이션을 못 그리는 메일 앱에서도 위는 밝게, 아래는 어둡게 칠하려는 것이다.
+     */
     public static String html(MailEvent.Block b, MailEvent.Phase phase, String who) {
         StringBuilder in = new StringBuilder();
         if (!b.eyebrow().isBlank()) {
             in.append("<table role=\"presentation\" align=\"center\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin:0 auto 24px\"><tr>")
                     .append("<td bgcolor=\"").append(SKY_DEEP).append("\" style=\"background:").append(SKY_DEEP)
-                    .append(";border-radius:999px;padding:8px 18px;font-size:15px;line-height:22px;font-weight:700;color:#ffffff\">")
+                    .append(";border-radius:999px;padding:8px 20px;font-size:17px;line-height:24px;font-weight:700;color:#ffffff\">")
                     .append(inline(b.eyebrow(), who, "#ffffff")).append("</td></tr></table>");
         }
         String[] bubbles = MailHtml.withoutPhotos(MailHtml.normalize(b.title(), who)).split("\n");
@@ -81,28 +103,40 @@ public final class EventBlockRenderer {
         if (!photo.isEmpty()) in.append("<div style=\"padding:20px 0 8px\">").append(photo).append("</div>");
         in.append("<div style=\"height:20px;line-height:20px;font-size:0\">&nbsp;</div>");
         for (String para : paragraphs(b.intro(), who)) in.append(centered(para));
+        if (!phase.badge().isBlank()) in.append(badge(phase.badge(), who));
         if (phase.hasButton()) {
             in.append("<div style=\"padding:4px 0 28px\">")
                     .append(WelcomeStyle.pill(phase.buttonLabel(), buttonHref(phase.buttonUrl()), who, ACTION, "#ffffff")).append("</div>");
         }
+        if (!b.schedule().isEmpty()) in.append("<div style=\"padding:8px 0 20px\">").append(schedule(b.schedule(), who)).append("</div>");
 
-        if (!b.schedule().isEmpty()) in.append("<div style=\"padding:8px 0 28px\">").append(schedule(b.schedule(), who)).append("</div>");
-
+        StringBuilder low = new StringBuilder();
         List<String> outro = paragraphs(b.outro(), who);
-        if (!outro.isEmpty()) in.append(centered(outro.get(0)));
-        if (outro.size() > 1) in.append("<div style=\"padding:12px 0 28px\">").append(week(outro.subList(1, outro.size()))).append("</div>");
-        else in.append("<div style=\"height:12px;line-height:12px;font-size:0\">&nbsp;</div>");
+        if (!outro.isEmpty()) {
+            low.append(p(outro.get(0), "font-size:18px;line-height:28px;color:#f3f0f7;text-align:center", "#ffffff"));
+        }
+        if (outro.size() > 1) low.append("<div style=\"padding:12px 0 40px\">").append(week(outro.subList(1, outro.size()))).append("</div>");
+        else low.append("<div style=\"height:12px;line-height:12px;font-size:0\">&nbsp;</div>");
+        if (hasTicket(phase)) low.append(ticket(phase, who));
 
-        if (!phase.notice().isBlank() || phase.hasButton()) in.append(ticket(phase, who));
+        return table(" bgcolor=\"" + SKY + "\"", TOP_BG, "<tr><td style=\"padding:40px 24px 8px\">" + in + "</td></tr>")
+                + table(" bgcolor=\"" + BOTTOM_FALLBACK + "\"", BOTTOM_BG, "<tr><td style=\"padding:20px 24px 56px\">" + low + "</td></tr>");
+    }
 
-        return table(" bgcolor=\"" + SKY + "\"", "background:" + SKY,
-                "<tr><td style=\"padding:40px 24px 8px\">" + in + "</td></tr>"
-                        + "<tr><td style=\"font-size:0;line-height:0\">" + img("village", "눈 덮인 겨울 마을", 600, 258) + "</td></tr>");
+    static boolean hasTicket(MailEvent.Phase phase) {
+        return !phase.notice().isBlank() || phase.hasButton() || !phase.prices().isEmpty() || !phase.periods().isEmpty();
+    }
+
+    /** intro 아래 분홍 강조 한 줄(피그마 MAIL-02 "1월 3일까지 사전 신청하면 최대 10,000원 할인!"). */
+    private static String badge(String text, String who) {
+        return "<table role=\"presentation\" align=\"center\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"margin:8px auto 28px\"><tr>"
+                + "<td bgcolor=\"#ffe0e8\" align=\"center\" style=\"background:#ffe0e8;border-radius:16px;padding:10px 24px;font-size:20px;line-height:30px;"
+                + "font-weight:800;color:#bc3857;letter-spacing:-0.3px\">" + inline(text, who, "#bc3857") + "</td></tr></table>";
     }
 
     /** icon 값대로 사진 자리. 시안 사진은 테이프 붙인 폴라로이드가 그림에 들어 있다. */
     private static String photo(String icon) {
-        if (MailEvent.ICON_SNOW.equals(icon)) return img("winter-photo", "눈 덮인 산에서 그림책을 든 큐돌이", 480, 350);
+        if (MailEvent.ICON_SNOW.equals(icon)) return img("winter-photo", "눈 덮인 산에서 그림책을 든 큐돌이", 520, 390);
         if (icon.isEmpty()) return "";
         return "<table role=\"presentation\" align=\"center\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#ffffff\""
                 + " style=\"margin:0 auto;background:#ffffff;border-radius:22px\"><tr><td style=\"padding:14px\">"
@@ -113,9 +147,9 @@ public final class EventBlockRenderer {
     /** 가운데 정렬 문단. 문단 전체가 **굵게**면 남색 강조, 아니면 본문 회색에 굵게는 진한 글씨. */
     private static String centered(String para) {
         if (WelcomeStyle.wholeBold(para)) {
-            return p(para.replace("**", ""), "font-size:18px;line-height:28px;font-weight:700;color:" + SKY_DEEP + ";text-align:center", SKY_DEEP);
+            return p(para.replace("**", ""), "font-size:20px;line-height:30px;font-weight:700;color:" + INTRO_DEEP + ";text-align:center", INTRO_DEEP);
         }
-        return p(para, BODY + ";text-align:center", INK);
+        return p(para, "font-size:17px;line-height:27px;color:" + TEXT + ";text-align:center", INK);
     }
 
     /**
@@ -168,52 +202,93 @@ public final class EventBlockRenderer {
     }
 
     /**
-     * 보라 티켓. 첫 문단이 제목이고, 아래 글이나 버튼이 있으면 점선(그림 ticket-perf, 양옆 홈 포함)으로 나눈다.
-     * 네 귀퉁이 눈송이는 제목 줄과 아래 줄 양옆 칸에 그림으로 넣는다.
+     * 노란 티켓(피그마 MAIL-02 3164:10253). 첫 문단이 제목이고, 아래 내용이 있으면 점선(그림 ticket-notch, 양옆 홈은 투명)으로 나눈다.
+     * 점선 아래에 흰 카드(가격표, 기간, 나머지 문단), 보라 버튼, --- 아래 작은 글이 차례로 온다. 제목 줄 양옆 위에 흰 눈송이를 둔다.
      */
     private static String ticket(MailEvent.Phase phase, String who) {
         String[] split = splitNotice(phase.notice());
         List<String> paras = paragraphs(split[0], who);
         List<String> below = paragraphs(split[1], who);
         String head = paras.isEmpty() ? "" : paras.get(0);
-        StringBuilder rest = new StringBuilder();
-        for (String para : paras.subList(Math.min(1, paras.size()), paras.size())) {
-            rest.append(p(para, "font-size:18px;line-height:28px;color:#ffffff;text-align:center", HIGHLIGHT));
-        }
+        String card = card(phase, paras.subList(Math.min(1, paras.size()), paras.size()), who);
+        StringBuilder rest = new StringBuilder(card);
         if (phase.hasButton()) {
-            rest.append("<div style=\"padding:4px 0 16px\">").append(WelcomeStyle.pill(phase.buttonLabel(), buttonHref(phase.buttonUrl()), who, "#ffffff", ACTION)).append("</div>");
+            rest.append("<div style=\"padding:").append(card.isEmpty() ? "0" : "24px 0 0").append("\">")
+                    .append(WelcomeStyle.pill(phase.buttonLabel(), buttonHref(phase.buttonUrl()), who, ACTION, "#ffffff")).append("</div>");
         }
         for (String para : below) {
-            rest.append(p(para, "font-size:16px;line-height:24px;color:#d5c5f5;text-align:center", HIGHLIGHT));
+            rest.append(p(para, "margin:16px 0 0;font-size:15px;line-height:22px;color:" + TEXT + ";text-align:center", INK));
         }
-        String purple = "bgcolor=\"" + ACTION + "\" align=\"center\" style=\"background:" + ACTION + ";";
-        String headStyle = "font-size:28px;line-height:40px;font-weight:800;color:#ffffff;letter-spacing:-0.4px";
-        String headHtml = MailHtml.format(head, HIGHLIGHT);
-        if (rest.isEmpty()) {
-            return table("", "", "<tr><td " + purple + "border-radius:32px;padding:0\">"
-                    + table("", "", "<tr>" + flake("tl", "24px 0 0 24px", 86) + "<td align=\"center\" style=\"padding:36px 0;" + headStyle + "\">"
-                            + headHtml + "</td>" + flake("tr", "24px 24px 0 0", 86) + "</tr>") + "</td></tr>");
-        }
+        String yellow = "bgcolor=\"" + YELLOW + "\" style=\"background:" + YELLOW + ";";
         StringBuilder t = new StringBuilder();
         if (!head.isEmpty()) {
-            t.append("<tr><td ").append(purple).append("border-radius:32px 32px 0 0;padding:0\">")
-                    .append(table("", "", "<tr>" + flake("tl", "24px 0 0 24px", 86) + "<td align=\"center\" style=\"padding:36px 0 12px;" + headStyle + "\">"
-                            + headHtml + "</td>" + flake("tr", "24px 24px 0 0", 86) + "</tr>"))
-                    .append("</td></tr>")
-                    .append("<tr><td style=\"font-size:0;line-height:0\">").append(img("ticket-perf", "", WIDTH, 32)).append("</td></tr>");
+            // 첫 줄만 양옆 눈송이 사이에 두고, 둘째 줄부터는 티켓 폭 전체를 쓴다. 큰 글씨 줄(최대 10,000원 할인돼요.)이 한 줄에 들어가게 하려는 것이다.
+            int nl = head.indexOf('\n');
+            String first = nl < 0 ? head : head.substring(0, nl);
+            String more = nl < 0 ? "" : head.substring(nl + 1);
+            String headStyle = ";font-size:28px;line-height:40px;font-weight:800;color:" + INK + ";letter-spacing:-0.4px\">";
+            String bottomPad = rest.isEmpty() ? "36px" : "20px";
+            String rows = "<tr>"
+                    + "<td width=\"72\" valign=\"top\" style=\"padding:28px 0 0 36px;font-size:0;line-height:0\">" + img("ticket-flake-white-l", "", 36, 36) + "</td>"
+                    + "<td align=\"center\" style=\"padding:36px 0 " + (more.isEmpty() ? bottomPad : "0") + headStyle
+                    + bigHead(first) + "</td>"
+                    + "<td width=\"66\" valign=\"top\" style=\"padding:30px 36px 0 0;font-size:0;line-height:0\">" + img("ticket-flake-white-r", "", 30, 30) + "</td>"
+                    + "</tr>";
+            if (!more.isEmpty()) {
+                rows += "<tr><td colspan=\"3\" align=\"center\" style=\"padding:0 16px " + bottomPad + headStyle + bigHead(more) + "</td></tr>";
+            }
+            t.append("<tr><td ").append(yellow).append("border-radius:").append(rest.isEmpty() ? "32px" : "32px 32px 0 0").append(";padding:0\">")
+                    .append(table("", "", rows))
+                    .append("</td></tr>");
+            if (!rest.isEmpty()) t.append("<tr><td style=\"font-size:0;line-height:0\">").append(img("ticket-notch", "", WIDTH, 32)).append("</td></tr>");
         }
-        t.append("<tr><td ").append(purple).append(head.isEmpty() ? "border-radius:32px;padding:0" : "border-radius:0 0 32px 32px;padding:0").append("\">")
-                .append(table("", "", "<tr>" + flake("bl", (head.isEmpty() ? "36px" : "12px") + " 0 0 24px", 78)
-                        + "<td align=\"center\" style=\"padding:" + (head.isEmpty() ? "36px" : "12px") + " 0 20px\">" + rest + "</td>"
-                        + flake("br", (head.isEmpty() ? "36px" : "12px") + " 24px 0 0", 78) + "</tr>"))
-                .append("</td></tr>");
+        if (!rest.isEmpty()) {
+            t.append("<tr><td ").append(yellow).append(head.isEmpty() ? "border-radius:32px;padding:36px 28px" : "border-radius:0 0 32px 32px;padding:12px 28px 36px")
+                    .append("\">").append(rest).append("</td></tr>");
+        }
         return table("", "", t.toString());
     }
 
-    /** 티켓 귀퉁이 눈송이 칸. 그림은 시안 티켓에서 잘라 낸 76px 폭이고, 칸 여백으로 시안 자리에 맞춘다. */
-    private static String flake(String corner, String padding, int height) {
-        return "<td width=\"100\" valign=\"top\" style=\"padding:" + padding + ";font-size:0;line-height:0\">"
-                + img("ticket-flake-" + corner, "", 76, height) + "</td>";
+    /** 티켓 제목 줄. 굵게 쓴 부분은 보라색 큰 글씨다. */
+    private static String bigHead(String s) {
+        return MailHtml.format(s, BRAND).replace(STRONG_BRAND, BIG_BRAND);
+    }
+
+    private static final String STRONG_BRAND ="<strong style=\"color:" + BRAND + ";font-weight:800\">";
+    private static final String BIG_BRAND = "<strong style=\"color:" + BRAND + ";font-weight:800;font-size:44px;line-height:60px;letter-spacing:-1px\">";
+
+    /** 티켓 안 흰 카드. 가격표, 구분선, 기간, 작은 안내 문단 순서. 다 비면 빈 글자. */
+    private static String card(MailEvent.Phase phase, List<String> notes, String who) {
+        StringBuilder c = new StringBuilder();
+        for (int i = 0; i < phase.prices().size(); i++) {
+            MailEvent.Price row = phase.prices().get(i);
+            String left = "<div style=\"font-size:20px;line-height:28px;font-weight:800;color:" + PRICE_INK + "\">" + inline(row.name(), who, PRICE_INK) + "</div>"
+                    + (row.discount().isBlank() ? "" : "<div style=\"font-size:15px;line-height:22px;font-weight:700;color:" + BRAND + "\">"
+                    + inline(row.discount(), who, BRAND) + "</div>");
+            String right = (row.list().isBlank() ? "" : "<td valign=\"middle\" style=\"padding:0 8px 0 0;font-size:18px;line-height:26px;color:" + MUTED
+                    + ";text-decoration:line-through;white-space:nowrap\">" + inline(row.list(), who, MUTED) + "</td>"
+                    + "<td width=\"24\" valign=\"middle\" style=\"padding:0 8px 0 0;font-size:0;line-height:0\">" + img("price-arrow", "", 24, 24) + "</td>")
+                    + "<td valign=\"middle\" style=\"font-size:34px;line-height:44px;font-weight:800;color:" + BRAND + ";letter-spacing:-0.5px;white-space:nowrap\">"
+                    + inline(row.sale(), who, BRAND) + "</td>";
+            c.append(table("", i == 0 ? "" : "margin:16px 0 0", "<tr><td valign=\"middle\">" + left + "</td><td align=\"right\" valign=\"middle\">"
+                    + "<table role=\"presentation\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>" + right + "</tr></table></td></tr>"));
+        }
+        boolean after = !phase.periods().isEmpty() || !notes.isEmpty();
+        if (!phase.prices().isEmpty() && after) {
+            c.append("<div style=\"height:1px;line-height:1px;font-size:0;background:").append(DIVIDER).append(";margin:20px 0\">&nbsp;</div>");
+        }
+        for (int i = 0; i < phase.periods().size(); i++) {
+            MailEvent.Period row = phase.periods().get(i);
+            c.append(table("", i == 0 ? "" : "margin:8px 0 0", "<tr><td valign=\"middle\" style=\"font-size:17px;line-height:26px;font-weight:700;color:" + PRICE_INK + "\">"
+                    + inline(row.label(), who, PRICE_INK) + "</td><td align=\"right\" valign=\"middle\" style=\"font-size:19px;line-height:28px;font-weight:800;color:"
+                    + RED + ";white-space:nowrap\">" + inline(row.value(), who, RED) + "</td></tr>"));
+        }
+        for (int i = 0; i < notes.size(); i++) {
+            c.append(p(notes.get(i), "margin:" + (i == 0 && c.length() > 0 ? "20px" : "0") + " 0 " + (i == notes.size() - 1 ? "0" : "8px")
+                    + ";font-size:15px;line-height:24px;font-weight:700;color:" + INK + ";text-align:center", BRAND));
+        }
+        if (c.length() == 0) return "";
+        return table(" bgcolor=\"#ffffff\"", "background:#ffffff;border-radius:24px", "<tr><td style=\"padding:24px\">" + c + "</td></tr>");
     }
 
     /** 메일에서 누른 사람을 따로 세려고 단계 버튼 주소에 붙이는 출처 값. 앱과 랜딩이 사전 신청 출처(entry_from)로 남긴다. */
@@ -254,6 +329,7 @@ public final class EventBlockRenderer {
         if (!b.eyebrow().isBlank()) t.append(plain(b.eyebrow(), who)).append("\n");
         t.append(plain(b.title(), who)).append("\n\n");
         if (!b.intro().isBlank()) t.append(plain(b.intro(), who)).append("\n\n");
+        if (!phase.badge().isBlank()) t.append(plain(phase.badge(), who)).append("\n\n");
         if (!b.schedule().isEmpty()) {
             for (MailEvent.ScheduleItem item : b.schedule()) {
                 t.append(item.label().strip()).append("  ").append(plain(item.text(), who).replace("\n", " ")).append("\n");
@@ -263,9 +339,14 @@ public final class EventBlockRenderer {
         if (!b.outro().isBlank()) t.append(plain(b.outro(), who)).append("\n\n");
         String[] notice = splitNotice(phase.notice());
         if (!notice[0].isBlank()) t.append(plain(notice[0], who)).append("\n");
+        for (MailEvent.Price row : phase.prices()) {
+            t.append("- ").append(row.name()).append(row.discount().isBlank() ? "" : " (" + row.discount() + ")").append(": ")
+                    .append(row.list().isBlank() ? "" : row.list() + " → ").append(row.sale()).append("\n");
+        }
+        for (MailEvent.Period row : phase.periods()) t.append("- ").append(row.label()).append(": ").append(row.value()).append("\n");
         if (phase.hasButton()) t.append(plain(phase.buttonLabel(), who)).append(": ").append(buttonHref(phase.buttonUrl())).append("\n");
         if (!notice[1].isBlank()) t.append(plain(notice[1], who)).append("\n");
-        if (!phase.notice().isBlank() || phase.hasButton()) t.append("\n");
+        if (hasTicket(phase)) t.append("\n");
         return t.toString();
     }
 }
