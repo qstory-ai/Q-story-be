@@ -91,9 +91,11 @@ class WelcomeMailRendererTest {
         // 제목은 줄마다 말풍선 하나다.
         assertThat(mail.html()).contains(WINTER).contains(">“오늘은 무슨 책 읽지?”</td>").contains(">“다 읽고 나면 뭘 해 주지?”</td>")
                 .contains("큐돌이와 새 그림책을 읽어요.").contains("세상에 한 권뿐인 우리 아이의 그림책").contains(PRE).contains(BENEFIT)
-                .contains("<strong style=\"color:#6340c0;font-weight:800;font-size:44px;line-height:60px;letter-spacing:-1px\">12월 28일</strong>")
+                .contains("<strong style=\"color:#6340c0;font-weight:800;font-size:48px;line-height:68px;letter-spacing:-1px\">12월 28일</strong>")
                 .doesNotContain(OPEN).doesNotContain(PROGRAM_BUTTON).doesNotContain(PROGRAM)
-                .contains("광고 메일 수신 거부").contains("href=\"https://demo.qstory.ai.kr/login?next=/mypage\"").contains(BUSINESS);
+                .contains("광고 메일 수신 거부").contains("href=\"https://demo.qstory.ai.kr/login?next=/mypage\"")
+                // HTML 꼬리말은 시안대로 로고, 안내 한 줄, 수신 거부 링크뿐이다. 사업자 정보와 알림 설정 안내는 글자 본문에만 있다.
+                .doesNotContain(BUSINESS).doesNotContain("알림 설정");
         assertThat(mail.imageIds()).containsAll(EVENT_IMAGES).contains("wave-sky").contains("wave-night").doesNotContain(PRICE_ARROW)
                 .doesNotContain("wave-white");
         assertThat(mail.html()).doesNotContain(BADGE).doesNotContain("19,900원");
@@ -110,7 +112,7 @@ class WelcomeMailRendererTest {
                         "기본형", "5,000원 할인", "24,900원", "cid:welcome-price-arrow", "19,900원", "프리미엄", "49,900원",
                         "사전 신청 기간", "12월 28일~1월 3일", "1월 이용권 구매 기간", "1월 11일까지", PRESALE_NOTE, PROGRAM_BUTTON)
                 .contains(PROGRAM).doesNotContain(PRE).doesNotContain(BENEFIT)
-                .contains("광고 메일 수신 거부").contains(BUSINESS);
+                .contains("광고 메일 수신 거부").doesNotContain(BUSINESS);
         assertThat(mail.imageIds()).containsAll(EVENT_IMAGES).contains(PRICE_ARROW).contains("wave-night");
         assertThat(mail.text()).contains(BADGE).contains(OPEN_TEXT).contains("- 기본형 (5,000원 할인): 24,900원 → 19,900원\n")
                 .contains("- 사전 신청 기간: 12월 28일~1월 3일\n")
@@ -174,8 +176,8 @@ class WelcomeMailRendererTest {
         // 피그마 02 인사말(2854:1248). 문단 일부 굵게는 본문과 같은 회색 굵은 글씨, 줄마다 굵게로 감싼 문단은 보라색 큰 글씨이고
         // 그림 아래 맺는 보라 문단은 한 단계 더 크다. 하트 이모지는 시안에서 지웠다.
         assertThat(mail.html()).contains("<strong style=\"color:#5a5062;font-weight:800\">부모님도 가끔은 쉬어 가고 싶은 날이 있잖아요.</strong>")
-                .containsPattern("font-size:18px[^>]*color:#6340c0[^>]*>부모님이 잠시 여유를 갖는 동안에도<br>아이가 즐겁게")
-                .containsPattern("font-size:20px[^>]*color:#6340c0[^>]*>함께 읽어 주지 못한 날에도,<br>함께 나눌 이야기가 생겨요.</p>")
+                .containsPattern("font-size:20px[^>]*color:#6340c0[^>]*>부모님이 잠시 여유를 갖는 동안에도<br>아이가 즐겁게")
+                .containsPattern("font-size:22.5px[^>]*color:#6340c0[^>]*>함께 읽어 주지 못한 날에도,<br>함께 나눌 이야기가 생겨요.</p>")
                 .doesNotContain("💜");
         assertThat(mail.text()).contains("아이는 큐돌이와 그림책을 읽고,").doesNotContain("**");
     }

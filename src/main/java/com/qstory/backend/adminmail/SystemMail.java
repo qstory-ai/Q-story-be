@@ -93,7 +93,8 @@ public enum SystemMail {
                     new Token("링크", "구매 내역을 보는 주소", false, "https://demo.qstory.ai.kr/winter/order"))),
 
     WINTER_PURCHASE_GUIDE("system-winter-purchase-guide", "1월 4일 할인 구매 안내",
-            "사전 신청 때 구매 안내 메일 받기(광고성 정보 수신)를 고른 분께 관리자가 한 번에 보내요. 광고라 제목 앞에 (광고)가 붙어요.",
+            "사전 신청 때 구매 안내 메일 받기(광고성 정보 수신)를 고른 분께 1월 4일 오전 9시에 자동으로 보내요(운영 서버). "
+                    + "그 전에 관리자가 직접 보내면 다시 나가지 않아요. 광고라 제목 앞에 (광고)가 붙어요.",
             "[큐스토리] 그림책 모험대가 오늘 출발해요! 할인가로 구매하세요",
             null, // 칸으로 만든다(SystemMailSlots)
             List.of(new Token("가격", "사전 신청자 구매가. 고른 상품에 따라 달라요", false, "19,900원"),

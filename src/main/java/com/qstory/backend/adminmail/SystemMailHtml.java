@@ -45,7 +45,10 @@ public final class SystemMailHtml {
             Map.entry("purchase-guide-header", "purchase-guide-header.jpg"),
             Map.entry("purchase-guide-village", "purchase-guide-village.jpg"),
             Map.entry("icon-arrow", "icon-arrow.png"), Map.entry("icon-arrow-down", "icon-arrow-down.png"),
-            Map.entry("icon-check", "icon-check.png"));
+            Map.entry("icon-check", "icon-check.png"),
+            Map.entry("guide-ticket-notch", "guide-ticket-notch.png"),
+            Map.entry("guide-flake-36", "guide-flake-36.png"), Map.entry("guide-flake-30", "guide-flake-30.png"),
+            Map.entry("guide-flake-24", "guide-flake-24.png"), Map.entry("guide-flake-20", "guide-flake-20.png"));
     private static volatile Map<String, AdminMailSender.Image> loaded;
 
     private SystemMailHtml() {}
@@ -311,22 +314,40 @@ public final class SystemMailHtml {
                     + "<div style=\"font-size:44px;line-height:56px;font-weight:800;color:" + GOLD + "\">" + p.sale() + "</div>";
             discountLine = "일반 구매가 " + p.list() + "에서 " + p.discount() + " 할인";
         }
-        String ticket = "<tr><td class=\"sm-card\" align=\"center\" style=\"padding:36px 40px;text-align:center\">"
-                + head
-                + "<div style=\"margin:28px 0;border-top:2px dashed #b9a5ec;height:0;line-height:0;font-size:0\">&nbsp;</div>"
-                + "<div style=\"font-size:18px;line-height:28px;color:#ffffff\">" + esc(discountLine) + "<br>"
-                + slot.html("period").replace("  ", "&nbsp;&nbsp;") + "</div>"
-                + "<div style=\"height:28px;line-height:28px;font-size:0\">&nbsp;</div>"
-                + pill(href, slot.html("button"), "#ffffff", BRAND, true)
-                + "<div style=\"margin-top:28px;font-size:16px;line-height:24px;color:#d5c5f5\">" + slot.html("ticketNote") + "</div>"
+        // 시안(할인 티켓 560x428): 위 칸(머리 글, 눈송이) + 절취선 띠(양쪽 홈) + 아래 칸(할인 글, 버튼, 안내, 눈송이).
+        // 눈송이 좌표는 시안 그대로라 옆 칸(20%) 안쪽 여백으로 맞춘다.
+        String top = "<tr><td bgcolor=\"" + ACTION + "\" style=\"background:" + ACTION + ";border-radius:32px 32px 0 0;padding:0\">"
+                + table("", "<tr>"
+                        + "<td width=\"20%\" valign=\"top\" style=\"width:20%;padding:30px 0 0 34px;font-size:0;line-height:0\">"
+                        + flake(36) + "<div style=\"height:18px;line-height:18px;font-size:0\">&nbsp;</div>"
+                        + "<div class=\"sm-hide\" style=\"padding-left:44px\">" + flake(20) + "</div></td>"
+                        + "<td width=\"60%\" align=\"center\" valign=\"top\" style=\"width:60%;padding:36px 0 16px;text-align:center\">" + head + "</td>"
+                        + "<td width=\"20%\" valign=\"top\" style=\"width:20%;padding:36px 0 0 30px;font-size:0;line-height:0\">" + flake(30) + "</td>"
+                        + "</tr>")
                 + "</td></tr>";
+        String notch = "<tr><td style=\"padding:0;font-size:0;line-height:0\">" + img("guide-ticket-notch", "", 560, 32, "") + "</td></tr>";
+        String bottom = "<tr><td bgcolor=\"" + ACTION + "\" style=\"background:" + ACTION + ";border-radius:0 0 32px 32px;padding:0\">"
+                + table("", "<tr><td class=\"sm-card\" align=\"center\" style=\"padding:12px 40px 0;text-align:center\">"
+                        + "<div style=\"font-size:18px;line-height:28px;color:#ffffff\">" + esc(discountLine) + "<br>"
+                        + slot.html("period").replace("  ", "&nbsp;&nbsp;") + "</div>"
+                        + "<div style=\"height:28px;line-height:28px;font-size:0\">&nbsp;</div>"
+                        + pill(href, slot.html("button"), "#ffffff", BRAND, true)
+                        + "</td></tr>")
+                + table("", "<tr>"
+                        + "<td width=\"20%\" valign=\"top\" style=\"width:20%;padding:24px 0 0 40px;font-size:0;line-height:0\">" + flake(24) + "</td>"
+                        + "<td width=\"60%\" align=\"center\" valign=\"top\" style=\"width:60%;padding:28px 0 36px;text-align:center;"
+                        + "font-size:16px;line-height:24px;color:#d5c5f5\">" + slot.html("ticketNote") + "</td>"
+                        + "<td width=\"20%\" valign=\"top\" style=\"width:20%;padding:24px 0 28px 40px;font-size:0;line-height:0\">" + flake(36) + "</td>"
+                        + "</tr>")
+                + "</td></tr>";
+        String ticket = top + notch + bottom;
         h.append("<tr><td class=\"sm-px\" style=\"padding:48px 40px 64px;text-align:center\">")
                 .append("<h1 style=\"margin:0;font-size:32px;line-height:42px;font-weight:800;color:").append(INK)
                 .append(";letter-spacing:-0.5px\">").append(slot.html("thanks")).append("</h1>")
                 .append("<p style=\"margin:24px 0 0;font-size:18px;line-height:28px;color:").append(TEXT).append("\">")
                 .append(slot.html("intro")).append("</p>")
                 .append("<div style=\"height:24px;line-height:24px;font-size:0\">&nbsp;</div>")
-                .append(table("bgcolor=\"" + ACTION + "\" style=\"background:" + ACTION + ";border-radius:32px\"", ticket))
+                .append(table("style=\"max-width:560px;margin:0 auto\"", ticket))
                 .append("</td></tr>");
 
         // 03 구매 방법
@@ -379,11 +400,10 @@ public final class SystemMailHtml {
 
         String unsubscribe = "<div style=\"margin-top:12px;font-size:14px;line-height:22px\"><a href=\""
                 + esc(v.getOrDefault("수신거부", "")) + "\" target=\"_blank\" style=\"color:#ffffff;font-weight:700;text-decoration:underline\">"
-                + slot.html("unsubscribe") + "</a></div>"
-                + "<div style=\"margin-top:8px;font-size:12px;line-height:18px;color:#e4dbfa\">" + esc(AdminMailRenderer.SENDER_LINE) + "</div>";
+                + slot.html("unsubscribe") + "</a></div>";
         footer(h, slot, unsubscribe);
-        return close(h, List.of("purchase-guide-header", "icon-arrow", "wave-sky", "icon-arrow-down", "icon-check",
-                "purchase-guide-village", "footer-logo"));
+        return close(h, List.of("purchase-guide-header", "guide-flake-36", "guide-flake-30", "guide-flake-24", "guide-flake-20",
+                "guide-ticket-notch", "icon-arrow", "wave-sky", "icon-arrow-down", "icon-check", "purchase-guide-village", "footer-logo"));
     }
 
     /** 보라 띠 푸터. 로고, 맺음말 칸, 덧붙일 HTML(수신 거부 링크 등). */
@@ -478,7 +498,7 @@ public final class SystemMailHtml {
                 .append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
                 .append("<meta name=\"color-scheme\" content=\"light\">")
                 .append("<style>@media (max-width:480px){.sm-px{padding-left:20px!important;padding-right:20px!important}"
-                        + ".sm-card{padding-left:20px!important;padding-right:20px!important}}</style><title>").append(esc(title)).append("</title></head>")
+                        + ".sm-card{padding-left:20px!important;padding-right:20px!important}.sm-hide{display:none!important}}</style><title>").append(esc(title)).append("</title></head>")
                 .append("<body style=\"margin:0;padding:0;background:#f3f1fa;-webkit-text-size-adjust:100%\">")
                 .append("<div style=\"display:none;max-height:0;overflow:hidden;opacity:0\">").append(esc(preheader)).append("</div>")
                 .append("<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" bgcolor=\"#f3f1fa\">")
@@ -515,6 +535,12 @@ public final class SystemMailHtml {
 
     private static String mailLink(String color) {
         return "<a href=\"mailto:" + HELP_MAIL + "\" style=\"color:" + color + ";text-decoration:none\">" + HELP_MAIL + "</a>";
+    }
+
+    /** 할인 티켓 눈송이(시안 크기 그대로, 늘이지 않는다). */
+    private static String flake(int size) {
+        return "<img src=\"cid:system-guide-flake-" + size + "\" alt=\"\" width=\"" + size + "\" height=\"" + size + "\""
+                + " style=\"display:block;width:" + size + "px;height:" + size + "px;border:0\">";
     }
 
     private static String img(String id, String alt, int width, int height, String extra) {

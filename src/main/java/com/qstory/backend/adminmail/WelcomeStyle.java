@@ -5,7 +5,7 @@ import java.util.regex.Pattern;
 /**
  * 가입 안내 메일(피그마 MAIL-01, 2854:1217)의 색과 글자 크기, 자주 쓰는 조각. WelcomeMailRenderer와 EventBlockRenderer가 같이 쓴다.
  *
- * <p>시안은 640px 폭이고 메일은 600px라 글자를 한두 단계 줄였다. 제목 32→28, 카드 제목 26→23, 본문 18→16, 강조 20→18.
+ * <p>메일 폭은 시안과 같은 640px이고 글자 크기도 시안 그대로다. 제목 32, 카드 제목 26, 본문 18, 강조와 버튼 20.
  * 글꼴은 나눔스퀘어라운드가 먼저고, 없는 기기(대부분)는 Pretendard와 시스템 고딕으로 나온다.
  */
 final class WelcomeStyle {
@@ -24,11 +24,11 @@ final class WelcomeStyle {
     static final String LINE = "#e8e2ee";
     static final String LETTER = "#f5f1fd";
 
-    /** 카드 섹션 좌우 여백 24px를 뺀 카드 폭, 카드 안 여백 28px를 뺀 안쪽 폭. */
-    static final int CARD = 552;
+    /** 카드 섹션 좌우 여백 40px를 뺀 카드 폭, 카드 안 여백 32px를 뺀 안쪽 폭. */
+    static final int CARD = 560;
     static final int CARD_INNER = 496;
 
-    static final String BODY = "font-size:16px;line-height:26px;color:" + TEXT;
+    static final String BODY = "font-size:18px;line-height:28px;color:" + TEXT;
 
     /** 한 줄 전체가 **...**인지. 가운데에 다른 **가 끼면 아니다. */
     private static final Pattern WHOLE_BOLD = Pattern.compile("\\*\\*(?:(?!\\*\\*).)+\\*\\*");
@@ -53,12 +53,12 @@ final class WelcomeStyle {
                 + ";letter-spacing:-0.4px;text-align:" + align + "\">" + multi(text, who, BRAND) + "</div>";
     }
 
-    /** 알약 모양 버튼. */
+    /** 알약 모양 버튼. 시안대로 높이 64px(글자 20/30에 위아래 17px)다. */
     static String pill(String label, String url, String who, String bg, String fg) {
         return "<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\"><tr>"
                 + "<td align=\"center\" bgcolor=\"" + bg + "\" style=\"border-radius:999px;background:" + bg + "\">"
-                + "<a href=\"" + MailHtml.esc(url.trim()) + "\" target=\"_blank\" style=\"display:block;padding:17px 20px;font-size:18px;"
-                + "line-height:24px;font-weight:700;color:" + fg + ";text-decoration:none;border-radius:999px;font-family:" + FONT + "\">"
+                + "<a href=\"" + MailHtml.esc(url.trim()) + "\" target=\"_blank\" style=\"display:block;padding:17px 20px;font-size:20px;"
+                + "line-height:30px;font-weight:700;color:" + fg + ";text-decoration:none;border-radius:999px;font-family:" + FONT + "\">"
                 + MailHtml.inline(label, who, fg) + "</a></td></tr></table>";
     }
 
