@@ -39,7 +39,37 @@ public final class WinterOrderDtos {
                         @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime createdAt,
                         @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime paidAt,
                         @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime refundRequestedAt,
-                        UUID bookChildId, String bookChildName, ShippingInfo shipping, String refundReason) {}
+                        UUID bookChildId, String bookChildName, ShippingInfo shipping, String refundReason,
+                        Book book) {}
+
+    /** 실물 모험책 제작 단계(202). 순서대로 모으기, 편집, 원고 확인, 인쇄, 배송이다. */
+    public enum BookStage { COLLECTING, EDITING, PROOF, PRINTING, SHIPPING }
+
+    /**
+     * 프리미엄 주문의 실물 모험책(202). 기본형이면 Order.book이 null이다.
+     * stage가 null이면 관리자가 아직 단계를 적지 않은 것이다. 화면은 이용 중이면 모으기, 끝났으면 편집으로 본다.
+     * proofPages는 원고 확인 단계에서 관리자가 올린 쪽이다. 날짜는 정해지기 전에는 null이다.
+     */
+    public record Book(BookStage stage, List<ProofPage> proofPages,
+                       @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate proofDueOn,
+                       @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate shipExpectedOn,
+                       @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime proofConfirmedAt,
+                       String proofNote,
+                       @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime proofNotedAt) {}
+
+    /** 원고 한 쪽. label은 '표지', '1주차 · 내가 만난 이야기' 같은 이름이고 url은 https 그림 주소다. */
+    public record ProofPage(String label, String url) {}
+
+    /** 고칠 곳 보내기(MY-25). note는 꼭 적고 1000자까지다. */
+    public record BookFixRequest(String note) {}
+
+    /**
+     * 관리자가 모험책 단계와 원고를 적는다(202). 값이 null인 칸은 그대로 둔다.
+     * proofPages에 빈 목록을 보내면 원고를 비운다. 날짜는 yyyy-MM-dd다.
+     */
+    public record AdminBookUpdate(BookStage stage, List<ProofPage> proofPages,
+                                  @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate proofDueOn,
+                                  @JsonFormat(shape = JsonFormat.Shape.STRING) LocalDate shipExpectedOn) {}
 
     /** 프리미엄 실물책 배송지(195). phone은 숫자만, zip은 숫자 5자리다. addressDetail은 없으면 null이다. */
     public record ShippingInfo(String name, String phone, String zip, String address, String addressDetail) {}
@@ -135,7 +165,7 @@ public final class WinterOrderDtos {
                             String utmCampaign, String product, UUID bookChildId, String bookChildName,
                             ShippingInfo shipping,
                             @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime shippingAgreedAt,
-                            String refundReason) {}
+                            String refundReason, Book book) {}
 
     public record AdminPage(List<AdminItem> items, boolean hasNext) {}
 

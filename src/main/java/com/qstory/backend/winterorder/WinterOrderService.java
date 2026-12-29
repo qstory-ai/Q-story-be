@@ -68,6 +68,13 @@ public class WinterOrderService {
     static final java.util.Set<WinterOrderStatus> SHIPPING_EDITABLE =
             java.util.Set.of(WinterOrderStatus.PENDING, WinterOrderStatus.CHECKING, WinterOrderStatus.PAID);
 
+    /** 인쇄를 시작한 뒤의 모험책 단계(202). 이때는 배송지를 화면에서 못 바꾼다. */
+    static final java.util.Set<String> BOOK_LOCKED = java.util.Set.of("PRINTING", "SHIPPING");
+    static final int MAX_PROOF_NOTE = 1000;
+    static final int MAX_PROOF_PAGES = 40;
+    static final int MAX_PROOF_LABEL = 60;
+    static final int MAX_PROOF_URL = 1000;
+
     /** 다듬은 배송지. phone은 숫자만, addressDetail은 없으면 null이다. */
     record Shipping(String name, String phone, String zip, String address, String addressDetail) {}
 
@@ -310,6 +317,7 @@ public class WinterOrderService {
             if (!SHIPPING_EDITABLE.contains(row.getStatus()) || overdue(row, now)) {
                 throw state("지금은 배송지를 바꿀 수 없어요. 고칠 곳이 있으면 문의해 주세요.");
             }
+            if (bookLocked(row)) throw state("인쇄를 시작한 뒤에는 고객지원으로 알려 주세요.");
             applyShipping(row, shipping, now);
             row.setUpdatedAt(now);
             repository.saveAndFlush(row);
@@ -317,6 +325,68 @@ public class WinterOrderService {
             return row;
         });
         return mine(order, now);
+    }
+
+    /**
+     * 모험책 원고를 이대로 확정한다(MY-25 '이대로 책 만들기'). 결제한 프리미엄 주문이 원고 확인 단계이고 원고가 있을 때만 된다.
+     * 확정하면 단계가 PRINTING이 된다. 이미 확정했으면 그대로 돌려준다.
+     */
+    public WinterOrderDtos.Mine confirmBookProof(UUID userId) {
+        AppUser user = requireParent(userId);
+        Instant now = clock.instant();
+        WinterOrder order = tx.execute(status -> {
+            WinterOrder row = requireBookOrder(user.getId());
+            if (row.getBookProofConfirmedAt() != null && bookLocked(row)) return row;
+            if (!"PROOF".equals(row.getBookStage()) || row.getBookProofPages() == null
+                    || row.getBookProofPages().isEmpty()) {
+                throw state("지금은 확인할 원고가 없어요.");
+            }
+            row.setBookStage("PRINTING");
+            row.setBookProofConfirmedAt(now);
+            row.setUpdatedAt(now);
+            repository.save(row);
+            log.info("winter-order.book-confirmed id={}", row.getId());
+            return row;
+        });
+        return mine(order, now);
+    }
+
+    /**
+     * 모험책 원고에 고칠 곳을 보낸다(MY-25 '고칠 곳 보내기'). 원고 확인 단계일 때만 되고 단계는 EDITING으로 돌아간다.
+     * 관리자는 주문 목록의 book.proofNote로 본다.
+     */
+    public WinterOrderDtos.Mine sendBookFix(UUID userId, WinterOrderDtos.BookFixRequest request) {
+        AppUser user = requireParent(userId);
+        String note = request == null || request.note() == null ? null : request.note().strip();
+        if (note == null || note.isEmpty()) throw invalid("고칠 곳을 적어 주세요.");
+        if (note.length() > MAX_PROOF_NOTE) throw invalid("고칠 곳은 1000자까지 적을 수 있어요.");
+        Instant now = clock.instant();
+        WinterOrder order = tx.execute(status -> {
+            WinterOrder row = requireBookOrder(user.getId());
+            if (!"PROOF".equals(row.getBookStage())) throw state("지금은 원고를 고칠 수 없어요. 고객지원으로 알려 주세요.");
+            row.setBookStage("EDITING");
+            row.setBookProofNote(note);
+            row.setBookProofNotedAt(now);
+            row.setBookProofConfirmedAt(null);
+            row.setUpdatedAt(now);
+            repository.save(row);
+            log.info("winter-order.book-fix-requested id={}", row.getId());
+            return row;
+        });
+        return mine(order, now);
+    }
+
+    /** Set.of는 null을 물으면 예외라 따로 본다. */
+    private static boolean bookLocked(WinterOrder row) {
+        return row.getBookStage() != null && BOOK_LOCKED.contains(row.getBookStage());
+    }
+
+    private WinterOrder requireBookOrder(UUID userId) {
+        WinterOrder row = lockLatest(userId);
+        if (row == null || !PREMIUM.equals(row.getProduct()) || row.getStatus() != WinterOrderStatus.PAID) {
+            throw state("모험책을 만드는 프리미엄 주문이 없어요.");
+        }
+        return row;
     }
 
     /** 이 계정의 모험대 이용권이 지금 열려 있는지. 모험 활동 화면이 쓴다. */
@@ -694,6 +764,49 @@ public class WinterOrderService {
         return row;
     }
 
+    /**
+     * 관리자가 모험책 단계, 원고, 날짜를 적는다(202). 프리미엄 주문만 된다. null인 칸은 그대로 둔다.
+     * 원고를 새로 올리면 지난 확정 시각은 지운다.
+     */
+    public WinterOrderDtos.AdminItem adminUpdateBook(UUID id, WinterOrderDtos.AdminBookUpdate request) {
+        access.requireManager();
+        if (request == null) throw invalid("바꿀 내용을 보내 주세요.");
+        List<java.util.Map<String, String>> pages = request.proofPages() == null ? null : proofPages(request.proofPages());
+        Instant now = clock.instant();
+        WinterOrder order = tx.execute(status -> {
+            WinterOrder row = repository.lockById(id)
+                    .orElseThrow(() -> ApiException.contractError(ErrorCode.NOT_FOUND, "주문을 찾을 수 없어요.", 404));
+            if (!PREMIUM.equals(row.getProduct())) throw state("기본형 주문에는 모험책이 없어요.");
+            if (request.stage() != null) row.setBookStage(request.stage().name());
+            if (pages != null) {
+                row.setBookProofPages(pages.isEmpty() ? null : pages);
+                row.setBookProofConfirmedAt(null);
+            }
+            if (request.proofDueOn() != null) row.setBookProofDueOn(request.proofDueOn());
+            if (request.shipExpectedOn() != null) row.setBookShipExpectedOn(request.shipExpectedOn());
+            row.setUpdatedAt(now);
+            repository.save(row);
+            log.info("winter-order.book-updated id={} stage={}", row.getId(), row.getBookStage());
+            return row;
+        });
+        return adminView(order);
+    }
+
+    private static List<java.util.Map<String, String>> proofPages(List<WinterOrderDtos.ProofPage> raw) {
+        if (raw.size() > MAX_PROOF_PAGES) throw invalid("원고는 40쪽까지 올릴 수 있어요.");
+        List<java.util.Map<String, String>> pages = new java.util.ArrayList<>();
+        for (WinterOrderDtos.ProofPage page : raw) {
+            String label = page == null || page.label() == null ? "" : page.label().strip();
+            String url = page == null || page.url() == null ? "" : page.url().strip();
+            if (label.isEmpty() || label.length() > MAX_PROOF_LABEL) throw invalid("원고 쪽 이름은 1~60자로 적어 주세요.");
+            if (!url.startsWith("https://") || url.length() > MAX_PROOF_URL) {
+                throw invalid("원고 그림 주소는 https로 시작해야 해요.");
+            }
+            pages.add(java.util.Map.of("label", label, "url", url));
+        }
+        return pages;
+    }
+
     private Optional<WinterOrder> latest(UUID userId) {
         return repository.findFirstByEventCodeAndUserIdOrderByCreatedAtDesc(WinterPreregService.EVENT_CODE, userId);
     }
@@ -773,7 +886,18 @@ public class WinterOrderService {
                 o.getDiscount(), o.getAmount(), o.getCohort(), o.getAccessStartsOn(), o.getAccessEndsOn(),
                 o.getAccountEmail(), kst(o.getDepositDeadlineAt()), kst(o.getCreatedAt()), kst(o.getPaidAt()),
                 kst(o.getRefundRequestedAt()), o.getBookChildId(), o.getBookChildName(), shippingView(o),
-                o.getRefundReason());
+                o.getRefundReason(), bookView(o));
+    }
+
+    /** 프리미엄 주문의 모험책(202). 기본형이면 null이다. */
+    static WinterOrderDtos.Book bookView(WinterOrder o) {
+        if (!PREMIUM.equals(o.getProduct())) return null;
+        List<WinterOrderDtos.ProofPage> pages = o.getBookProofPages() == null ? List.of()
+                : o.getBookProofPages().stream()
+                        .map(page -> new WinterOrderDtos.ProofPage(page.get("label"), page.get("url"))).toList();
+        WinterOrderDtos.BookStage stage = o.getBookStage() == null ? null : WinterOrderDtos.BookStage.valueOf(o.getBookStage());
+        return new WinterOrderDtos.Book(stage, pages, o.getBookProofDueOn(), o.getBookShipExpectedOn(),
+                kst(o.getBookProofConfirmedAt()), o.getBookProofNote(), kst(o.getBookProofNotedAt()));
     }
 
     /** 배송지가 없으면 null이다. 기본형과 관리자 부여 주문, 배송지를 아직 안 적은 주문이 그렇다. */
@@ -789,6 +913,6 @@ public class WinterOrderService {
                 kst(o.getDepositDeadlineAt()), o.getDepositorName(), o.getDepositedAtText(), o.getDepositedAmountText(),
                 kst(o.getPaidAt()), kst(o.getRefundRequestedAt()), o.getAdminNote(), o.getEntryFrom(), o.getUtmSource(),
                 o.getUtmMedium(), o.getUtmCampaign(), o.getProduct(), o.getBookChildId(), o.getBookChildName(),
-                shippingView(o), kst(o.getShipAgreedAt()), o.getRefundReason());
+                shippingView(o), kst(o.getShipAgreedAt()), o.getRefundReason(), bookView(o));
     }
 }
