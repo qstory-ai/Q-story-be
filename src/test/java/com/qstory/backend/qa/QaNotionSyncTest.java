@@ -64,6 +64,25 @@ class QaNotionSyncTest {
         assertNull(QaNotionSync.activity(new Screen("HG", "헨젤과 그레텔", "after", "x", "normal", "")));
     }
 
+    @Test void snowmanStoryGetsItsOwnBook() {
+        assertEquals("눈사람은 여름에 뭘 할까?", QaNotionSync.book(new Screen("SN", "눈사람은 여름에 뭘 할까?", "reading", "question", "normal", "awaiting-question:SN-C03")));
+        assertEquals("눈사람은 여름에 뭘 할까?", QaNotionSync.book(new Screen("SN", null, "before", "intro", "normal", "intro")));
+        assertEquals("헨젤과 그레텔", QaNotionSync.book(new Screen("HG", null, "before", "intro", "normal", "intro")));
+        assertEquals("공통 · 웹사이트", QaNotionSync.book(new Screen("pages", "첫 화면", "pages", "home", "normal", "/")));
+    }
+
+    @Test void readingActivityFollowsPlayerStateNotStartingStep() {
+        // 첫 질문 단계에서 시작해 낭독 중에 남긴 제보 (12-26 눈사람 QA)
+        assertEquals("낭독", QaNotionSync.activity(new Screen("SN", "눈사람은 여름에 뭘 할까?", "reading", "question", "normal", "playing-fixed:SN-C03")));
+        assertEquals("질문 개입", QaNotionSync.activity(new Screen("SN", "눈사람은 여름에 뭘 할까?", "reading", "question", "normal", "awaiting-question:SN-C03")));
+        assertEquals("질문 개입", QaNotionSync.activity(new Screen("SN", "눈사람은 여름에 뭘 할까?", "reading", "play", "normal", "playing-response:SN-C02")));
+        assertEquals("질문 개입", QaNotionSync.activity(new Screen("SN", "눈사람은 여름에 뭘 할까?", "reading", "play", "normal", "awaiting-choice:SN-C02")));
+        assertEquals("낭독", QaNotionSync.activity(new Screen("SN", "눈사람은 여름에 뭘 할까?", "reading", "start", "normal", "idle:")));
+        // 상태가 없는 옛 제보는 step으로 가른다
+        assertEquals("질문 개입", QaNotionSync.activity(new Screen("HG", "헨젤과 그레텔", "reading", "question", "normal", "question")));
+        assertEquals("낭독", QaNotionSync.activity(new Screen("HG", "헨젤과 그레텔", "reading", "play", "normal", null)));
+    }
+
     @Test void titleUsesFirstLineAndLongTextIsSplit() {
         assertEquals("버튼이 안 눌려요", QaNotionSync.title("  버튼이 안 눌려요\n자세히는..."));
         assertEquals("QA 제보", QaNotionSync.title("  "));
