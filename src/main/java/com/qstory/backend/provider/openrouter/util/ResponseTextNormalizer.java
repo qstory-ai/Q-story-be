@@ -48,4 +48,19 @@ public class ResponseTextNormalizer {
                 .replaceAll(" +([,.!?…])", "$1")
                 .replaceAll("(?m)^ +| +$", "");
     }
+
+    private static final Pattern HANGUL_WORD = Pattern.compile("\\S*[가-힣]\\S*");
+
+    /**
+     * 모든 AI 응답에 거는 넓은 그물(12-31 "davvero"가 모험대·표지 질문처럼 정리를 안 거치는 응답으로 다시 나왔다).
+     * 한국어 단어가 외국어 단어보다 많거나 같은 문장에서만 지운다. 영어로 쓰는 그림 설명(imagePrompt)에 아이 이름 같은
+     * 한글이 한두 개 섞여도 통째로 지워지지 않게 하려는 것이다.
+     */
+    public static String withoutStrayForeignWords(String text) {
+        if (text == null || !text.matches("(?s).*[가-힣].*")) return text;
+        long hangul = HANGUL_WORD.matcher(text).results().count();
+        long foreign = LATIN_WORD.matcher(text).results().filter(word -> isForeignWord(word.group())).count();
+        if (foreign == 0 || hangul < foreign) return text;
+        return withoutForeignWords(text);
+    }
 }
