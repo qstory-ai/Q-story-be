@@ -255,10 +255,16 @@ public class QaNotionSync {
         return first.isEmpty() ? "QA 제보" : cut(first, 80);
     }
 
+    /**
+     * 노션 책 칸. 선택지 이름이 노션 DB와 같아야 해서 아는 책만 고르고 나머지는 공통으로 둔다.
+     * 새 책을 들이면 여기에 한 줄 더한다. 빠뜨리면 그 책 제보가 모두 공통으로 들어간다.
+     */
     static String book(Screen screen) {
         String title = screen == null || screen.storyTitle() == null ? "" : screen.storyTitle().replace(" ", "");
-        if (title.contains("헨젤")) return "헨젤과 그레텔";
+        String storyId = screen == null || screen.storyId() == null ? "" : screen.storyId();
+        if (title.contains("헨젤") || "HG".equals(storyId)) return "헨젤과 그레텔";
         if (title.contains("자줘")) return "나 대신 좀 자 줘";
+        if (title.contains("눈사람") || "SN".equals(storyId)) return "눈사람은 여름에 뭘 할까?";
         return "공통 · 웹사이트";
     }
 
@@ -275,13 +281,30 @@ public class QaNotionSync {
         if (screen == null) return null;
         return switch (screen.activity()) {
             case "before" -> "표지 보며 이야기하기";
-            case "reading" -> "question".equals(screen.step()) ? "질문 개입" : "낭독";
+            case "reading" -> readingActivity(screen);
             case "author" -> "동화 작가";
             case "reporter" -> "꼬마 기자단";
             case "robot" -> "나만의 로봇";
             case "account" -> "로그인/회원가입";
             case "pages", "trial" -> "웹사이트";
             default -> null;
+        };
+    }
+
+    /**
+     * 독서 중 화면은 플레이어 상태(runtimeStage 앞부분, 예: awaiting-question:SN-C03)로 가른다.
+     * step은 QA에서 처음 고른 단계라서 그 뒤 다른 장면으로 넘어가도 그대로 남는다.
+     * 그래서 step만 보면 첫 질문 단계에서 시작한 제보가 모두 질문 개입이 된다.
+     * 상태를 모르는 옛 제보만 step을 본다.
+     */
+    static String readingActivity(Screen screen) {
+        String stage = screen.runtimeStage() == null ? "" : screen.runtimeStage();
+        int colon = stage.indexOf(':');
+        String status = colon < 0 ? stage : stage.substring(0, colon);
+        return switch (status) {
+            case "awaiting-question", "awaiting-choice", "generating-branch", "playing-response" -> "질문 개입";
+            case "idle", "playing-fixed", "complete" -> "낭독";
+            default -> "question".equals(screen.step()) ? "질문 개입" : "낭독";
         };
     }
 
