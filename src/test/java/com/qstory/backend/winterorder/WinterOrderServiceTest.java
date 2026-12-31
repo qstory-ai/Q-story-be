@@ -8,12 +8,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import com.qstory.backend.notification.service.NotificationPublisher;
 import com.qstory.backend.common.error.ApiException;
 import com.qstory.backend.common.error.ErrorCode;
 import com.qstory.backend.identity.Role;
@@ -56,6 +58,7 @@ class WinterOrderServiceTest {
     private final WinterPreregService prereg = mock(WinterPreregService.class);
     private final QaAccessService access = mock(QaAccessService.class);
     private final WinterOrderMailer mailer = mock(WinterOrderMailer.class);
+    private final NotificationPublisher notifications = mock(NotificationPublisher.class);
     private final PlatformTransactionManager txManager = mock(PlatformTransactionManager.class);
     /** 저장소 대신 쓰는 메모리 표. 살아 있는 주문은 계정마다 하나라는 부분 유일 인덱스도 흉내 낸다. */
     private final List<WinterOrder> table = new ArrayList<>();
@@ -76,12 +79,12 @@ class WinterOrderServiceTest {
     }
 
     private WinterOrderService at(Instant now) {
-        return new WinterOrderService(repo, users, children, prereg, access, mailer, adventureAt(now), txManager, settings("큐스토리은행"),
+        return new WinterOrderService(repo, users, children, prereg, access, mailer, adventureAt(now), notifications, txManager, settings("큐스토리은행"),
                 Clock.fixed(now, ZoneOffset.UTC));
     }
 
     private WinterOrderService noBankAt(Instant now) {
-        return new WinterOrderService(repo, users, children, prereg, access, mailer, adventureAt(now), txManager, settings(""),
+        return new WinterOrderService(repo, users, children, prereg, access, mailer, adventureAt(now), notifications, txManager, settings(""),
                 Clock.fixed(now, ZoneOffset.UTC));
     }
 
@@ -700,6 +703,18 @@ class WinterOrderServiceTest {
     }
 
     @Test
+    void adminConfirmStillSucceedsWhenTheNoticeFails() {
+        WinterOrderService service = at(REGULAR_TIME);
+        UUID id = service.place(userId, agreed()).order().id();
+        org.mockito.Mockito.doThrow(new RuntimeException("db down")).when(notifications)
+                .publish(any(), anyString(), anyString(), anyString(), anyString(), anyString());
+        WinterOrderDtos.AdminItem item = service.adminAct(id,
+                new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.CONFIRM, WinterOrderStatus.PENDING, "국민 김큐스", null));
+        assertEquals(WinterOrderStatus.PAID, item.status());
+        verify(mailer).sendPaid(any());
+    }
+
+    @Test
     void adminConfirmOpensThePassAndSendsMail() {
         WinterOrderService service = at(REGULAR_TIME);
         UUID id = service.place(userId, agreed()).order().id();
@@ -709,6 +724,8 @@ class WinterOrderServiceTest {
         assertEquals(managerId, table.get(0).getConfirmedBy());
         assertEquals("국민 김큐스", table.get(0).getAdminNote());
         verify(mailer).sendPaid(any());
+        verify(notifications).publish(eq(userId), eq("winter-paid"), anyString(), anyString(), eq("/winter?step=buy"),
+                eq("winter-paid:" + id));
 
         WinterOrderDtos.Mine mine = service.mine(userId);
         assertTrue(mine.passOpen());
@@ -807,6 +824,8 @@ class WinterOrderServiceTest {
         assertNotNull(row.getPaidAt());
         assertNull(row.getPreregId());
         verify(mailer).sendPaid(row);
+        verify(notifications).publish(eq(row.getUserId()), eq("winter-paid"), anyString(), anyString(), anyString(),
+                eq("winter-paid:" + row.getId()));
     }
 
     @Test

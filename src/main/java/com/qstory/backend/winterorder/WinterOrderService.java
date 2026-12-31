@@ -8,6 +8,7 @@ import com.qstory.backend.identity.repository.AppUserRepository;
 import com.qstory.backend.parent.child.entity.Child;
 import com.qstory.backend.parent.child.repository.ChildRepository;
 import com.qstory.backend.identity.service.QaAccessService;
+import com.qstory.backend.notification.service.NotificationPublisher;
 import com.qstory.backend.winterprereg.WinterPreregDtos;
 import com.qstory.backend.winterprereg.WinterPreregService;
 import java.time.Clock;
@@ -103,6 +104,7 @@ public class WinterOrderService {
     private final QaAccessService access;
     private final WinterOrderMailer mailer;
     private final WinterAdventureService adventure;
+    private final NotificationPublisher notifications;
     private final TransactionTemplate tx;
     private final Settings settings;
     private final Clock clock;
@@ -111,7 +113,7 @@ public class WinterOrderService {
     public WinterOrderService(WinterOrderRepository repository, AppUserRepository users, ChildRepository children,
             WinterPreregService prereg,
             QaAccessService access, WinterOrderMailer mailer, WinterAdventureService adventure,
-            PlatformTransactionManager txManager,
+            NotificationPublisher notifications, PlatformTransactionManager txManager,
             @Value("${qstory.winter-order.opens-at:2026-12-28T00:00:00+09:00}") String opensAt,
             @Value("${qstory.winter-order.closes-at:2027-01-12T00:00:00+09:00}") String closesAt,
             @Value("${qstory.winter-order.encore-from:2027-01-12T00:00:00+09:00}") String encoreFrom,
@@ -127,7 +129,7 @@ public class WinterOrderService {
             @Value("${qstory.winter-order.bank-holder:}") String bankHolder,
             @Value("${qstory.winter-order.premium-list-price:59900}") int premiumListPrice,
             @Value("${qstory.winter-order.premium-prereg-discount:10000}") int premiumPreregDiscount) {
-        this(repository, users, children, prereg, access, mailer, adventure, txManager, new Settings(
+        this(repository, users, children, prereg, access, mailer, adventure, notifications, txManager, new Settings(
                 OffsetDateTime.parse(opensAt.trim()).toInstant(), OffsetDateTime.parse(closesAt.trim()).toInstant(),
                 OffsetDateTime.parse(encoreFrom.trim()).toInstant(), LocalDate.parse(regularStartsOn.trim()),
                 LocalDate.parse(regularEndsOn.trim()), LocalDate.parse(encoreStartsOn.trim()),
@@ -139,8 +141,9 @@ public class WinterOrderService {
     WinterOrderService(WinterOrderRepository repository, AppUserRepository users, ChildRepository children,
             WinterPreregService prereg,
             QaAccessService access, WinterOrderMailer mailer, WinterAdventureService adventure,
-            PlatformTransactionManager txManager, Settings settings, Clock clock) {
+            NotificationPublisher notifications, PlatformTransactionManager txManager, Settings settings, Clock clock) {
         this.adventure = adventure;
+        this.notifications = notifications;
         this.repository = repository;
         this.users = users;
         this.children = children;
@@ -151,6 +154,23 @@ public class WinterOrderService {
         this.settings = settings;
         this.clock = clock;
     }
+
+    /**
+     * 이용권이 열렸다고 웹 안 알림(종 모양)으로 알린다. 주문 화면 밖에 있던 보호자도 바로 알 수 있게 한다.
+     * 주문당 한 번만 남기고(dedupKey), 알림이 실패해도 입금 확인은 그대로 끝난다. QA 계정도 받는다(메일과 달리 밖으로 나가지 않는다).
+     */
+    private void notifyPaid(WinterOrder order) {
+        try {
+            notifications.publish(order.getUserId(), PAID_NOTICE_KIND, "그림책 모험대 이용권이 열렸어요",
+                    "입금을 확인했어요. 이용 기간과 첫 주 일정을 확인해 보세요.", PAID_NOTICE_HREF,
+                    PAID_NOTICE_KIND + ":" + order.getId());
+        } catch (RuntimeException e) {
+            log.warn("winter-order.paid-notice-failed id={}", order.getId(), e);
+        }
+    }
+
+    static final String PAID_NOTICE_KIND = "winter-paid";
+    static final String PAID_NOTICE_HREF = "/winter?step=buy";
 
     // ---------------------------------------------------------------- 보호자
 
@@ -491,6 +511,7 @@ public class WinterOrderService {
         if (paid[0]) {
             boolean qa = users.findById(order.getUserId()).map(AppUser::isQaTestAccount).orElse(false);
             if (!qa) mailer.sendPaid(order);
+            notifyPaid(order);
         }
         return adminView(order);
     }
@@ -562,6 +583,7 @@ public class WinterOrderService {
             return row;
         });
         if (!user.isQaTestAccount()) mailer.sendPaid(order);
+        notifyPaid(order);
         return adminView(order);
     }
 
