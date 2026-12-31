@@ -202,6 +202,9 @@ class AccountErasureServiceTest {
         // 105: 아이별 읽기 진행과 활동 기록도 남기지 않는다.
         verify(readingProgress).deleteAllOfParent(id);
         verify(storyActivities).deleteAllOfParent(id);
+        // 196·198: 모험대 단계 기록과 주간 리포트 정리 글도 지운다(아이 행은 가려져 남아 cascade가 돌지 않는다).
+        verify(jdbc).update(AccountErasureService.DELETE_WINTER_ADVENTURE_STEPS, id);
+        verify(jdbc).update(AccountErasureService.DELETE_WINTER_ADVENTURE_REPORTS, id);
         // 반 명단 연결은 기존처럼 해제한다.
         assertNull(linked.getLinkedParentUser());
         assertNull(linked.getChild());
