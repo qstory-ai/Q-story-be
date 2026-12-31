@@ -881,7 +881,15 @@ public class WinterOrderService {
                 || order.getStatus() == WinterOrderStatus.EXPIRED;
         boolean open = passOpen(order, LocalDate.ofInstant(now, KST));
         return new WinterOrderDtos.Mine(view(order), showBank ? bank() : null, open,
-                open ? adventure.schedule(order) : null);
+                hasSchedule(order) ? adventure.schedule(order) : null);
+    }
+
+    /**
+     * 일정은 결제된 이용권이면 이용 기간이 끝나도 준다. 리포트 목록과 서재 모험록이 이 일정으로 주차를 그린다.
+     * 새 활동을 열지는 passOpen이 정한다. 취소 · 만료 · 환불 완료 주문은 일정이 없다.
+     */
+    static boolean hasSchedule(WinterOrder order) {
+        return WinterOrderStatus.PASS_OPEN.contains(order.getStatus()) && order.getAccessStartsOn() != null;
     }
 
     static boolean passOpen(WinterOrder order, LocalDate today) {
