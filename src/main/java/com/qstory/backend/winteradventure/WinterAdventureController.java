@@ -4,10 +4,14 @@ import com.qstory.backend.identity.security.CurrentUserResolver;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.util.UUID;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 그림책 모험대 아이별 모험 기록(196). 보호자 계정으로 로그인해서 부른다. */
@@ -16,10 +20,13 @@ import org.springframework.web.bind.annotation.RestController;
 public class WinterAdventureController {
 
     private final WinterAdventureProgressService service;
+    private final WinterAdventureDraftService drafts;
     private final CurrentUserResolver currentUserResolver;
 
-    public WinterAdventureController(WinterAdventureProgressService service, CurrentUserResolver currentUserResolver) {
+    public WinterAdventureController(WinterAdventureProgressService service, WinterAdventureDraftService drafts,
+            CurrentUserResolver currentUserResolver) {
         this.service = service;
+        this.drafts = drafts;
         this.currentUserResolver = currentUserResolver;
     }
 
@@ -47,5 +54,29 @@ public class WinterAdventureController {
     public WinterAdventureDtos.DoneStep complete(@PathVariable UUID childId,
             @RequestBody(required = false) WinterAdventureDtos.CompleteRequest request) {
         return service.complete(currentUserResolver.require().userId(), childId, request);
+    }
+
+    @Operation(summary = "An adventure left in the middle",
+            description = "{week, step, payload, updatedAt}. payload and updatedAt are null when there is none or when the "
+                    + "adventure was finished after it was saved. step is READ|TALK|CREATE (any case). 404 NOT_FOUND for "
+                    + "someone else's child.")
+    @GetMapping("/v1/winter-adventure/children/{childId}/drafts/{week}/{step}")
+    public WinterAdventureDtos.Draft draft(@PathVariable UUID childId, @PathVariable int week, @PathVariable String step) {
+        return drafts.get(currentUserResolver.require().userId(), childId, week, step);
+    }
+
+    @Operation(summary = "Save where the child stopped",
+            description = "Body {payload: object up to 32KB}. Overwrites the previous one. 404 NOT_FOUND for someone else's child.")
+    @PutMapping("/v1/winter-adventure/children/{childId}/drafts/{week}/{step}")
+    public WinterAdventureDtos.Draft saveDraft(@PathVariable UUID childId, @PathVariable int week, @PathVariable String step,
+            @RequestBody(required = false) WinterAdventureDtos.DraftRequest request) {
+        return drafts.save(currentUserResolver.require().userId(), childId, week, step, request);
+    }
+
+    @Operation(summary = "Forget where the child stopped", description = "Used when the child starts over. 204 even if none.")
+    @DeleteMapping("/v1/winter-adventure/children/{childId}/drafts/{week}/{step}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void discardDraft(@PathVariable UUID childId, @PathVariable int week, @PathVariable String step) {
+        drafts.discard(currentUserResolver.require().userId(), childId, week, step);
     }
 }

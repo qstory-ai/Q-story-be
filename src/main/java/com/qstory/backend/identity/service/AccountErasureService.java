@@ -90,6 +90,8 @@ public class AccountErasureService {
     static final String DELETE_WINTER_PREREG = "delete from public.winter_prereg where user_id = ?";
     static final String DELETE_WINTER_ADVENTURE_STEPS =
             "delete from winter_adventure_step where child_id in (select id from parent_child where parent_id = ?)";
+    static final String DELETE_WINTER_ADVENTURE_DRAFTS =
+            "delete from winter_adventure_draft where child_id in (select id from parent_child where parent_id = ?)";
     static final String DELETE_WINTER_ADVENTURE_REPORTS =
             "delete from winter_adventure_report where child_id in (select id from parent_child where parent_id = ?)";
 
@@ -262,6 +264,8 @@ public class AccountErasureService {
         jdbc.update("delete from child_photo where child_id in (select id from parent_child where parent_id = ?)", parentId);
         // 196: 모험대 기록에도 아이가 한 말이 들어 있다.
         jdbc.update(DELETE_WINTER_ADVENTURE_STEPS, parentId);
+        // 204: 하다 만 모험(이어 하기)도 아이 대답이 들어 있다.
+        jdbc.update(DELETE_WINTER_ADVENTURE_DRAFTS, parentId);
         // 198: 주간 리포트 정리 글(관찰·부모 질문)도 아이 기록에서 나온 것이다. 아이 행이 남아 cascade가 돌지 않으니 직접 지운다.
         jdbc.update(DELETE_WINTER_ADVENTURE_REPORTS, parentId);
         childRepository.maskAllOfParent(parentId, MASKED_CHILD_NAME, DEFAULT_CHILD_AVATAR_KEY, now);
