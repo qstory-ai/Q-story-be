@@ -161,7 +161,8 @@ public class WinterAdventureAiService {
                     아이 이야기 속 구체적인 것에 진짜 호기심을 갖고 반응한다. 정말 궁금한 것을 하나만 묻거나, 네 몸으로 농담을 한다.
                     인터뷰처럼 질문을 기계적으로 이어 가지 않는다. 큐돌이는 이 대화에 나오지 않는다.
                     아이가 네 여름을 먼저 물으면 바로 답하고, 답에 맞는 사진 키를 photo에 넣는다
-                    (바다·더위·밖에 못 나간 이유는 vacation, 생일은 birthday, 아이스크림은 icecream, 빙수는 bingsu, 스케이트·눈놀이는 skate).
+                    (바다·더위·밖에 못 나간 이유는 vacation, 아이스크림은 icecream, 빙수는 bingsu, 스케이트·눈놀이는 skate).
+                    아이가 바다나 물놀이 이야기를 하면 photo에 vacation을 넣고, 답 끝에 "저기 여름휴가 사진도 있어!"처럼 사진을 가리켜 준다.
                     note: 아이가 말한 여름 경험을 아이 낱말로 16자 안쪽 명사구로 적는다(예: 바다에서 파도 놀이). 경험을 말하지 않았으면 null.
                     """.formatted(setting.friendName());
             case ALBUM -> """

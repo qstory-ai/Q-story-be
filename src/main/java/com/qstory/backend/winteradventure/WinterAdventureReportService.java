@@ -29,7 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 그림책 모험대 주간 보호자 리포트(시안 RPT-15).
  *
  * <ul>
- *   <li>그 주 1일 차에서 6일 뒤(일요일) 오전 9시(한국 시각)에 열린다. 그 전이면 403 STORY_NOT_YET_OPEN이다.</li>
+ *   <li>그 주 6일 차(WinterAdventure.Step.REVIEW) 오전 9시(한국 시각)에 열린다. 1월 4일에 시작하면 1월 9일 토요일이다. 그 전이면 403 STORY_NOT_YET_OPEN이다.</li>
  *   <li>이용권을 산 적이 있는 보호자만 본다. 이용 기간이 끝나도 읽힌다. 산 적이 없으면 402다.</li>
  *   <li>요일마다 아이가 남긴 payload(196)를 그대로 싣는다. 화면이 대표 발화와 작품을 골라 그린다.</li>
  *   <li>큐돌이가 발견한 생각과 주말 이야기(insights)는 198에 따로 둔다. 아직 없으면 null이다.</li>
@@ -41,6 +41,7 @@ public class WinterAdventureReportService {
 
     static final ZoneId KST = ZoneId.of("Asia/Seoul");
     static final LocalTime OPENS_AT = LocalTime.of(9, 0);
+    private static final String[] WEEKDAY = {"월요일", "화요일", "수요일", "목요일", "금요일", "토요일", "일요일"};
 
     private final WinterAdventureStepRepository steps;
     private final WinterAdventureReportRepository reports;
@@ -69,10 +70,10 @@ public class WinterAdventureReportService {
         this.clock = clock;
     }
 
-    /** week주차 리포트가 열리는 때. 그 주 1일 차 + 6일, 오전 9시(한국 시각)다. */
+    /** week주차 리포트가 열리는 때. 그 주 6일 차(리포트·모험록이 열리는 날) 오전 9시(한국 시각)다. */
     static Instant opensAt(LocalDate firstDay, int week) {
-        LocalDate sunday = WinterAdventure.opensOn(firstDay, week, WinterAdventure.Step.READ).plusDays(6);
-        return sunday.atTime(OPENS_AT).atZone(KST).toInstant();
+        LocalDate day = WinterAdventure.opensOn(firstDay, week, WinterAdventure.Step.REVIEW);
+        return day.atTime(OPENS_AT).atZone(KST).toInstant();
     }
 
     @Transactional(readOnly = true)
@@ -88,7 +89,7 @@ public class WinterAdventureReportService {
         if (clock.instant().isBefore(opensAt) && !adventure.opensEveryDay(userId)) {
             LocalDate day = LocalDate.ofInstant(opensAt, KST);
             throw ApiException.contractError(ErrorCode.STORY_NOT_YET_OPEN,
-                    day.getMonthValue() + "월 " + day.getDayOfMonth() + "일 일요일 오전 9시에 열려요.", 403);
+                    day.getMonthValue() + "월 " + day.getDayOfMonth() + "일 " + WEEKDAY[day.getDayOfWeek().getValue() - 1] + " 오전 9시에 열려요.", 403);
         }
 
         List<WinterAdventureStep> rows = steps.findByChild_IdInOrderByCompletedAtAsc(List.of(childId)).stream()

@@ -66,7 +66,7 @@ public class NotificationSettings {
     @Builder.Default
     private boolean adventureOpenEnabled = true;
 
-    /** 겨울 모험대 주간 보호자 리포트(일요일 오전 9시) 알림. 기본값 true. */
+    /** 겨울 모험대 주간 보호자 리포트(모험 6일 차 오전 9시) 알림. 기본값 true. */
     @Column(name = "adventure_report_enabled", nullable = false)
     @Builder.Default
     private boolean adventureReportEnabled = true;

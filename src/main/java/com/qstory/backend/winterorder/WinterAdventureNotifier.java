@@ -17,7 +17,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  *
  * <ul>
  *   <li>모험이 열리는 날: 그 가정의 그림책(1일 차) · 대화(3일 차) · 창작(5일 차)이 열린 날 한 번 알린다.</li>
- *   <li>주간 리포트: 그 주 7일 차 오전 9시에 리포트가 열렸다고 알린다(시안 "일요일 오전 9시에 열려요").</li>
+ *   <li>주간 리포트: 그 주 6일 차(WinterAdventure.Step.REVIEW) 오전 9시에 리포트가 열렸다고 알린다. 리포트 API가 열리는 때와 같다.</li>
  * </ul>
  *
  * 오전 9시부터 밤 9시까지 30분마다 돈다. 같은 날 여러 번 돌아도 dedupKey(주문·주차·활동)로 한 번만 간다.
@@ -27,7 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class WinterAdventureNotifier {
 
     private static final Logger log = LoggerFactory.getLogger(WinterAdventureNotifier.class);
-    static final int REPORT_DAY = 7;
+    static final int REPORT_DAY = WinterAdventure.Step.REVIEW.day;
 
     private final WinterOrderRepository repository;
     private final NotificationPublisher publisher;
