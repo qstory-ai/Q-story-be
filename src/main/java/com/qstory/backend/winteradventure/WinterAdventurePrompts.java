@@ -12,8 +12,8 @@ final class WinterAdventurePrompts {
 
     private WinterAdventurePrompts() {}
 
-    /** 수요일 사진첩 사진. 화면(WED-07)의 사진 키와 같다. */
-    static final List<String> PHOTOS = List.of("birthday", "icecream", "bingsu", "skate", "vacation");
+    /** 수요일 사진첩 사진. 화면(WED-07)의 사진 키와 같다. 1주차 기획서에서 생일 사진은 빠졌다. */
+    static final List<String> PHOTOS = List.of("icecream", "bingsu", "skate", "vacation");
 
     /**
      * 한 주차의 설정.
@@ -79,7 +79,6 @@ final class WinterAdventurePrompts {
             모르는 것은 솔직하게 묻고, 자기 몸(녹는 몸, 발이 없는 몸, 미끄러지는 코, 양동이, 목도리)으로 농담을 한다.
             """,
             Map.of(
-                    "birthday", "여름이 생일파티. 마당에 눈이 내리고 아이들이 반소매로 눈싸움을 한다. 튜브 위에 꼬마 눈사람 셋. 동글이는 트럭 안에서 내다본다.",
                     "icecream", "아이스크림 가게. 동글이가 눈사람 아이스크림을 만든다. 가게 밖에서 아이들이 아이스크림을 먹으며 논다.",
                     "bingsu", "빙수 가게. 빙수로 오해받은 동글이. 창밖 분수대에서 아이들이 뛰어논다.",
                     "skate", "스케이트장. 얼음 가루로 눈놀이하는 동글이. 창밖에서는 여름 축제가 한창이다.",

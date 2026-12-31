@@ -32,8 +32,10 @@ class WinterAdventureNotifierTest {
     }
 
     @Test
-    void reportOnSeventhDayOfEachWeek() {
-        var sun = WinterAdventureNotifier.noticesFor(order, LocalDate.of(2027, 1, 17));
+    void reportOnSixthDayOfEachWeek() {
+        // 1월 4일 시작이면 2주차 6일 차는 1월 16일 토요일이다. 7일 차(일요일)에는 보내지 않는다.
+        assertTrue(WinterAdventureNotifier.noticesFor(order, LocalDate.of(2027, 1, 17)).isEmpty());
+        var sun = WinterAdventureNotifier.noticesFor(order, LocalDate.of(2027, 1, 16));
         assertEquals("adventure-report", sun.get(0).kind());
         assertEquals("2주차 보호자 리포트가 도착했어요", sun.get(0).title());
         assertEquals("/library/adventure/2/report", sun.get(0).href());
