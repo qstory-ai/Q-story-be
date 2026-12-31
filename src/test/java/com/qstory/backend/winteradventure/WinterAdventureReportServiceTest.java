@@ -36,7 +36,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** 주간 리포트: 일요일 오전 9시 잠금, 이용권, 남의 아이, 요일별 기록, 정리 글이 없을 때. */
+/** 주간 리포트: 6일 차 오전 9시 잠금, 이용권, 남의 아이, 요일별 기록, 정리 글이 없을 때. */
 class WinterAdventureReportServiceTest {
 
     private final WinterAdventureStepRepository steps = mock(WinterAdventureStepRepository.class);
@@ -87,14 +87,15 @@ class WinterAdventureReportServiceTest {
     }
 
     @Test
-    void opensOnSundayNineInTheMorningKst() {
-        assertEquals(Instant.parse("2027-01-10T00:00:00Z"), WinterAdventureReportService.opensAt(first, 1));
-        assertEquals(Instant.parse("2027-01-31T00:00:00Z"), WinterAdventureReportService.opensAt(first, 4));
+    void opensOnSixthDayNineInTheMorningKst() {
+        // 1월 4일 시작: 1주차 리포트는 1월 9일 토요일 오전 9시(KST)에 열린다.
+        assertEquals(Instant.parse("2027-01-09T00:00:00Z"), WinterAdventureReportService.opensAt(first, 1));
+        assertEquals(Instant.parse("2027-01-30T00:00:00Z"), WinterAdventureReportService.opensAt(first, 4));
 
-        ApiException early = error(() -> at("2027-01-09T23:59:00Z").report(userId, childId, 1));
+        ApiException early = error(() -> at("2027-01-08T23:59:00Z").report(userId, childId, 1));
         assertEquals(403, early.statusCode());
         assertEquals(ErrorCode.STORY_NOT_YET_OPEN, early.code());
-        assertEquals("1월 10일 일요일 오전 9시에 열려요.", early.getMessage());
+        assertEquals("1월 9일 토요일 오전 9시에 열려요.", early.getMessage());
 
         when(adventure.opensEveryDay(userId)).thenReturn(true);
         assertEquals("아름", at("2027-01-04T03:00:00Z").report(userId, childId, 4).name(), "요일 잠금이 없는 계정은 바로 연다");
