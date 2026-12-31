@@ -518,7 +518,11 @@ class WinterOrderServiceTest {
         assertEquals(31, last.schedule().day());
         WinterOrderDtos.Mine after = at(Instant.parse("2027-02-12T15:00:00Z")).mine(userId);
         assertFalse(after.passOpen());
-        assertNull(after.schedule());
+        // 기간이 끝나도 일정은 남는다. 리포트 목록과 서재 모험록이 이걸로 주차를 그린다. 몇 일 차는 기간 밖이라 null이다.
+        assertNotNull(after.schedule());
+        assertNull(after.schedule().day());
+        assertEquals(LocalDate.of(2027, 2, 12), after.schedule().endsOn());
+        assertEquals(4, after.schedule().weeks().size());
     }
 
     @Test
@@ -653,6 +657,7 @@ class WinterOrderServiceTest {
         assertEquals(WinterOrderStatus.EXPIRED, mine.order().status());
         assertNotNull(mine.bank());
         assertFalse(mine.passOpen());
+        assertNull(mine.schedule());
 
         WinterOrderDtos.PlaceResult again = at(later).place(userId, agreed());
         assertTrue(again.created());
