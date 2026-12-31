@@ -88,6 +88,10 @@ public class AccountErasureService {
     static final String DELETE_ACQUISITION = "delete from public.user_acquisition where user_id = ?";
     /** 겨울방학 사전신청(187). 신청 이메일이 들어 있다. 계정에 이어지지 않은 비회원 신청은 남는다. */
     static final String DELETE_WINTER_PREREG = "delete from public.winter_prereg where user_id = ?";
+    static final String DELETE_WINTER_ADVENTURE_STEPS =
+            "delete from winter_adventure_step where child_id in (select id from parent_child where parent_id = ?)";
+    static final String DELETE_WINTER_ADVENTURE_REPORTS =
+            "delete from winter_adventure_report where child_id in (select id from parent_child where parent_id = ?)";
 
     private final AppUserRepository userRepository;
     private final PasswordResetTokenRepository passwordResetTokenRepository;
@@ -257,7 +261,9 @@ public class AccountErasureService {
         // 114: 아이 얼굴 사진은 가린 행에 남기지 않고 지운다.
         jdbc.update("delete from child_photo where child_id in (select id from parent_child where parent_id = ?)", parentId);
         // 196: 모험대 기록에도 아이가 한 말이 들어 있다.
-        jdbc.update("delete from winter_adventure_step where child_id in (select id from parent_child where parent_id = ?)", parentId);
+        jdbc.update(DELETE_WINTER_ADVENTURE_STEPS, parentId);
+        // 198: 주간 리포트 정리 글(관찰·부모 질문)도 아이 기록에서 나온 것이다. 아이 행이 남아 cascade가 돌지 않으니 직접 지운다.
+        jdbc.update(DELETE_WINTER_ADVENTURE_REPORTS, parentId);
         childRepository.maskAllOfParent(parentId, MASKED_CHILD_NAME, DEFAULT_CHILD_AVATAR_KEY, now);
     }
 
