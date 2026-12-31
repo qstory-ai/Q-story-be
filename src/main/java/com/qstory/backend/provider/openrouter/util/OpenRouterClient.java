@@ -544,7 +544,7 @@ public class OpenRouterClient {
                     .headers(baseHeaders()).POST(HttpRequest.BodyPublishers.ofString(root.toString(), StandardCharsets.UTF_8))).build();
             var response = httpClient.send(request, HttpResponse.BodyHandlers.ofByteArray());
             if (response.statusCode() / 100 != 2) throw new IllegalStateException("Question provider failed");
-            JsonNode value = objectMapper.readTree(objectMapper.readTree(response.body()).path("choices").path(0).path("message").path("content").asText());
+            JsonNode value = objectMapper.readTree(readChatPayload(response.body()).path("choices").path(0).path("message").path("content").asText());
             String question = value.path("question").asText("").trim();
             if (!value.path("question").isTextual() || question.isBlank() || question.length() > 240
                     || (!"PRE_READING".equals(input.activity()) && input.previousQuestions().stream().anyMatch(previous -> previous.replaceAll("\\s", "").equals(question.replaceAll("\\s", "")))))
@@ -1346,7 +1346,47 @@ public class OpenRouterClient {
                 .headers(baseHeaders()).POST(HttpRequest.BodyPublishers.ofString(root.toString(), StandardCharsets.UTF_8))).build();
         var response = httpClient.send(request, HttpResponse.BodyHandlers.ofByteArray());
         if (response.statusCode() / 100 != 2) throw new IllegalStateException("Activity provider failed");
-        return objectMapper.readTree(response.body());
+        return readChatPayload(response.body());
+    }
+
+    /**
+     * chat/completions 응답을 읽고 답(message.content) 안의 한국어 문장에서 섞여 나온 외국어 단어를 지운다.
+     * 모델이 "정말" 대신 이탈리아어 davvero를 끼우는 일이 응답 종류와 상관없이 나와서(QA 12-03, 12-31),
+     * 기능마다 따로 거르지 않고 모든 응답이 지나는 여기서 한 번 거른다. JSON 답이면 문자열 값마다 거른다.
+     */
+    JsonNode readChatPayload(byte[] body) throws java.io.IOException {
+        JsonNode payload = objectMapper.readTree(body);
+        JsonNode message = payload.path("choices").path(0).path("message");
+        if (!(message instanceof ObjectNode messageNode) || !message.path("content").isTextual()) return payload;
+        String content = message.path("content").asText();
+        String cleaned;
+        try {
+            JsonNode parsed = objectMapper.readTree(content);
+            if (parsed != null && parsed.isContainerNode()) {
+                JsonNode original = parsed.deepCopy();
+                JsonNode scrubbed = withoutStrayForeignWords(parsed);
+                cleaned = scrubbed.equals(original) ? content : objectMapper.writeValueAsString(scrubbed);
+            } else {
+                cleaned = ResponseTextNormalizer.withoutStrayForeignWords(content);
+            }
+        } catch (JsonProcessingException notJson) {
+            cleaned = ResponseTextNormalizer.withoutStrayForeignWords(content);
+        }
+        if (!cleaned.equals(content)) {
+            log.info("openrouter.foreign-words-removed");
+            messageNode.put("content", cleaned);
+        }
+        return payload;
+    }
+
+    private static JsonNode withoutStrayForeignWords(JsonNode node) {
+        if (node.isTextual()) return com.fasterxml.jackson.databind.node.TextNode.valueOf(ResponseTextNormalizer.withoutStrayForeignWords(node.asText()));
+        if (node instanceof ObjectNode object) {
+            object.properties().forEach(entry -> entry.setValue(withoutStrayForeignWords(entry.getValue())));
+        } else if (node instanceof ArrayNode array) {
+            for (int i = 0; i < array.size(); i++) array.set(i, withoutStrayForeignWords(array.get(i)));
+        }
+        return node;
     }
 
     /**
@@ -1437,7 +1477,7 @@ public class OpenRouterClient {
                     .headers(baseHeaders()).POST(HttpRequest.BodyPublishers.ofString(root.toString(), StandardCharsets.UTF_8))).build();
             var response = httpClient.send(request, HttpResponse.BodyHandlers.ofByteArray());
             if (response.statusCode() / 100 != 2) throw new IllegalStateException("Activity provider failed");
-            JsonNode work = objectMapper.readTree(objectMapper.readTree(response.body()).path("choices").path(0).path("message").path("content").asText());
+            JsonNode work = objectMapper.readTree(readChatPayload(response.body()).path("choices").path(0).path("message").path("content").asText());
             for (String field : List.of("title", "body", "imagePrompt")) {
                 if (!work.path(field).isTextual() || work.path(field).asText().isBlank()
                         || work.path(field).asText().length() > (field.equals("title") ? 80 : 1600))
@@ -1465,7 +1505,7 @@ public class OpenRouterClient {
                         detailPresent ? "아이의 말에 답을 준비하지 못했어요." : "AI 응답 서버에 연결하지 못했어요.",
                         response.statusCode() == 400 || response.statusCode() >= 429);
             }
-            JsonNode payload = objectMapper.readTree(response.body());
+            JsonNode payload = readChatPayload(response.body());
             String used = usedModel("generateCompanionReply", llmModel, payload.path("model").asText(null));
             JsonNode contentNode = payload.path("choices").path(0).path("message").path("content");
             JsonNode parsed = contentNode.isTextual()
@@ -2635,7 +2675,7 @@ public class OpenRouterClient {
                 throw new ProviderException(
                         failureCode, failureSafeDetail, response.statusCode() == 400 || response.statusCode() >= 429);
             }
-            JsonNode payload = objectMapper.readTree(response.body());
+            JsonNode payload = readChatPayload(response.body());
             String used = usedModel("generateStructuredCompletion:" + schemaName, model, payload.path("model").asText(null));
             JsonNode contentNode = payload.path("choices").path(0).path("message").path("content");
             return new StructuredCompletion(
