@@ -21,4 +21,10 @@ public final class WinterAdventureDtos {
 
     /** 보호자 계정의 아이마다 마친 모험. passOpen=false면 children은 비어 있다. */
     public record Progress(boolean passOpen, List<ChildProgress> children) {}
+
+    /** 하다 만 모험을 저장한다. payload는 화면 위치와 그때까지 한 대답이다. */
+    public record DraftRequest(Map<String, Object> payload) {}
+
+    /** 하다 만 모험. 없으면 payload와 updatedAt이 null이다. */
+    public record Draft(int week, WinterAdventure.Step step, Map<String, Object> payload, Instant updatedAt) {}
 }
