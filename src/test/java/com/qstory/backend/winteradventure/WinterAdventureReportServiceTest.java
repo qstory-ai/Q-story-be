@@ -123,6 +123,7 @@ class WinterAdventureReportServiceTest {
         assertNull(report.insights());
         assertEquals(2, report.nextWeek().week());
         assertEquals(LocalDate.of(2027, 1, 11), report.nextWeek().opensOn());
+        assertEquals(LocalDate.of(2027, 2, 3), report.accessEndsOn(), "남은 모험은 가정별 마지막 이용일까지 할 수 있다");
     }
 
     @Test
