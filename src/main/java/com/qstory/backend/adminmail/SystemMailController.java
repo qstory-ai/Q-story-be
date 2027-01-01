@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 관리자 화면의 자동 메일 문구(가입 인증 코드, 비밀번호 재설정, 기사 도착). 권한은 서비스에서 확인한다. */
+/** 관리자 화면의 자동 메일 문구(가입 인증 코드, 비밀번호 재설정, 독서 리포트 도착 등). 권한은 서비스에서 확인한다. */
 @RestController
 public class SystemMailController {
 

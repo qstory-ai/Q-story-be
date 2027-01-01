@@ -17,7 +17,7 @@ import org.springframework.stereotype.Service;
 /**
  * SES 이벤트(반송·수신 거부)를 SNS로 받아 activity_report_mail에 남긴다.
  *
- * <p>흐름: 기사 메일을 보낼 때 X-SES-CONFIGURATION-SET과 X-SES-MESSAGE-TAGS(report_mail_id=행 id)를 붙인다
+ * <p>흐름: 리포트 알림 메일을 보낼 때 X-SES-CONFIGURATION-SET과 X-SES-MESSAGE-TAGS(report_mail_id=행 id)를 붙인다
  * (ActivityReportMailService). SES 구성 세트의 이벤트 대상이 SNS 주제로 보내고, SNS가 이 서버의
  * POST /v1/webhooks/ses-events 를 부른다. 여기서 서명과 주제를 확인하고 태그로 행을 찾아 상태를 바꾼다.
  *

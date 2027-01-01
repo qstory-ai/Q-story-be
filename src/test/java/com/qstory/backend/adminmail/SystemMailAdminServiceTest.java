@@ -55,7 +55,7 @@ class SystemMailAdminServiceTest {
         assertThat(reset.html()).isTrue();
         assertThat(reset.slots()).extracting(SystemMailAdminService.SlotItem::name)
                 .containsExactly("preheader", "title", "guide", "button", "validity", "fallback", "notice", "footer");
-        var article = items.stream().filter(i -> i.key().equals(SystemMail.REPORTER_ARTICLE.key())).findFirst().orElseThrow();
+        var article = items.stream().filter(i -> i.key().equals(SystemMail.ACTIVITY_REPORT.key())).findFirst().orElseThrow();
         assertThat(article.html()).isFalse();
         assertThat(article.slots()).isEmpty();
     }
@@ -79,8 +79,10 @@ class SystemMailAdminServiceTest {
         assertThatThrownBy(() -> service.save(SystemMail.PASSWORD_RESET.key(), "재설정", null, Map.of("fallback", "주소 없음")))
                 .isInstanceOf(ApiException.class).hasMessageContaining("{링크}");
 
-        service.save(SystemMail.REPORTER_ARTICLE.key(), "기사", "{기자} 기사", null);
-        verify(repository).saveTemplate(SystemMail.REPORTER_ARTICLE.key(), "기사", "{기자} 기사", true, null, null, manager.getId());
+        assertThatThrownBy(() -> service.save(SystemMail.ACTIVITY_REPORT.key(), "리포트", "{아이} 리포트", null))
+                .isInstanceOf(ApiException.class).hasMessageContaining("{링크}");
+        service.save(SystemMail.ACTIVITY_REPORT.key(), "리포트", "{아이} 리포트 {링크}", null);
+        verify(repository).saveTemplate(SystemMail.ACTIVITY_REPORT.key(), "리포트", "{아이} 리포트 {링크}", true, null, null, manager.getId());
     }
 
     @Test
@@ -99,9 +101,9 @@ class SystemMailAdminServiceTest {
                 .doesNotContain("cid:");
         assertThat(reset.text()).contains("https://demo.qstory.ai.kr/reset-password");
 
-        var text = service.preview(SystemMail.REPORTER_ARTICLE.key(), "기사", "{기자} 기사", null, null);
+        var text = service.preview(SystemMail.ACTIVITY_REPORT.key(), "리포트", "{아이} 리포트 {링크}", null, null);
         assertThat(text.html()).isNull();
-        assertThat(text.text()).contains("서윤 기자 기사");
+        assertThat(text.text()).contains("서윤 어린이 리포트 https://demo.qstory.ai.kr/reports");
     }
 
     @Test
@@ -172,10 +174,40 @@ class SystemMailAdminServiceTest {
                 mails.capture(), eq(3), eq(manager.getId()));
         var list = mails.getValue();
         assertThat(list).extracting(AdminMailService.Prepared::email).containsExactly("a@x.com", "b@x.com", "c@x.com");
-        assertThat(list.get(0).mail()).isSameAs(list.get(2).mail());
+        assertThat(list.get(0).mail()).isEqualTo(list.get(2).mail());
+        assertThat(list.get(0).mail().html()).contains("https://web.example/winter?view=me")
+                .doesNotContain(SystemMailAdminService.OPT_OUT_PLACEHOLDER);
         assertThat(list.get(0).mail().html()).contains("19,900원").contains("https://web.example/winter/order");
         assertThat(list.get(1).mail().html()).contains("49,900원");
         assertThat(list.get(0).inline()).containsKey("system-purchase-guide-header");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void sendGuidePutsASignedOptOutLinkPerRecipient() {
+        java.time.Clock clock = java.time.Clock.fixed(java.time.Instant.parse("2027-01-04T00:00:00Z"), java.time.ZoneOffset.UTC);
+        com.qstory.backend.mailoptout.MailOptOut optOut =
+                new com.qstory.backend.mailoptout.MailOptOut("secret", "https://web.example", clock);
+        service.setOptOut(optOut);
+        UUID a = UUID.randomUUID();
+        UUID b = UUID.randomUUID();
+        when(repository.winterPreregPurchaseRecipients()).thenReturn(java.util.List.of(
+                new AdminMailRepository.PreregRecipient(a, "a@x.com", "BASIC"),
+                new AdminMailRepository.PreregRecipient(b, "b@x.com", "BASIC")));
+        service.sendGuide(SystemMail.WINTER_PURCHASE_GUIDE.key(), 2);
+        ArgumentCaptor<java.util.List<AdminMailService.Prepared>> mails = ArgumentCaptor.forClass(java.util.List.class);
+        verify(campaigns).startPrepared(eq(MailAudience.WINTER_PREREG_PURCHASE), startsWith("(광고) "), anyString(),
+                mails.capture(), eq(2), eq(manager.getId()));
+        var list = mails.getValue();
+        for (int i = 0; i < 2; i++) {
+            var mail = list.get(i).mail();
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("https://web\\.example/mail/unsubscribe\\?t=([A-Za-z0-9_.-]+)")
+                    .matcher(mail.html());
+            assertThat(m.find()).isTrue();
+            assertThat(optOut.verify(m.group(1), com.qstory.backend.mailoptout.MailOptOut.Purpose.PREREG_MAIL))
+                    .contains(i == 0 ? a : b);
+            assertThat(mail.text()).contains(m.group()).doesNotContain(SystemMailAdminService.OPT_OUT_PLACEHOLDER);
+        }
     }
 
     @Test

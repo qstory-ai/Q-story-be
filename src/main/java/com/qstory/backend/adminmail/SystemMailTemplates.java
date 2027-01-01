@@ -8,7 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * 자동 메일(SystemMail)의 지금 문구를 읽어 값을 채운다. 가입 인증·비밀번호 재설정·기사 도착 메일 등을 보내는 쪽이 부른다.
+ * 자동 메일(SystemMail)의 지금 문구를 읽어 값을 채운다. 가입 인증·비밀번호 재설정·독서 리포트 도착 메일 등을 보내는 쪽이 부른다.
  *
  * <p>mail_template 표에 저장된 문구가 없거나, 읽다가 실패하거나, 꼭 있어야 할 자리표시가 빠져 있으면 SystemMail의 기본 문구를 쓴다.
  * 그래서 관리자 화면 저장이 잘못돼도 메일 보내기는 멈추지 않는다. 메일마다 DB를 한 번 읽는다(하루 몇십 통 수준이라 캐시를 두지 않았다).

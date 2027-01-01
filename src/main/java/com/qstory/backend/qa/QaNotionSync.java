@@ -273,6 +273,7 @@ public class QaNotionSync {
             case "before" -> "독서 전";
             case "reading" -> "독서 중";
             case "after", "author", "reporter", "robot" -> "독서 후";
+            case "adventure" -> "그림책 모험대";
             default -> "공통";
         };
     }
@@ -287,6 +288,7 @@ public class QaNotionSync {
             case "robot" -> "나만의 로봇";
             case "account" -> "로그인/회원가입";
             case "pages", "trial" -> "웹사이트";
+            case "adventure" -> "그림책 모험대";
             default -> null;
         };
     }

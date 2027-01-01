@@ -26,7 +26,8 @@ public interface ActivityWorkRecordRepository extends JpaRepository<ActivityWork
     long countOtherSessionsOfAccount(@Param("userId") UUID userId, @Param("activity") String activity, @Param("sessionId") UUID sessionId);
 
     List<ActivityWorkRecord> findBySessionIdOrderByCreatedAtAsc(UUID sessionId);
-    Optional<ActivityWorkRecord> findTopBySessionIdAndActivityOrderByCreatedAtDesc(UUID sessionId, String activity);
+    /** 리포트 알림 메일(ActivityReportMailService). 독후활동(꼬마 기자단·동화작가·로봇) 작품 중 이 세션의 마지막 것. */
+    Optional<ActivityWorkRecord> findTopBySessionIdAndActivityInOrderByCreatedAtDesc(UUID sessionId, java.util.Collection<String> activities);
 
     /** 회원 탈퇴(AccountErasureService). */
     @Modifying

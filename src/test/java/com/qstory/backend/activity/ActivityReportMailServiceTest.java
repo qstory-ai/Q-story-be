@@ -9,13 +9,16 @@ import static org.mockito.Mockito.when;
 
 import com.qstory.backend.identity.entity.AppUser;
 import com.qstory.backend.identity.repository.AppUserRepository;
+import com.qstory.backend.common.util.ReadingSessionRef;
 import com.qstory.backend.parent.child.repository.ChildRepository;
+import com.qstory.backend.storyreport.repository.StoryCompletionRepository;
 import com.qstory.backend.tutor.entity.TutorStudent;
 import com.qstory.backend.tutor.repository.TutorStudentRepository;
 import jakarta.mail.Session;
 import jakarta.mail.internet.MimeMessage;
-import jakarta.mail.internet.MimeMultipart;
+import java.time.Instant;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Properties;
@@ -27,7 +30,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.transaction.PlatformTransactionManager;
 
-/** 받는 사람을 서버가 정하는지, 같은 기사를 한 번만 보내는지, 메일 서버가 없으면 건너뛰는지. */
+/** 받는 사람을 서버가 정하는지, 같은 체험에 한 통만 보내는지, 리포트 주소를 넣는지, 메일 서버가 없으면 건너뛰는지. */
 class ActivityReportMailServiceTest {
     private final UUID parentId = UUID.randomUUID();
     private final UUID tutorId = UUID.randomUUID();
@@ -36,6 +39,7 @@ class ActivityReportMailServiceTest {
     private ActivityWorkRecordRepository works;
     private AppUserRepository users;
     private TutorStudentRepository students;
+    private StoryCompletionRepository completions;
     private JavaMailSender sender;
     private ActivityWorkRecord work;
 
@@ -44,28 +48,61 @@ class ActivityReportMailServiceTest {
         works = mock(ActivityWorkRecordRepository.class);
         users = mock(AppUserRepository.class);
         students = mock(TutorStudentRepository.class);
+        completions = mock(StoryCompletionRepository.class);
         sender = mock(JavaMailSender.class);
         when(sender.createMimeMessage()).thenAnswer(call -> new MimeMessage(Session.getInstance(new Properties())));
-        work = ActivityReportPdfTest.work("본문이에요");
-        work.setSessionId(sessionId);
-        work.setUserId(parentId);
-        work.setUserRole("PARENT");
-        when(works.findTopBySessionIdAndActivityOrderByCreatedAtDesc(sessionId, "REPORTER")).thenReturn(Optional.of(work));
-        when(works.findById(work.getId())).thenReturn(Optional.of(work));
+        work = work(sessionId, "REPORTER", "과자집에서 만난 그레텔", null);
+        stub(work);
+    }
+
+    private ActivityWorkRecord work(UUID session, String activity, String title, String readingRef) {
+        ActivityWorkRecord value = new ActivityWorkRecord();
+        value.setId(UUID.randomUUID());
+        value.setCreatedAt(Instant.parse("2026-12-01T03:00:00Z"));
+        value.setSessionId(session);
+        value.setStoryId("hansel-gretel");
+        value.setActivity(activity);
+        value.setTitle(title);
+        value.setBody("본문이에요");
+        value.setUserId(parentId);
+        value.setUserRole("PARENT");
+        value.setLayout(readingRef == null ? Map.of() : Map.of("readingSessionRef", readingRef));
+        return value;
+    }
+
+    private final Map<UUID, ActivityWorkRecord> workBySession = new HashMap<>();
+    private final Map<UUID, ActivityWorkRecord> workById = new HashMap<>();
+
+    private void stub(ActivityWorkRecord value) {
+        workBySession.put(value.getSessionId(), value);
+        workById.put(value.getId(), value);
+        if (workBySession.size() > 1 || workById.size() > 1) return;
+        when(works.findTopBySessionIdAndActivityInOrderByCreatedAtDesc(any(), any()))
+                .thenAnswer(call -> Optional.ofNullable(workBySession.get(call.<UUID>getArgument(0))));
+        when(works.findById(any())).thenAnswer(call -> Optional.ofNullable(workById.get(call.<UUID>getArgument(0))));
     }
 
     private ActivityReportMailService service(String host) {
         ActivityReportMailRepository mails = mock(ActivityReportMailRepository.class);
         when(mails.findByWorkId(any())).thenAnswer(call -> mailRows.values().stream()
                 .filter(mail -> mail.getWorkId().equals(call.getArgument(0))).findFirst());
+        when(mails.findByReportKey(any())).thenAnswer(call -> mailRows.values().stream()
+                .filter(mail -> call.getArgument(0).equals(mail.getReportKey())).findFirst());
+        when(mails.saveAndFlush(any())).thenAnswer(call -> {
+            ActivityReportMail m = call.getArgument(0);
+            // report_key 유일 제약을 흉내 낸다.
+            if (mailRows.values().stream().anyMatch(o -> o.getReportKey().equals(m.getReportKey())))
+                throw new org.springframework.dao.DataIntegrityViolationException("report_key");
+            mailRows.put(m.getId(), m);
+            return m;
+        });
         when(mails.findById(any())).thenAnswer(call -> Optional.ofNullable(mailRows.get(call.<UUID>getArgument(0))));
-        when(mails.saveAndFlush(any())).thenAnswer(call -> { ActivityReportMail m = call.getArgument(0); mailRows.put(m.getId(), m); return m; });
         when(mails.save(any())).thenAnswer(call -> { ActivityReportMail m = call.getArgument(0); mailRows.put(m.getId(), m); return m; });
         @SuppressWarnings("unchecked")
         ObjectProvider<JavaMailSender> provider = mock(ObjectProvider.class);
         when(provider.getIfAvailable()).thenReturn(sender);
-        return new ActivityReportMailService(works, mails, users, mock(ChildRepository.class), students, new ActivityReportPdf(),
-                provider, Runnable::run, mock(PlatformTransactionManager.class), host, "noreply@example.com");
+        return new ActivityReportMailService(works, mails, users, mock(ChildRepository.class), students, completions,
+                provider, Runnable::run, mock(PlatformTransactionManager.class), host, "noreply@example.com", "https://web.test/");
     }
 
     private AppUser user(UUID id, String email) {
@@ -80,8 +117,14 @@ class ActivityReportMailServiceTest {
         return mailRows.values().iterator().next();
     }
 
+    private String sentText() throws Exception {
+        ArgumentCaptor<MimeMessage> sent = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(sender).send(sent.capture());
+        return sent.getValue().getSubject() + "\n" + sent.getValue().getContent();
+    }
+
     @Test
-    void sendsPdfToTheParentOnceEvenIfFinishedTwice() throws Exception {
+    void sendsReportNoticeToTheParentOnceEvenIfFinishedTwice() throws Exception {
         when(users.findByIdAndDeletedAtIsNull(parentId)).thenReturn(Optional.of(user(parentId, "parent@example.com")));
         var service = service("smtp.example.com");
 
@@ -92,10 +135,11 @@ class ActivityReportMailServiceTest {
         verify(sender).send(sent.capture());
         MimeMessage message = sent.getValue();
         assertThat(message.getAllRecipients()[0].toString()).isEqualTo("parent@example.com");
-        MimeMultipart parts = (MimeMultipart) message.getContent();
-        boolean hasPdf = false;
-        for (int i = 0; i < parts.getCount(); i++) hasPdf |= "qstory-article-20261201.pdf".equals(parts.getBodyPart(i).getFileName());
-        assertThat(hasPdf).isTrue();
+        // 첨부 없이 글자 본문 하나다. 독서 회차가 없으니 리포트 목록으로 보낸다.
+        assertThat(message.getContent()).isInstanceOf(String.class);
+        assertThat(message.getSubject()).isEqualTo("[큐스토리] 우리 아이의 독서 리포트가 도착했어요");
+        assertThat((String) message.getContent()).contains("꼬마 기자단 활동을 마쳤어요").contains("만든 작품: 과자집에서 만난 그레텔")
+                .contains("리포트 보기: https://web.test/reports\n");
         assertThat(only().getStatus()).isEqualTo(ActivityReportMail.Status.SENT);
         assertThat(only().getRecipientUserId()).isEqualTo(parentId);
         // 구성 세트를 정하지 않았으니 그 헤더는 없고, SES 이벤트에서 행을 되찾을 태그는 붙는다.
@@ -148,7 +192,7 @@ class ActivityReportMailServiceTest {
 
         var recipient = service("smtp.example.com").recipient(work);
         assertThat(recipient.email()).isEqualTo("linked@example.com");
-        assertThat(recipient.reporterName()).isEqualTo("지우");
+        assertThat(recipient.childName()).isEqualTo("지우");
 
         student.setTutor(user(UUID.randomUUID(), "other@example.com"));
         assertThat(service("smtp.example.com").recipient(work).skipReason()).isEqualTo("student-not-owned");
@@ -164,5 +208,51 @@ class ActivityReportMailServiceTest {
         service("smtp.example.com").queue(sessionId, parentId);
         assertThat(only().getStatus()).isEqualTo(ActivityReportMail.Status.SKIPPED);
         assertThat(only().getReason()).isEqualTo("no-email");
+    }
+
+    @Test
+    void secondActivityInTheSameReadingDoesNotSendAgain() throws Exception {
+        when(users.findByIdAndDeletedAtIsNull(parentId)).thenReturn(Optional.of(user(parentId, "parent@example.com")));
+        UUID readingId = UUID.randomUUID();
+        String ref = ReadingSessionRef.of(readingId);
+        ActivityWorkRecord article = work(sessionId, "REPORTER", "기사", ref);
+        stub(article);
+        var service = service("smtp.example.com");
+        assertThat(service.queue(sessionId, parentId)).isEqualTo(ActivityReportMail.Status.PENDING);
+
+        // 같은 회차에서 로봇도 만들고 마쳤다. 새 행을 만들지 않고 앞 메일 상태를 돌려준다.
+        UUID robotSession = UUID.randomUUID();
+        ActivityWorkRecord robot = work(robotSession, "ROBOT", "청소 로봇", ref);
+        stub(robot);
+        assertThat(service.queue(robotSession, parentId)).isEqualTo(ActivityReportMail.Status.SENT);
+        verify(sender).send(any(MimeMessage.class));
+        assertThat(only().getReportKey()).isEqualTo("reading:" + ref);
+
+        // 다른 회차의 동화작가는 따로 간다.
+        UUID authorSession = UUID.randomUUID();
+        stub(work(authorSession, "AUTHOR", "눈사람 이야기", ReadingSessionRef.of(UUID.randomUUID())));
+        assertThat(service.queue(authorSession, parentId)).isEqualTo(ActivityReportMail.Status.PENDING);
+        assertThat(mailRows).hasSize(2);
+    }
+
+    @Test
+    void linksTheReportOfTheReadingWhenItExists() throws Exception {
+        when(users.findByIdAndDeletedAtIsNull(parentId)).thenReturn(Optional.of(user(parentId, "parent@example.com")));
+        UUID readingId = UUID.randomUUID();
+        UUID completionId = UUID.randomUUID();
+        when(completions.findRecentSessionIds(any(), any(), any())).thenReturn(List.of(
+                new Object[] {UUID.randomUUID(), UUID.randomUUID()}, new Object[] {completionId, readingId}));
+        stub(work(sessionId, "AUTHOR", "눈사람 이야기", ReadingSessionRef.of(readingId)));
+
+        service("smtp.example.com").queue(sessionId, parentId);
+
+        assertThat(sentText()).contains("오늘은 내가 동화작가 활동을 마쳤어요")
+                .contains("리포트 보기: https://web.test/reports/" + completionId + "\n");
+    }
+
+    @Test
+    void ignoresActivitiesWithoutReport() {
+        assertThat(service("smtp.example.com").queue(UUID.randomUUID(), parentId)).isNull();
+        assertThat(mailRows).isEmpty();
     }
 }
