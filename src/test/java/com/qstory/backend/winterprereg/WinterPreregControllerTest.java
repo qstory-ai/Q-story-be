@@ -121,13 +121,28 @@ class WinterPreregControllerTest {
 
     @Test
     void guestLookupNeedsNoLoginAndPassesTheToken() throws Exception {
-        when(service.lookupGuest(any())).thenReturn(new WinterPreregDtos.Mine(true, app(false)));
+        when(service.lookupGuest(any())).thenReturn(new WinterPreregDtos.GuestLookup(true, app(false), "key", null));
         mvc.perform(post("/v1/winter-prereg/guest/lookup").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"g@b.co\",\"verificationToken\":\"tok\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.applied").value(true))
-                .andExpect(jsonPath("$.application.member").value(false));
+                .andExpect(jsonPath("$.application.member").value(false))
+                .andExpect(jsonPath("$.guestKey").value("key"));
         verify(service).lookupGuest(new WinterPreregDtos.GuestLookupRequest("g@b.co", "tok"));
+    }
+
+    @Test
+    void guestMailAndCancelNeedNoLoginAndPassTheKey() throws Exception {
+        when(service.guestUpdateMail(any())).thenReturn(new WinterPreregDtos.Mine(true, app(false)));
+        mvc.perform(post("/v1/winter-prereg/guest/mail").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"guestKey\":\"k\",\"purchaseMailOptIn\":false}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.applied").value(true));
+        verify(service).guestUpdateMail(new WinterPreregDtos.GuestMailRequest("k", false));
+        mvc.perform(post("/v1/winter-prereg/guest/cancel").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"guestKey\":\"k\"}"))
+                .andExpect(status().isNoContent());
+        verify(service).guestCancel(new WinterPreregDtos.GuestKeyRequest("k"));
     }
 
     @Test

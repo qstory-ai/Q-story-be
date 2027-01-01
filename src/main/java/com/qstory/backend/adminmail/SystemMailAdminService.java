@@ -5,6 +5,7 @@ import com.qstory.backend.common.error.ErrorCode;
 import com.qstory.backend.identity.entity.AppUser;
 import com.qstory.backend.identity.service.EmailVerificationMailer;
 import com.qstory.backend.identity.service.QaAccessService;
+import com.qstory.backend.mailoptout.MailOptOut;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -61,6 +62,16 @@ public class SystemMailAdminService {
     private final AdminMailService campaigns;
     private final String teamAddress;
     private final String webBaseUrl;
+    /** 받는 사람마다 다른 수신 거부 링크. 없으면(테스트) 예전처럼 사전 신청 내역 주소를 쓴다. */
+    private MailOptOut optOut;
+
+    /** 상품별로 한 번 그린 메일에 먼저 넣어 두고, 받는 사람마다 그 사람의 수신 거부 주소로 바꾸는 자리. */
+    static final String OPT_OUT_PLACEHOLDER = "https://optout.qstory.invalid/u";
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setOptOut(MailOptOut optOut) {
+        this.optOut = optOut;
+    }
 
     public SystemMailAdminService(QaAccessService access, AdminMailRepository repository, SystemMailTemplates templates,
             EmailVerificationMailer mailer, AdminMailService campaigns,
@@ -206,19 +217,34 @@ public class SystemMailAdminService {
         for (AdminMailRepository.PreregRecipient r : repository.winterPreregPurchaseRecipients()) {
             String code = productCode(r.product());
             AdminMailService.Prepared made = byProduct.computeIfAbsent(code == null ? "" : code, c -> {
-                SystemMailTemplates.HtmlMail mail = templates.renderHtml(kind, guideValues(code), code, true);
+                Map<String, String> values = guideValues(code);
+                values.put("수신거부", OPT_OUT_PLACEHOLDER);
+                SystemMailTemplates.HtmlMail mail = templates.renderHtml(kind, values, code, true);
                 return new AdminMailService.Prepared(null, new AdminMailRenderer.Rendered(adSubject(kind, mail.text().subject()),
                         adText(kind, mail.text().body()), mail.html().html()), mail.html().inline());
             });
+            // 받는 사람마다 그 신청에만 통하는 수신 거부 링크로 바꾼다. 로그인하지 않은 비회원도 누르면 바로 꺼진다.
+            AdminMailRenderer.Rendered personal = withOptOut(made.mail(), optOutUrl(r));
             if (firstSubject == null) {
-                firstSubject = made.mail().subject();
-                firstText = made.mail().text();
+                firstSubject = personal.subject();
+                firstText = made.mail().text().replace(OPT_OUT_PLACEHOLDER, webBaseUrl + "/winter?view=me");
             }
-            mails.add(new AdminMailService.Prepared(r.email(), made.mail(), made.inline()));
+            mails.add(new AdminMailService.Prepared(r.email(), personal, made.inline()));
         }
         String subject = firstSubject == null ? kind.defaultSubject() : firstSubject;
         return campaigns.startPrepared(MailAudience.WINTER_PREREG_PURCHASE, subject, firstText == null ? "" : firstText,
                 mails, confirmCount == null ? mails.size() : confirmCount, managerId);
+    }
+
+    /** 한 사람의 수신 거부 주소. 서명 키가 없거나 신청 id를 모르면 사전 신청 내역 주소다. */
+    String optOutUrl(AdminMailRepository.PreregRecipient r) {
+        if (optOut == null || r.id() == null) return webBaseUrl + "/winter?view=me";
+        return optOut.unsubscribeUrl(MailOptOut.Purpose.PREREG_MAIL, r.id());
+    }
+
+    static AdminMailRenderer.Rendered withOptOut(AdminMailRenderer.Rendered mail, String url) {
+        return new AdminMailRenderer.Rendered(mail.subject(), mail.text().replace(OPT_OUT_PLACEHOLDER, url),
+                mail.html().replace(OPT_OUT_PLACEHOLDER, url));
     }
 
     /** 할인 구매 안내의 자리표시 값. 상품을 안 골랐으면 두 가격을 다 쓴다. */

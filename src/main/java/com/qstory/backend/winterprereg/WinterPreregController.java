@@ -69,11 +69,31 @@ public class WinterPreregController {
 
     @Operation(summary = "Look up a guest pre-registration",
             description = "No auth. Body {email, verificationToken}. Uses up the token from POST /v1/auth/email-verification/confirm "
-                    + "(send with purpose=winter-prereg). Works after the window closes. {applied, application}. "
+                    + "(send with purpose=winter-prereg). Works after the window closes. {applied, application, guestKey, "
+                    + "guestKeyExpiresAt}. guestKey is a 30-minute key for this application only (null when nothing was found). "
                     + "400 when the token is missing, used or for another email.")
     @PostMapping("/v1/winter-prereg/guest/lookup")
-    public WinterPreregDtos.Mine lookupGuest(@RequestBody(required = false) WinterPreregDtos.GuestLookupRequest request) {
+    public WinterPreregDtos.GuestLookup lookupGuest(
+            @RequestBody(required = false) WinterPreregDtos.GuestLookupRequest request) {
         return service.lookupGuest(request);
+    }
+
+    @Operation(summary = "Change the purchase mail opt-in as a guest",
+            description = "No auth. Body {guestKey, purchaseMailOptIn}. guestKey comes from POST /guest/lookup. Does not change "
+                    + "the application or discount eligibility. 200 {applied:true, application}. 400 when the key is wrong or "
+                    + "expired, 404 when the application was canceled.")
+    @PostMapping("/v1/winter-prereg/guest/mail")
+    public WinterPreregDtos.Mine guestMail(@RequestBody(required = false) WinterPreregDtos.GuestMailRequest request) {
+        return service.guestUpdateMail(request);
+    }
+
+    @Operation(summary = "Cancel a guest pre-registration",
+            description = "No auth. Body {guestKey} from POST /guest/lookup. The pre-registration discount goes away. "
+                    + "204 even when it was already canceled. 400 when the key is wrong or expired.")
+    @PostMapping("/v1/winter-prereg/guest/cancel")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void guestCancel(@RequestBody(required = false) WinterPreregDtos.GuestKeyRequest request) {
+        service.guestCancel(request);
     }
 
     @Operation(summary = "Change the purchase mail opt-in",

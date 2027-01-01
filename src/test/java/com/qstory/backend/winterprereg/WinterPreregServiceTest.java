@@ -24,6 +24,7 @@ import com.qstory.backend.identity.entity.AppUser;
 import com.qstory.backend.identity.repository.AppUserRepository;
 import com.qstory.backend.identity.service.EmailVerificationMailer;
 import com.qstory.backend.identity.service.EmailVerificationService;
+import com.qstory.backend.mailoptout.MailOptOut;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -260,18 +261,88 @@ class WinterPreregServiceTest {
     @Test
     void guestLookupShowsTheApplicationOnlyAfterTheTokenCheck() {
         guestRow("guest@b.co");
-        WinterPreregDtos.Mine found = at(Instant.parse("2027-01-08T03:00:00Z"))
+        WinterPreregDtos.GuestLookup found = at(Instant.parse("2027-01-08T03:00:00Z"))
                 .lookupGuest(new WinterPreregDtos.GuestLookupRequest(" Guest@B.co ", "tok"));
         assertTrue(found.applied());
         assertEquals("guest@b.co", found.application().email());
         verify(verification).consumeStrict("guest@b.co", "tok");
+        assertNull(found.guestKey()); // 서명 키가 없으면 열쇠를 주지 않는다.
     }
 
     @Test
     void guestLookupWithoutAnApplicationSaysSo() {
-        WinterPreregDtos.Mine none = service.lookupGuest(new WinterPreregDtos.GuestLookupRequest("none@b.co", "tok"));
+        WinterPreregDtos.GuestLookup none = service.lookupGuest(new WinterPreregDtos.GuestLookupRequest("none@b.co", "tok"));
         assertFalse(none.applied());
         assertNull(none.application());
+        assertNull(none.guestKey());
+    }
+
+    private WinterPreregService withKeys(Instant now) {
+        WinterPreregService s = at(now);
+        s.setOptOut(new MailOptOut("test-secret", "https://web.test", Clock.fixed(now, ZoneOffset.UTC)));
+        when(repo.findById(any())).thenAnswer(i -> table.stream().filter(r -> r.getId().equals(i.getArgument(0))).findFirst());
+        return s;
+    }
+
+    @Test
+    void guestLookupGivesAKeyThatTurnsOffMailButKeepsTheApplication() {
+        WinterPrereg row = guestRow("guest@b.co");
+        row.setPurchaseMailOptIn(true);
+        row.setPurchaseMailOptInAt(DURING);
+        WinterPreregService s = withKeys(DURING);
+        WinterPreregDtos.GuestLookup found = s.lookupGuest(new WinterPreregDtos.GuestLookupRequest("guest@b.co", "tok"));
+        assertNotNull(found.guestKey());
+        assertNotNull(found.guestKeyExpiresAt());
+
+        WinterPreregDtos.Mine after = s.guestUpdateMail(new WinterPreregDtos.GuestMailRequest(found.guestKey(), false));
+        assertFalse(after.application().purchaseMailOptIn());
+        assertFalse(row.isPurchaseMailOptIn());
+        assertNull(row.getPurchaseMailOptInAt());
+        assertNull(row.getCanceledAt());
+    }
+
+    @Test
+    void guestKeyCancelsOnlyThatApplicationAndExpiresAfterThirtyMinutes() {
+        WinterPrereg row = guestRow("guest@b.co");
+        WinterPreregService s = withKeys(DURING);
+        String key = s.lookupGuest(new WinterPreregDtos.GuestLookupRequest("guest@b.co", "tok")).guestKey();
+
+        WinterPreregService late = withKeys(DURING.plusSeconds(31 * 60));
+        assertEquals(ErrorCode.VALIDATION_FAILED, assertThrows(ApiException.class,
+                () -> late.guestCancel(new WinterPreregDtos.GuestKeyRequest(key))).code());
+        assertNull(row.getCanceledAt());
+
+        s.guestCancel(new WinterPreregDtos.GuestKeyRequest(key));
+        assertNotNull(row.getCanceledAt());
+        s.guestCancel(new WinterPreregDtos.GuestKeyRequest(key)); // 두 번 눌러도 조용히 끝난다.
+        assertEquals(ErrorCode.NOT_FOUND, assertThrows(ApiException.class,
+                () -> s.guestUpdateMail(new WinterPreregDtos.GuestMailRequest(key, false))).code());
+    }
+
+    @Test
+    void guestEndpointsRejectForgedOrOtherPurposeKeys() {
+        WinterPrereg row = guestRow("guest@b.co");
+        WinterPreregService s = withKeys(DURING);
+        MailOptOut other = new MailOptOut("other-secret", "https://web.test", Clock.fixed(DURING, ZoneOffset.UTC));
+        String forged = other.sign(MailOptOut.Purpose.GUEST_PREREG, row.getId());
+        String mailLink = new MailOptOut("test-secret", "https://web.test", Clock.fixed(DURING, ZoneOffset.UTC))
+                .sign(MailOptOut.Purpose.PREREG_MAIL, row.getId());
+        for (String bad : new String[] {forged, mailLink, "garbage", null}) {
+            assertThrows(ApiException.class, () -> s.guestCancel(new WinterPreregDtos.GuestKeyRequest(bad)));
+        }
+        assertNull(row.getCanceledAt());
+    }
+
+    @Test
+    void mailLinkTurnsOffOnlyTheMailAndIsIdempotent() {
+        WinterPrereg row = guestRow("guest@b.co");
+        row.setPurchaseMailOptIn(true);
+        WinterPreregService s = withKeys(DURING);
+        assertTrue(s.turnOffMailFromLink(row.getId()));
+        assertTrue(s.turnOffMailFromLink(row.getId()));
+        assertFalse(row.isPurchaseMailOptIn());
+        assertNull(row.getCanceledAt());
+        assertFalse(s.turnOffMailFromLink(UUID.randomUUID()));
     }
 
     @Test

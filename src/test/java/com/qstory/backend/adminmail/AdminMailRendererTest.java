@@ -49,7 +49,7 @@ class AdminMailRendererTest {
         assertThat(mail.subject()).isEqualTo("(광고) 모험대 구매가 열렸어요");
         assertThat(mail.text()).startsWith("회원님 안녕하세요").contains("사전 신청 때 구매 안내 받기(광고성 정보 수신)")
                 .doesNotContain("마케팅 알림").doesNotContain("서비스 안내 메일");
-        assertThat(mail.html()).contains("수신 거부를 알려 주세요");
+        assertThat(mail.html()).contains("수신 거부 링크를 누르거나").contains("사전 신청과 할인은 그대로예요");
     }
     @Test
     void prereg_open_mail_is_ad_with_marketing_footer() {

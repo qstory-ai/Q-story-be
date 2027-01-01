@@ -106,7 +106,7 @@ public enum SystemMail {
             List.of(new Token("가격", "사전 신청자 구매가. 고른 상품에 따라 달라요", false, "19,900원"),
                     new Token("상품", "고른 상품. '기본형' 또는 '프리미엄'", false, "기본형"),
                     new Token("링크", "할인가로 구매하는 주소", false, "https://demo.qstory.ai.kr/winter/order"),
-                    new Token("수신거부", "구매 안내 메일을 끄는 주소(사전 신청 내역)", false, "https://demo.qstory.ai.kr/winter?view=me")));
+                    new Token("수신거부", "구매 안내 메일을 끄는 주소. 받는 분마다 로그인 없이 바로 꺼지는 링크가 들어가요", false, "https://demo.qstory.ai.kr/winter?view=me")));
 
     /** 자리표시 하나. name은 중괄호 없이 쓴다. sample은 관리자 미리보기·시험 메일에 넣는 값이다. */
     public record Token(String name, String description, boolean required, String sample) {

@@ -51,6 +51,26 @@ class AdminMailServiceTest {
             new AdminMailRepository.Recipient("가", "a@example.com"), new AdminMailRepository.Recipient("나", "b@example.com"));
 
     @Test
+    void adMailsGetAPersonalOptOutLineAndServiceMailsDoNot() {
+        AdminMailService s = at(BEFORE, "team@example.com");
+        com.qstory.backend.mailoptout.MailOptOut optOut = new com.qstory.backend.mailoptout.MailOptOut("secret",
+                "https://web.example", Clock.fixed(BEFORE, ZoneOffset.UTC));
+        s.setOptOut(optOut);
+        UUID user = UUID.randomUUID();
+        var r = new AdminMailRepository.Recipient("가", "a@example.com", user);
+        String url = s.unsubscribeUrl(MailAudience.MARKETING, r);
+        org.assertj.core.api.Assertions.assertThat(url).startsWith("https://web.example/mail/unsubscribe?t=");
+        org.assertj.core.api.Assertions.assertThat(optOut.verify(url.substring(url.indexOf("t=") + 2),
+                com.qstory.backend.mailoptout.MailOptOut.Purpose.MARKETING)).contains(user);
+        org.assertj.core.api.Assertions.assertThat(s.unsubscribeUrl(MailAudience.ALL, r)).isNull();
+        var mail = AdminMailRenderer.render(MailAudience.MARKETING, "제목", "본문", "가", false, url);
+        org.assertj.core.api.Assertions.assertThat(mail.text()).contains("수신 거부: " + url);
+        org.assertj.core.api.Assertions.assertThat(mail.html()).contains("href=\"" + url + "\"");
+        org.assertj.core.api.Assertions.assertThat(AdminMailRenderer.render(MailAudience.ALL, "제목", "본문", "가", false, url).text())
+                .doesNotContain("수신 거부:");
+    }
+
+    @Test
     void nonManagerCannotSeeAudience() {
         when(access.requireManager()).thenThrow(ApiException.contractError(ErrorCode.FORBIDDEN, "no", 403));
         assertThatThrownBy(service::audience).isInstanceOf(ApiException.class);

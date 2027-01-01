@@ -40,4 +40,17 @@ public final class WinterPreregDtos {
     public record SubmitResult(boolean created, Application application) {}
 
     public record Mine(boolean applied, Application application) {}
+
+    /**
+     * 비회원 조회 결과. guestKey는 찾은 신청에만 쓰는 30분짜리 열쇠다(신청이 없거나 서버에 서명 키가 없으면 null).
+     * 이 열쇠로 POST /guest/mail, /guest/cancel을 부른다.
+     */
+    public record GuestLookup(boolean applied, Application application, String guestKey,
+                              @JsonFormat(shape = JsonFormat.Shape.STRING) OffsetDateTime guestKeyExpiresAt) {}
+
+    /** 비회원 구매 안내 메일 끄기·켜기. */
+    public record GuestMailRequest(String guestKey, Boolean purchaseMailOptIn) {}
+
+    /** 비회원 신청 취소. */
+    public record GuestKeyRequest(String guestKey) {}
 }
