@@ -74,6 +74,20 @@ class NotificationSettingsServiceTest {
     }
 
     @Test
+    void mailLinkTurnsMarketingOffAndRecordsTheWithdrawalOnce() {
+        when(users.findById(userId)).thenReturn(Optional.of(AppUser.builder().id(userId).role(Role.PARENT).build()));
+        NotificationSettings row = existing(true);
+        assertTrue(service.turnOffMarketingFromLink(userId));
+        assertTrue(service.turnOffMarketingFromLink(userId));
+        org.junit.jupiter.api.Assertions.assertFalse(row.isMarketingEnabled());
+        verify(consents, org.mockito.Mockito.times(1)).recordMarketingChange(userId, false, "MAIL_LINK");
+
+        UUID gone = UUID.randomUUID();
+        when(users.findById(gone)).thenReturn(Optional.empty());
+        org.junit.jupiter.api.Assertions.assertFalse(service.turnOffMarketingFromLink(gone));
+    }
+
+    @Test
     void unknownSourceIsRejected() {
         existing(false);
         ApiException e = assertThrows(ApiException.class,

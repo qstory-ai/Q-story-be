@@ -17,10 +17,19 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class AdminMailRepository {
 
-    public record Recipient(String name, String email) {}
+    /** ref는 수신 거부 링크에 넣는 id다. 회원 메일은 계정 id, 사전신청 구매 안내는 신청 id. 모르면 null. */
+    public record Recipient(String name, String email, UUID ref) {
+        public Recipient(String name, String email) {
+            this(name, email, null);
+        }
+    }
 
     /** 1월 4일 할인 구매 안내(SystemMail.WINTER_PURCHASE_GUIDE) 받는 사람. product는 신청 때 고른 상품(BASIC, PREMIUM, UNDECIDED, null). */
-    public record PreregRecipient(String email, String product) {}
+    public record PreregRecipient(UUID id, String email, String product) {
+        public PreregRecipient(String email, String product) {
+            this(null, email, product);
+        }
+    }
     public record Template(String subject, String body, boolean enabled, String imageType, byte[] image, Instant updatedAt,
                            String content) {}
     /** 가입 안내 메일 받는 사람. marketing은 받는 지금 마케팅 수신이 켜져 있고 동의 기록도 있는지(MARKETING_ONLY와 같은 기준). */
@@ -32,8 +41,8 @@ public class AdminMailRepository {
     public record SavedTemplate(UUID id, String name, String audience, String subject, String body, Instant updatedAt) {}
 
     private static final String RECIPIENTS = """
-            select distinct on (lower(t.email)) t.name, t.email from (
-                select u.display_name as name,
+            select distinct on (lower(t.email)) t.id, t.name, t.email from (
+                select u.id, u.display_name as name,
                        coalesce(nullif(trim(u.email), ''), case when u.login_id like '%%@%%' then u.login_id end) as email
                 from public.app_user u
                 left join public.notification_settings ns on ns.user_id = u.id
@@ -74,7 +83,7 @@ public class AdminMailRepository {
      * {이름}이 "회원"으로 바뀐다. QA 계정과 탈퇴 계정에 붙은 신청, 이미 모험대 이용권을 산(결제 대기 포함) 이메일은 뺀다.
      */
     private static final String WINTER_PREREG_PURCHASE = """
-            select distinct on (p.email) u.display_name as name, p.email, p.product
+            select distinct on (p.email) p.id, u.display_name as name, p.email, p.product
             from public.winter_prereg p
             left join public.app_user u on u.id = p.user_id
             where p.event_code = ?
@@ -91,13 +100,15 @@ public class AdminMailRepository {
 
     /** 사전신청 구매 안내 받는 사람과 고른 상품. 걸러 내는 조건은 WINTER_PREREG_PURCHASE 받는 사람과 같다. */
     public List<PreregRecipient> winterPreregPurchaseRecipients() {
-        return jdbc.query(WINTER_PREREG_PURCHASE, (rs, i) -> new PreregRecipient(rs.getString("email"), rs.getString("product")),
+        return jdbc.query(WINTER_PREREG_PURCHASE, (rs, i) -> new PreregRecipient(rs.getObject("id", UUID.class),
+                        rs.getString("email"), rs.getString("product")),
                 com.qstory.backend.winterprereg.WinterPreregService.EVENT_CODE);
     }
 
     public List<Recipient> recipients(MailAudience audience) {
         if (audience == MailAudience.WINTER_PREREG_PURCHASE) {
-            return jdbc.query(WINTER_PREREG_PURCHASE, (rs, i) -> new Recipient(rs.getString("name"), rs.getString("email")),
+            return jdbc.query(WINTER_PREREG_PURCHASE, (rs, i) -> new Recipient(rs.getString("name"), rs.getString("email"),
+                            rs.getObject("id", UUID.class)),
                     com.qstory.backend.winterprereg.WinterPreregService.EVENT_CODE);
         }
         String filter = switch (audience) {
@@ -107,7 +118,7 @@ public class AdminMailRepository {
             default -> "";
         };
         String sql = RECIPIENTS.formatted(filter);
-        return jdbc.query(sql, (rs, i) -> new Recipient(rs.getString("name"), rs.getString("email")));
+        return jdbc.query(sql, (rs, i) -> new Recipient(rs.getString("name"), rs.getString("email"), rs.getObject("id", UUID.class)));
     }
 
     public Optional<Template> template(String key) {

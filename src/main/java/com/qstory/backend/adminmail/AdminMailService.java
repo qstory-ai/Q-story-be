@@ -6,6 +6,7 @@ import com.qstory.backend.common.error.ApiException;
 import com.qstory.backend.common.error.ErrorCode;
 import com.qstory.backend.identity.entity.AppUser;
 import com.qstory.backend.identity.service.QaAccessService;
+import com.qstory.backend.mailoptout.MailOptOut;
 import java.awt.image.BufferedImage;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -94,6 +95,8 @@ public class AdminMailService {
     private final ObjectMapper json;
     private final String teamAddress;
     private final Clock clock;
+    /** 광고 메일마다 넣는 수신 거부 링크. 없으면(테스트) 링크 줄을 붙이지 않는다. */
+    private MailOptOut optOut;
 
     @Autowired
     public AdminMailService(QaAccessService access, AdminMailRepository repository, MailEventRepository events,
@@ -215,6 +218,21 @@ public class AdminMailService {
         log.info("admin-mail.campaign-done id={} sent={} failed={}", id, sent, failed);
     }
 
+    @Autowired(required = false)
+    void setOptOut(MailOptOut optOut) {
+        this.optOut = optOut;
+    }
+
+    /** 받는 사람 한 명의 수신 거부 주소. 마케팅 메일은 계정, 사전신청 구매 안내는 신청에 묶인다. 서비스 안내 메일은 null. */
+    String unsubscribeUrl(MailAudience audience, AdminMailRepository.Recipient r) {
+        if (optOut == null || r.ref() == null) return null;
+        return switch (audience) {
+            case MARKETING, MARKETING_NOT_PREREG -> optOut.unsubscribeUrl(MailOptOut.Purpose.MARKETING, r.ref());
+            case WINTER_PREREG_PURCHASE -> optOut.unsubscribeUrl(MailOptOut.Purpose.PREREG_MAIL, r.ref());
+            case ALL -> null;
+        };
+    }
+
     void sendAll(UUID id, MailAudience audience, String subject, String body, AdminMailSender.Image image,
             Map<String, AdminMailSender.Image> photoFiles, List<AdminMailRepository.Recipient> recipients) {
         Map<String, AdminMailSender.Image> inline = campaignInline(image, photoFiles);
@@ -222,7 +240,8 @@ public class AdminMailService {
         int failed = 0;
         for (AdminMailRepository.Recipient r : recipients) {
             try {
-                sender.send(r.email(), AdminMailRenderer.render(audience, subject, body, r.name(), image != null), inline, null);
+                sender.send(r.email(), AdminMailRenderer.render(audience, subject, body, r.name(), image != null,
+                        unsubscribeUrl(audience, r)), inline, null);
                 sent++;
             } catch (Exception e) {
                 failed++;
