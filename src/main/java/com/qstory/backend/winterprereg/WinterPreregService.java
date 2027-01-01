@@ -8,6 +8,7 @@ import com.qstory.backend.identity.repository.AppUserRepository;
 import com.qstory.backend.identity.service.EmailVerificationMailer;
 import com.qstory.backend.identity.service.EmailVerificationService;
 import com.qstory.backend.identity.util.AuthValidator;
+import com.qstory.backend.mailoptout.MailOptOut;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -66,6 +67,8 @@ public class WinterPreregService {
     private final Instant opensAt;
     private final Instant closesAt;
     private final Clock clock;
+    /** 비회원 조회 뒤 취소·메일 끄기에 쓰는 열쇠. 없으면(테스트) 조회가 열쇠를 주지 않는다. */
+    private MailOptOut optOut;
 
     @Autowired
     public WinterPreregService(WinterPreregRepository repository, AppUserRepository users,
@@ -89,6 +92,11 @@ public class WinterPreregService {
         this.opensAt = OffsetDateTime.parse(opensAt.trim()).toInstant();
         this.closesAt = OffsetDateTime.parse(closesAt.trim()).toInstant();
         this.clock = clock;
+    }
+
+    @Autowired(required = false)
+    void setOptOut(MailOptOut optOut) {
+        this.optOut = optOut;
     }
 
     public WinterPreregDtos.Status status() {
@@ -160,7 +168,7 @@ public class WinterPreregService {
      * 비회원 신청 내역 찾기(피그마 PRE-15). 인증 코드로 받은 토큰을 먼저 쓰고, 그 이메일의 신청을 돌려준다.
      * 인증하지 않으면 신청이 있는지조차 알려 주지 않는다. 신청 기간이 끝나도 조회할 수 있다.
      */
-    public WinterPreregDtos.Mine lookupGuest(WinterPreregDtos.GuestLookupRequest request) {
+    public WinterPreregDtos.GuestLookup lookupGuest(WinterPreregDtos.GuestLookupRequest request) {
         WinterPreregDtos.GuestLookupRequest in = request == null
                 ? new WinterPreregDtos.GuestLookupRequest(null, null) : request;
         if (!AuthValidator.isValidEmail(in.email())) {
@@ -170,7 +178,83 @@ public class WinterPreregService {
         verification.consumeStrict(email, in.verificationToken());
         WinterPrereg row = repository.findFirstByEventCodeAndEmailAndCanceledAtIsNull(EVENT_CODE, email).orElse(null);
         log.info("winter-prereg.guest-lookup found={}", row != null);
-        return new WinterPreregDtos.Mine(row != null, row == null ? null : view(row));
+        // 찾은 신청에만 쓰는 30분짜리 열쇠. 이 열쇠로 그 신청을 취소하거나 구매 안내 메일을 끌 수 있다.
+        String key = row == null || optOut == null ? null : optOut.sign(MailOptOut.Purpose.GUEST_PREREG, row.getId());
+        return new WinterPreregDtos.GuestLookup(row != null, row == null ? null : view(row), key,
+                key == null ? null : kst(clock.instant().plus(MailOptOut.Purpose.GUEST_PREREG.ttl())));
+    }
+
+    /**
+     * 비회원이 조회 뒤 받은 열쇠로 구매 안내 메일을 끄거나 다시 켠다(2027-01-01). 신청과 할인 자격은 그대로다.
+     * 열쇠가 틀리거나 30분이 지났으면 400이다. 그 사이 신청이 취소됐으면 404다.
+     */
+    public WinterPreregDtos.Mine guestUpdateMail(WinterPreregDtos.GuestMailRequest request) {
+        if (request == null || request.purchaseMailOptIn() == null) {
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "purchaseMailOptIn 값을 보내 주세요.");
+        }
+        UUID id = requireGuestKey(request.guestKey());
+        boolean optIn = request.purchaseMailOptIn();
+        Instant now = clock.instant();
+        WinterPrereg row = tx.execute(status -> {
+            WinterPrereg found = activeById(id);
+            if (found != null) changeMail(found, optIn, now, "guest");
+            return found;
+        });
+        if (row == null) {
+            throw ApiException.contractError(ErrorCode.NOT_FOUND, "사전 신청 내역이 없어요.", 404);
+        }
+        return new WinterPreregDtos.Mine(true, view(row));
+    }
+
+    /** 비회원이 조회 뒤 받은 열쇠로 그 신청을 취소한다. 이미 취소됐어도 조용히 끝난다. 열쇠가 틀리면 400이다. */
+    public void guestCancel(WinterPreregDtos.GuestKeyRequest request) {
+        UUID id = requireGuestKey(request == null ? null : request.guestKey());
+        Instant now = clock.instant();
+        tx.executeWithoutResult(status -> {
+            WinterPrereg found = activeById(id);
+            if (found == null) return;
+            found.setCanceledAt(now);
+            repository.save(found);
+            log.info("winter-prereg.canceled id={} by=guest", found.getId());
+        });
+    }
+
+    /**
+     * 메일 맨 아래 수신 거부 링크(MailOptOut.Purpose.PREREG_MAIL)에서 부른다. 그 신청의 구매 안내 메일만 끈다.
+     * 신청과 할인 자격은 그대로다. 취소했거나 없는 신청이면 false(더 보낼 메일이 없다).
+     */
+    public boolean turnOffMailFromLink(UUID id) {
+        Instant now = clock.instant();
+        Boolean done = tx.execute(status -> {
+            WinterPrereg found = activeById(id);
+            if (found == null) return false;
+            changeMail(found, false, now, "mail-link");
+            return true;
+        });
+        return Boolean.TRUE.equals(done);
+    }
+
+    private UUID requireGuestKey(String key) {
+        if (optOut == null) {
+            throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "확인 시간이 지났어요. 이메일 인증을 다시 해 주세요.");
+        }
+        return optOut.verify(key, MailOptOut.Purpose.GUEST_PREREG).orElseThrow(() -> ApiException.contractError(
+                ErrorCode.VALIDATION_FAILED, "확인 시간이 지났어요. 이메일 인증을 다시 해 주세요."));
+    }
+
+    private WinterPrereg activeById(UUID id) {
+        return repository.findById(id)
+                .filter(row -> row.getCanceledAt() == null && EVENT_CODE.equals(row.getEventCode()))
+                .orElse(null);
+    }
+
+    /** 구매 안내 메일 수신을 바꾼다. 켠 시각이 동의 기록이고, 끄면 동의를 거둔 것이니 비운다. */
+    private void changeMail(WinterPrereg row, boolean optIn, Instant now, String by) {
+        if (row.isPurchaseMailOptIn() == optIn) return;
+        row.setPurchaseMailOptIn(optIn);
+        row.setPurchaseMailOptInAt(optIn ? now : null);
+        repository.save(row);
+        log.info("winter-prereg.mail-changed id={} optIn={} by={}", row.getId(), optIn, by);
     }
 
     /**
@@ -193,13 +277,7 @@ public class WinterPreregService {
             WinterPrereg found = findActive(userId, email).orElse(null);
             if (found == null) return null;
             linkIfGuest(found, userId);
-            if (found.isPurchaseMailOptIn() != optIn) {
-                found.setPurchaseMailOptIn(optIn);
-                // 켠 시각이 동의 기록이다. 끄면 동의를 거둔 것이니 비운다.
-                found.setPurchaseMailOptInAt(optIn ? now : null);
-                repository.save(found);
-                log.info("winter-prereg.mail-changed id={} optIn={}", found.getId(), optIn);
-            }
+            changeMail(found, optIn, now, "member");
             return found;
         });
         if (row == null) {

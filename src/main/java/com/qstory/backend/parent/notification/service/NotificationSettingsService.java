@@ -12,6 +12,7 @@ import com.qstory.backend.parent.notification.entity.NotificationSettings;
 import com.qstory.backend.parent.notification.repository.NotificationSettingsRepository;
 import java.time.Instant;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -43,6 +44,29 @@ public class NotificationSettingsService {
                 .map(NotificationSettingsResponse::of)
                 .orElseGet(NotificationSettingsResponse::defaults);
     }
+
+    /**
+     * 홍보 메일 맨 아래 수신 거부 링크(MailOptOut.Purpose.MARKETING)에서 부른다. 로그인 없이 그 계정의 마케팅 수신을 끄고
+     * 철회 이력(user_consent MARKETING, agreed=false, source=MAIL_LINK)을 한 줄 남긴다. 관리자 홍보 메일은 설정이 켜져 있어야
+     * 보내므로(AdminMailRepository.MARKETING_ONLY) 다음 메일부터 빠진다. 없거나 탈퇴한 계정이면 false다.
+     */
+    @Transactional
+    public boolean turnOffMarketingFromLink(UUID userId) {
+        AppUser user = userRepository.findById(userId).filter(u -> u.getDeletedAt() == null).orElse(null);
+        if (user == null) return false;
+        NotificationSettings settings = repository.findById(userId).orElse(null);
+        if (settings == null) return true; // 행이 없으면 기본값(꺼짐)이라 이미 받지 않는다.
+        if (settings.isMarketingEnabled()) {
+            settings.setMarketingEnabled(false);
+            settings.setUpdatedAt(Instant.now());
+            repository.save(settings);
+            consentService.recordMarketingChange(userId, false, MAIL_LINK_SOURCE);
+        }
+        return true;
+    }
+
+    /** 메일 수신 거부 링크로 끈 기록의 출처. */
+    static final String MAIL_LINK_SOURCE = "MAIL_LINK";
 
     /**
      * 마케팅 수신 값이 바뀌면 동의 이력(user_consent MARKETING)도 한 줄 남긴다. 관리자 홍보 메일은 설정과 동의 기록이

@@ -18,11 +18,11 @@ public final class AdminMailRenderer {
     static final String SENDER_LINE = "큐스토리 | qstoryai@gmail.com";
     static final String MARKETING_FOOTER =
             "이 메일은 큐스토리 새 동화·이벤트 소식 받기(광고성 정보 수신)에 동의하신 분께 보내드렸어요.\n"
-                    + "더 받고 싶지 않으시면 큐스토리 마이페이지 > 알림 설정에서 마케팅 알림을 꺼 주세요.";
+                    + "더 받고 싶지 않으시면 수신 거부 링크를 누르거나 큐스토리 마이페이지 > 알림 설정에서 마케팅 알림을 꺼 주세요.";
     static final String SERVICE_FOOTER = "이 메일은 큐스토리 회원께 보내드리는 서비스 안내 메일이에요.";
     static final String WINTER_PREREG_FOOTER =
             "이 메일은 겨울방학 그림책 모험대 사전 신청 때 구매 안내 받기(광고성 정보 수신)를 고르신 분께 보내드렸어요.\n"
-                    + "더 받고 싶지 않으시면 사전 신청 내역에서 구매 안내 메일을 끄거나 qstoryai@gmail.com으로 수신 거부를 알려 주세요.";
+                    + "더 받고 싶지 않으시면 수신 거부 링크를 누르거나 qstoryai@gmail.com으로 알려 주세요. 사전 신청과 할인은 그대로예요.";
 
     private static final Pattern URL = Pattern.compile("https?://[^\\s<>\"']+");
 
@@ -31,11 +31,19 @@ public final class AdminMailRenderer {
     private AdminMailRenderer() {}
 
     public static Rendered render(MailAudience audience, String subject, String body, String name, boolean withImage) {
+        return render(audience, subject, body, name, withImage, null);
+    }
+
+    /** unsubscribeUrl이 있으면 광고 메일 꼬리말에 "수신 거부: 주소" 줄을 붙인다(받는 사람마다 다른 서명 링크). */
+    public static Rendered render(MailAudience audience, String subject, String body, String name, boolean withImage,
+            String unsubscribeUrl) {
         String who = name == null || name.isBlank() ? "회원" : name.trim();
         String finalSubject = subject.trim().replace(NAME_TOKEN, who);
         if (isAd(audience) && !finalSubject.startsWith("(광고)")) finalSubject = AD_PREFIX + finalSubject;
         String finalBody = body.replace("\r\n", "\n").replace(NAME_TOKEN, who).strip();
-        String footer = footer(audience) + "\n" + SENDER_LINE;
+        String optOut = isAd(audience) && unsubscribeUrl != null && !unsubscribeUrl.isBlank()
+                ? "\n수신 거부: " + unsubscribeUrl.trim() : "";
+        String footer = footer(audience) + optOut + "\n" + SENDER_LINE;
         String text = MailHtml.withoutPhotos(finalBody) + "\n\n----\n" + footer + "\n";
         StringBuilder html = new StringBuilder()
                 .append("<!doctype html><html><body style=\"margin:0;padding:0;background:#f6f4ef\">")

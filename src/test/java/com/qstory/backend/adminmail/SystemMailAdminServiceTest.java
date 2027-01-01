@@ -172,10 +172,40 @@ class SystemMailAdminServiceTest {
                 mails.capture(), eq(3), eq(manager.getId()));
         var list = mails.getValue();
         assertThat(list).extracting(AdminMailService.Prepared::email).containsExactly("a@x.com", "b@x.com", "c@x.com");
-        assertThat(list.get(0).mail()).isSameAs(list.get(2).mail());
+        assertThat(list.get(0).mail()).isEqualTo(list.get(2).mail());
+        assertThat(list.get(0).mail().html()).contains("https://web.example/winter?view=me")
+                .doesNotContain(SystemMailAdminService.OPT_OUT_PLACEHOLDER);
         assertThat(list.get(0).mail().html()).contains("19,900원").contains("https://web.example/winter/order");
         assertThat(list.get(1).mail().html()).contains("49,900원");
         assertThat(list.get(0).inline()).containsKey("system-purchase-guide-header");
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void sendGuidePutsASignedOptOutLinkPerRecipient() {
+        java.time.Clock clock = java.time.Clock.fixed(java.time.Instant.parse("2027-01-04T00:00:00Z"), java.time.ZoneOffset.UTC);
+        com.qstory.backend.mailoptout.MailOptOut optOut =
+                new com.qstory.backend.mailoptout.MailOptOut("secret", "https://web.example", clock);
+        service.setOptOut(optOut);
+        UUID a = UUID.randomUUID();
+        UUID b = UUID.randomUUID();
+        when(repository.winterPreregPurchaseRecipients()).thenReturn(java.util.List.of(
+                new AdminMailRepository.PreregRecipient(a, "a@x.com", "BASIC"),
+                new AdminMailRepository.PreregRecipient(b, "b@x.com", "BASIC")));
+        service.sendGuide(SystemMail.WINTER_PURCHASE_GUIDE.key(), 2);
+        ArgumentCaptor<java.util.List<AdminMailService.Prepared>> mails = ArgumentCaptor.forClass(java.util.List.class);
+        verify(campaigns).startPrepared(eq(MailAudience.WINTER_PREREG_PURCHASE), startsWith("(광고) "), anyString(),
+                mails.capture(), eq(2), eq(manager.getId()));
+        var list = mails.getValue();
+        for (int i = 0; i < 2; i++) {
+            var mail = list.get(i).mail();
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("https://web\\.example/mail/unsubscribe\\?t=([A-Za-z0-9_.-]+)")
+                    .matcher(mail.html());
+            assertThat(m.find()).isTrue();
+            assertThat(optOut.verify(m.group(1), com.qstory.backend.mailoptout.MailOptOut.Purpose.PREREG_MAIL))
+                    .contains(i == 0 ? a : b);
+            assertThat(mail.text()).contains(m.group()).doesNotContain(SystemMailAdminService.OPT_OUT_PLACEHOLDER);
+        }
     }
 
     @Test
