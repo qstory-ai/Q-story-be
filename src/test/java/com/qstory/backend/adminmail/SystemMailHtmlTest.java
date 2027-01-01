@@ -128,11 +128,11 @@ class SystemMailHtmlTest {
     void purchaseGuideFollowsTheChosenProduct() {
         SystemMail k = SystemMail.WINTER_PURCHASE_GUIDE;
         Map<String, String> v = new java.util.HashMap<>(k.samples());
-        v.put("링크", "https://q.test/winter/order");
+        v.put("링크", "https://q.test/winter?step=buy");
         v.put("수신거부", "https://q.test/winter?view=me");
         SystemMailHtml.Rendered basic = SystemMailHtml.render(k, SystemMailSlots.defaults(k), v, "BASIC", true);
         assertThat(basic.html()).contains("4주 기본형").contains("19,900원").contains("일반 구매가 24,900원에서 5,000원 할인")
-                .contains("href=\"https://q.test/winter/order\"").contains("href=\"https://q.test/winter?view=me\"")
+                .contains("href=\"https://q.test/winter?step=buy\"").contains("href=\"https://q.test/winter?view=me\"")
                 .contains("STEP").contains("모험 1·2·3 활동").doesNotContain("맞춤 PDF").doesNotContain(AdminMailRenderer.SENDER_LINE)
                 .doesNotContainPattern("\\{[^{}\\s]{1,10}}");
         assertThat(basic.inline()).containsKeys("system-purchase-guide-header", "system-purchase-guide-village",

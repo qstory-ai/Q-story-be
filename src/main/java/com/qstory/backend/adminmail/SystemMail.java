@@ -78,7 +78,7 @@ public enum SystemMail {
                     new Token("금액", "입금할 금액", true, "19,900원"),
                     new Token("계좌", "은행, 계좌번호, 예금주", true, "큐스토리은행 000-0000-0000 (주)큐스토리"),
                     new Token("기한", "입금 기한", false, "1월 5일 오후 2시"),
-                    new Token("링크", "주문 내역을 보는 주소", false, "https://demo.qstory.ai.kr/winter/order"))),
+                    new Token("링크", "주문 내역을 보는 주소", false, "https://demo.qstory.ai.kr/winter?step=buy"))),
 
     WINTER_ORDER_PAID("system-winter-order-paid", "모험대 이용권 열림",
             "관리자가 겨울방학 모험대 입금을 확인하면 보내요. 구매 내역 안내예요.",
@@ -96,7 +96,7 @@ public enum SystemMail {
                     new Token("수일", "첫 주 수요일 날짜", false, "1월 6일"),
                     new Token("금일", "첫 주 금요일 날짜", false, "1월 8일"),
                     new Token("토일", "첫 주 토요일(리포트) 날짜", false, "1월 9일"),
-                    new Token("링크", "구매 내역을 보는 주소", false, "https://demo.qstory.ai.kr/winter/order"))),
+                    new Token("링크", "구매 내역을 보는 주소", false, "https://demo.qstory.ai.kr/winter?step=buy"))),
 
     WINTER_PURCHASE_GUIDE("system-winter-purchase-guide", "1월 4일 할인 구매 안내",
             "사전 신청 때 구매 안내 메일 받기(광고성 정보 수신)를 고른 분께 1월 4일 오전 9시에 자동으로 보내요(운영 서버). "
@@ -105,7 +105,7 @@ public enum SystemMail {
             null, // 칸으로 만든다(SystemMailSlots)
             List.of(new Token("가격", "사전 신청자 구매가. 고른 상품에 따라 달라요", false, "19,900원"),
                     new Token("상품", "고른 상품. '기본형' 또는 '프리미엄'", false, "기본형"),
-                    new Token("링크", "할인가로 구매하는 주소", false, "https://demo.qstory.ai.kr/winter/order"),
+                    new Token("링크", "할인가로 구매하는 주소", false, "https://demo.qstory.ai.kr/winter?step=buy"),
                     new Token("수신거부", "구매 안내 메일을 끄는 주소. 받는 분마다 로그인 없이 바로 꺼지는 링크가 들어가요", false, "https://demo.qstory.ai.kr/winter?view=me")));
 
     /** 자리표시 하나. name은 중괄호 없이 쓴다. sample은 관리자 미리보기·시험 메일에 넣는 값이다. */
