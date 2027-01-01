@@ -111,7 +111,9 @@ public enum ErrorCode {
     /** 이미 이용권이 있어 다시 주문할 수 없다(189, ERR-02). */
     WINTER_ORDER_EXISTS(409),
     /** 주문이 지금 상태에서는 할 수 없는 요청이다(189). 다른 관리자가 먼저 바꿨거나 이미 끝난 주문이다. */
-    WINTER_ORDER_STATE(409);
+    WINTER_ORDER_STATE(409),
+    /** 모험 3 작품 그림을 이번 주 상한만큼 다 만들었다. 글도 새로 만들지 않고 앞서 전달한 작품을 그대로 둔다. */
+    ADVENTURE_IMAGE_LIMIT(429);
 
     private final int defaultStatus;
 
