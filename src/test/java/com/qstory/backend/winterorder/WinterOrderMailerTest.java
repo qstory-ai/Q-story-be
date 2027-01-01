@@ -21,7 +21,7 @@ class WinterOrderMailerTest {
         o.setAmount(amount);
         o.setAccountEmail("p@a.co");
         o.setAccessStartsOn(LocalDate.of(2027, 1, 4));
-        o.setAccessEndsOn(LocalDate.of(2027, 1, 31));
+        o.setAccessEndsOn(LocalDate.of(2027, 2, 3));
         return o;
     }
 
@@ -29,7 +29,7 @@ class WinterOrderMailerTest {
     void paidValuesComeFromTheOrder() {
         assertThat(mailer.paidValues(order("BASIC", 5_000, 19_900)))
                 .containsEntry("주문번호", "W0042").containsEntry("상품", "기본형").containsEntry("계정", "p@a.co")
-                .containsEntry("기간", "2027. 1. 4 – 1. 31").containsEntry("할인", "−5,000원").containsEntry("금액", "19,900원")
+                .containsEntry("기간", "2027. 1. 4 – 2. 3").containsEntry("할인", "−5,000원").containsEntry("금액", "19,900원")
                 .containsEntry("구성", "실물책은 포함되지 않아요.").containsEntry("실물책", "")
                 .containsEntry("월일", "1월 4일").containsEntry("수일", "1월 6일").containsEntry("금일", "1월 8일").containsEntry("토일", "1월 9일")
                 .containsEntry("링크", "https://demo.qstory.ai.kr/winter/order");

@@ -36,8 +36,9 @@ public class WinterAdventureAiController {
 
     @Operation(summary = "Friday work text and picture",
             description = "Body {design[1-3], summer?, question?, draw}. draw=false returns {title, summary} only. draw=true also "
-                    + "returns story, reaction, aftertale and imageJobId (poll /v1/realtime-images/{id}). Up to 2 pictures per "
-                    + "child and week; after that the last finished picture comes back.")
+                    + "returns story, reaction, aftertale and imageJobId (poll /v1/realtime-images/{id}). Up to 5 pictures per "
+                    + "child and week (failed ones do not count); after that draw=true is 429 ADVENTURE_IMAGE_LIMIT and no new "
+                    + "text is written, so the work already sent stays as it was.")
     @PostMapping("/v1/winter-adventure/children/{childId}/weeks/{week}/work")
     public WinterAdventureAiDtos.WorkReply work(@PathVariable UUID childId, @PathVariable int week,
             @RequestBody(required = false) WinterAdventureAiDtos.WorkRequest request) {
