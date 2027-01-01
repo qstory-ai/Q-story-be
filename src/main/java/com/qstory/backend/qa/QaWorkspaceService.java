@@ -56,8 +56,9 @@ public class QaWorkspaceService {
     /**
      * 앱 화면 둘러보기(pages)는 화면이 자주 늘어서 목록 대신 단계 이름 모양만 본다.
      * 무료 체험 흐름(trial)도 같다. 체험 화면이 바뀌면 단계가 함께 바뀌어서다. trial은 storyId 자리에 실제 책 ID가 온다.
+     * 그림책 모험대(adventure)도 같다. 모험 전 화면부터 모험 1·2·3, 리포트까지 단계가 시안에 따라 바뀐다(2027-01-01 지명 요청).
      */
-    private static final Set<String> SHAPE_CHECKED = Set.of("pages", "trial");
+    private static final Set<String> SHAPE_CHECKED = Set.of("pages", "trial", "adventure");
     private static final String PAGE_STEP = "[A-Za-z][A-Za-z0-9]{0,39}";
     private static final Set<String> SCENARIOS = Set.of("normal", "mic-denied", "stt-failed", "reply-delay");
     private final JdbcTemplate jdbc;

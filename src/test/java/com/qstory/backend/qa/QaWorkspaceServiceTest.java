@@ -72,6 +72,8 @@ class QaWorkspaceServiceTest {
     @Test void acceptsTrialFlowStepsOnAnyBook() {
         assertEquals("/admin/qa/HG/trial?step=lastScene", path(new Screen("HG", "헨젤과 그레텔", "trial", "lastScene", "normal", "")));
         assertEquals("/admin/qa/RR/trial?step=saveTrial", path(new Screen("RR", "빨간 모자", "trial", "saveTrial", "normal", "")));
+        assertEquals("/admin/qa/ADVENTURE/adventure?step=advRead", path(new Screen("ADVENTURE", "그림책 모험대", "adventure", "advRead", "normal", "")));
+        assertThrows(ApiException.class, () -> path(new Screen("ADVENTURE", "그림책 모험대", "adventure", "../x", "normal", "")));
         assertThrows(ApiException.class, () -> path(new Screen("HG", "헨젤과 그레텔", "trial", "../x", "normal", "")));
         assertThrows(ApiException.class, () -> path(new Screen("HG", "헨젤과 그레텔", "trial", "start", "mic-denied", "")));
     }
