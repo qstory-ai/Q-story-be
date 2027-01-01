@@ -102,7 +102,7 @@ class SystemMailHtmlTest {
         SystemMail k = SystemMail.WINTER_ORDER_PAID;
         SystemMailHtml.Rendered r = SystemMailHtml.render(k, SystemMailSlots.defaults(k), k.samples(), null, false);
         assertThat(r.html()).contains("cid:system-order-paid-header").contains("W0123").contains("parent@example.com")
-                .contains("2027. 1. 4 – 1. 31").contains("사전 신청 할인").contains("−5,000원").contains("19,900원")
+                .contains("2027. 1. 4 – 2. 3").contains("사전 신청 할인").contains("−5,000원").contains("19,900원")
                 .contains("그림책 모험대 1기 · 4주 기본형").contains("그림책 세계로 출발!").contains("이번 주 모험 돌아보기")
                 .contains(">4</div>").contains("<a href=\"mailto:qstoryai@gmail.com\"").contains("background:#f1f3f4")
                 .doesNotContain("실물 모험책").doesNotContain("구매 내역 보기")

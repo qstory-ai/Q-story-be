@@ -112,7 +112,8 @@ public class WinterAdventureReportService {
                 ? new WinterAdventureReportDtos.NextWeek(week + 1, WinterAdventure.opensOn(first, week + 1, WinterAdventure.Step.READ))
                 : null;
         return new WinterAdventureReportDtos.Report(child.getId(), child.getName(), week, adventure.storyIdOf(week).orElse(null),
-                WinterAdventure.opensOn(first, week, WinterAdventure.Step.READ), opensAt, days, doneCount, insights, nextWeek);
+                WinterAdventure.opensOn(first, week, WinterAdventure.Step.READ), opensAt, days, doneCount, insights, nextWeek,
+                order.getAccessEndsOn() != null ? order.getAccessEndsOn() : WinterAdventure.lastDay(first));
     }
 
     /** 관리자가 정리 글을 넣거나 바꾼다. 빈 값을 넣으면 화면은 다시 "정리하고 있어요"를 보인다. */

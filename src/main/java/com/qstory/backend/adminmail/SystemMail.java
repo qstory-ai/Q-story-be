@@ -87,7 +87,7 @@ public enum SystemMail {
             List.of(new Token("주문번호", "주문번호", false, "W0123"),
                     new Token("상품", "고른 상품. '기본형' 또는 '프리미엄'", false, "기본형"),
                     new Token("계정", "이용권이 열린 계정 이메일", false, "parent@example.com"),
-                    new Token("기간", "이용 기간", false, "2027. 1. 4 – 1. 31"),
+                    new Token("기간", "이용 기간", false, "2027. 1. 4 – 2. 3"),
                     new Token("할인", "사전 신청 할인. 할인이 없으면 빈 글자이고 할인 줄이 빠져요", false, "−5,000원"),
                     new Token("금액", "결제 금액", false, "19,900원"),
                     new Token("실물책", "프리미엄의 실물 모험책(아이 이름 · 1권). 기본형은 빈 글자이고 줄이 빠져요", false, ""),
