@@ -61,6 +61,9 @@ class QaNotionSyncTest {
         Screen account = new Screen("account", null, "account", "login", "normal", "");
         assertEquals("공통 · 웹사이트", QaNotionSync.book(account));
         assertEquals("공통", QaNotionSync.stage(account));
+        Screen adventure = new Screen("ADVENTURE", "그림책 모험대", "adventure", "advTalk", "normal", "/adventure/1/talk");
+        assertEquals("그림책 모험대", QaNotionSync.stage(adventure));
+        assertEquals("그림책 모험대", QaNotionSync.activity(adventure));
         assertNull(QaNotionSync.activity(new Screen("HG", "헨젤과 그레텔", "after", "x", "normal", "")));
     }
 
