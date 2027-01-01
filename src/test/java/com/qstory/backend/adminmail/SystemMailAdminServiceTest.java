@@ -177,7 +177,7 @@ class SystemMailAdminServiceTest {
         assertThat(list.get(0).mail()).isEqualTo(list.get(2).mail());
         assertThat(list.get(0).mail().html()).contains("https://web.example/winter?view=me")
                 .doesNotContain(SystemMailAdminService.OPT_OUT_PLACEHOLDER);
-        assertThat(list.get(0).mail().html()).contains("19,900원").contains("https://web.example/winter/order");
+        assertThat(list.get(0).mail().html()).contains("19,900원").contains("https://web.example/winter?step=buy");
         assertThat(list.get(1).mail().html()).contains("49,900원");
         assertThat(list.get(0).inline()).containsKey("system-purchase-guide-header");
     }
