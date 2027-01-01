@@ -8,5 +8,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface ActivityReportMailRepository extends JpaRepository<ActivityReportMail, UUID> {
     boolean existsByWorkId(UUID workId);
     Optional<ActivityReportMail> findByWorkId(UUID workId);
+    Optional<ActivityReportMail> findByReportKey(String reportKey);
     List<ActivityReportMail> findBySessionId(UUID sessionId);
 }

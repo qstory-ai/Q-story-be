@@ -55,7 +55,7 @@ class SystemMailAdminServiceTest {
         assertThat(reset.html()).isTrue();
         assertThat(reset.slots()).extracting(SystemMailAdminService.SlotItem::name)
                 .containsExactly("preheader", "title", "guide", "button", "validity", "fallback", "notice", "footer");
-        var article = items.stream().filter(i -> i.key().equals(SystemMail.REPORTER_ARTICLE.key())).findFirst().orElseThrow();
+        var article = items.stream().filter(i -> i.key().equals(SystemMail.ACTIVITY_REPORT.key())).findFirst().orElseThrow();
         assertThat(article.html()).isFalse();
         assertThat(article.slots()).isEmpty();
     }
@@ -79,8 +79,10 @@ class SystemMailAdminServiceTest {
         assertThatThrownBy(() -> service.save(SystemMail.PASSWORD_RESET.key(), "재설정", null, Map.of("fallback", "주소 없음")))
                 .isInstanceOf(ApiException.class).hasMessageContaining("{링크}");
 
-        service.save(SystemMail.REPORTER_ARTICLE.key(), "기사", "{기자} 기사", null);
-        verify(repository).saveTemplate(SystemMail.REPORTER_ARTICLE.key(), "기사", "{기자} 기사", true, null, null, manager.getId());
+        assertThatThrownBy(() -> service.save(SystemMail.ACTIVITY_REPORT.key(), "리포트", "{아이} 리포트", null))
+                .isInstanceOf(ApiException.class).hasMessageContaining("{링크}");
+        service.save(SystemMail.ACTIVITY_REPORT.key(), "리포트", "{아이} 리포트 {링크}", null);
+        verify(repository).saveTemplate(SystemMail.ACTIVITY_REPORT.key(), "리포트", "{아이} 리포트 {링크}", true, null, null, manager.getId());
     }
 
     @Test
@@ -99,9 +101,9 @@ class SystemMailAdminServiceTest {
                 .doesNotContain("cid:");
         assertThat(reset.text()).contains("https://demo.qstory.ai.kr/reset-password");
 
-        var text = service.preview(SystemMail.REPORTER_ARTICLE.key(), "기사", "{기자} 기사", null, null);
+        var text = service.preview(SystemMail.ACTIVITY_REPORT.key(), "리포트", "{아이} 리포트 {링크}", null, null);
         assertThat(text.html()).isNull();
-        assertThat(text.text()).contains("서윤 기자 기사");
+        assertThat(text.text()).contains("서윤 어린이 리포트 https://demo.qstory.ai.kr/reports");
     }
 
     @Test
