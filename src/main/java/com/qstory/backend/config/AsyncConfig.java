@@ -81,7 +81,7 @@ public class AsyncConfig {
     }
 
     /**
-     * 꼬마 기자단 기사 PDF 메일 발송 전용 풀(ActivityReportMailService). 활동 마치기 요청이 SMTP 응답을 기다리지 않게 한다.
+     * 독서 리포트 알림 메일 발송 전용 풀(ActivityReportMailService). 활동 마치기 요청이 SMTP 응답을 기다리지 않게 한다.
      * 대기열이 차면 그 메일은 FAILED(queue-full)로 남는다.
      */
     @Bean
@@ -115,7 +115,7 @@ public class AsyncConfig {
     }
 
     /**
-     * 관리자 화면 회원 메일 한 번에 보내기 전용 풀(AdminMailService). 한 통씩 0.1초 간격으로 오래 돌기 때문에 기사 PDF·계정 메일 풀과 나눈다.
+     * 관리자 화면 회원 메일 한 번에 보내기 전용 풀(AdminMailService). 한 통씩 0.1초 간격으로 오래 돌기 때문에 리포트 알림·계정 메일 풀과 나눈다.
      * 한 번에 하나만 돈다(서비스가 보내는 중이면 새로 시작하지 않는다).
      */
     @Bean

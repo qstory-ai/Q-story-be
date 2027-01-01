@@ -19,11 +19,11 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 /**
- * 관리자 화면의 자동 메일 문구 고치기. 가입 인증 코드, 비밀번호 재설정, 꼬마 기자단 기사 도착 메일(SystemMail)을 다룬다.
+ * 관리자 화면의 자동 메일 문구 고치기. 가입 인증 코드, 비밀번호 재설정, 독서 리포트 도착 메일 등(SystemMail)을 다룬다.
  *
  * <p>권한은 가입 안내 메일과 같이 QaAccessService.requireManager()로 막는다. 저장하면 mail_template 표의 해당 키 한 행을 덮어쓰고,
  * 기본으로 되돌리면 그 행을 지운다. 다음에 나가는 메일부터 바로 바뀐다(캐시 없음).
- * 시험 메일은 견본 값(SystemMail.Token.sample)을 채워 관리자 본인이나 팀 메일로만 보낸다. 기사 메일의 PDF는 붙이지 않는다.
+ * 시험 메일은 견본 값(SystemMail.Token.sample)을 채워 관리자 본인이나 팀 메일로만 보낸다.
  * HTML 메일(SystemMailSlots)은 칸별로 고쳐 content 칸에 JSON으로 저장하고, 미리보기와 시험 메일도 HTML로 만든다.
  * 미리보기·시험 메일은 고른 상품(product: BASIC·PREMIUM, 없으면 상품 미선택)으로 그린다.
  *

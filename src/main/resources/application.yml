@@ -51,7 +51,7 @@ spring:
     # 변수 시작으로 읽어 부팅이 멈췄다. 마이그레이션에서 Flyway 변수는 쓰지 않는다.
     placeholder-replacement: false
     baseline-version: 0
-  # 꼬마 기자단 기사 PDF를 보호자에게 보내는 SMTP. SMTP_HOST가 비어 있으면 보내지 않고 activity_report_mail에
+  # 자동 메일 SMTP(독서 리포트 알림, 가입 인증 등). SMTP_HOST가 비어 있으면 보내지 않고 activity_report_mail에
   # SKIPPED(mail-disabled)로만 남긴다. 보내는 주소는 REPORT_MAIL_FROM, 없으면 SMTP_USERNAME을 쓴다.
   mail:
     host: ${SMTP_HOST:}

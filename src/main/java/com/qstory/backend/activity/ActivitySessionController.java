@@ -23,7 +23,8 @@ import org.springframework.web.bind.annotation.*;
  * 활동 세션(db/schema/109) 열람과 마치기.
  *
  * <ul>
- *   <li>POST /v1/activity-sessions/{id}/finish: 세션을 마친 것으로 두고, 꼬마 기자단이면 마지막 기사를 보호자 메일로 보낼 차례에 올린다.</li>
+ *   <li>POST /v1/activity-sessions/{id}/finish: 세션을 마친 것으로 두고, 독후활동(꼬마 기자단·동화작가·로봇) 작품이 있으면
+ *   보호자에게 리포트 알림 메일을 보낼 차례에 올린다. 같은 체험에는 한 통만 간다.</li>
  *   <li>GET /v1/activity-sessions?activity=: 활동별 세션 목록. 내가 한 세션, 부모면 연결된 학생의 세션도 함께.</li>
  *   <li>GET /v1/activity-sessions/{id}: 한 세션의 턴(질문 · 아이 답 · 돌아온 말)과 결과, 메일 상태.</li>
  * </ul>
@@ -58,7 +59,7 @@ public class ActivitySessionController {
         if (trialAccess != null) trialAccess.check(id, caller);
         UUID callerId = caller == null ? null : caller.userId();
         ActivitySession session = sessions.findById(id).orElse(null);
-        boolean hasWork = works.findTopBySessionIdAndActivityOrderByCreatedAtDesc(id, "REPORTER")
+        boolean hasWork = mailer.lastWork(id)
                 .filter(work -> Objects.equals(work.getUserId(), callerId)).isPresent();
         if (session != null && !Objects.equals(session.getUserId(), callerId)) throw notFound();
         if (session == null && !hasWork) throw notFound();
