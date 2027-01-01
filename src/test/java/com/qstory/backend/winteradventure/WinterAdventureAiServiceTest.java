@@ -187,7 +187,7 @@ class WinterAdventureAiServiceTest {
         RealtimeImage job = mock(RealtimeImage.class);
         UUID jobId = UUID.randomUUID();
         when(job.getId()).thenReturn(jobId);
-        when(images.reserve(any(), eq("SN"), eq("WINTER-W1-CREATE"), eq(RealtimeImageKind.ACTIVITY), eq(2))).thenReturn(job);
+        when(images.reserve(any(), eq("SN"), eq("WINTER-W1-CREATE"), eq(RealtimeImageKind.ACTIVITY), eq(5))).thenReturn(job);
         WinterAdventureAiDtos.WorkRequest request =
                 new WinterAdventureAiDtos.WorkRequest(List.of("수영장"), "바다", null, true);
 
@@ -203,6 +203,27 @@ class WinterAdventureAiServiceTest {
         when(images.latestReady(any(), eq("WINTER-W1-CREATE"))).thenReturn(Optional.of(ready));
         WinterAdventureAiDtos.WorkReply reused = service.work(userId, childId, 1, request);
         assertEquals("https://cdn.example/a.png", reused.imageUrl());
+    }
+
+    @Test
+    void workAtWeeklyCapStopsBeforeWritingNewText() {
+        when(images.countActive(any(), eq("WINTER-W1-CREATE"))).thenReturn(5L);
+        ApiException e = error(() -> service.work(userId, childId, 1,
+                new WinterAdventureAiDtos.WorkRequest(List.of("수영장"), null, null, true)));
+        assertEquals(ErrorCode.ADVENTURE_IMAGE_LIMIT, e.code());
+        verify(ai, never()).structuredCompletion(anyString(), anyString(), anyList(), anyString(), any(), anyString(), anyInt(),
+                anyDouble(), any(), anyString(), any());
+        verify(images, never()).reserve(any(), any(), any(), any(), anyInt());
+    }
+
+    @Test
+    void summaryStillWorksAtWeeklyCap() throws Exception {
+        answer("""
+                {"title":"t","summary":"요약","story":"s","reaction":"r","aftertale":"a","imageScene":"x"}
+                """);
+        when(images.countActive(any(), any())).thenReturn(5L);
+        assertEquals("요약", service.work(userId, childId, 1,
+                new WinterAdventureAiDtos.WorkRequest(List.of("수영장"), null, null, false)).summary());
     }
 
     @Test

@@ -38,7 +38,8 @@ import org.springframework.stereotype.Service;
  *   <li>보호자 본인 아이만 쓴다(남의 아이는 404). 이용권이 열려 있어야 하고(402) 그 요일이 와야 한다(403).</li>
  *   <li>수요일 장면(SUMMER·ALBUM·HELP)은 TALK 날부터, 금요일 장면(RECALL·DESIGN)과 작품은 CREATE 날부터 열린다.</li>
  *   <li>설정이 없는 주차(원고 준비 중)는 409 STORY_NOT_AVAILABLE로 막는다. 가짜 답을 만들지 않는다.</li>
- *   <li>작품 그림은 아이·주차마다 같은 세션 id로 센다. 상한(2장)에 닿으면 마지막으로 다 그린 그림을 돌려준다.</li>
+ *   <li>작품 그림은 아이·주차마다 같은 세션 id로 센다. 상한(5장)에 닿으면 글을 새로 만들기 전에 429 ADVENTURE_IMAGE_LIMIT로 막는다.
+ *       새 글과 예전 그림이 짝으로 저장되지 않게 하려는 것이다. 실패한 그림은 세지 않는다.</li>
  * </ul>
  */
 @Service
@@ -48,7 +49,8 @@ public class WinterAdventureAiService {
 
     static final int MAX_TEXT = 240;
     static final int MAX_HISTORY = 12;
-    static final int IMAGE_CAP = 2;
+    /** 아이 한 명, 한 주에 그릴 수 있는 작품 그림 수(2027-01-01 지명 결정 주 5회). */
+    static final int IMAGE_CAP = 5;
     static final List<String> DESIGN_QUESTIONS = List.of("무엇을 하고 놀까?", "어떻게 놀 수 있을까?", "어떤 재미가 있을까?");
 
     enum Scene {
@@ -236,6 +238,9 @@ public class WinterAdventureAiService {
             throw ApiException.contractError(ErrorCode.VALIDATION_FAILED, "설계 노트가 비어 있어요.");
         }
         boolean draw = request.draw() != null && request.draw();
+        if (draw && images.countActive(imageSession(childId, week), imageAnchor(week)) >= IMAGE_CAP) {
+            throw ApiException.contractError(ErrorCode.ADVENTURE_IMAGE_LIMIT, "이번 주 그림은 " + IMAGE_CAP + "번까지 만들 수 있어요.");
+        }
 
         ObjectNode input = objectMapper.createObjectNode();
         ArrayNode items = input.putArray("design");
