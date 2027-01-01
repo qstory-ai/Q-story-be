@@ -14,7 +14,7 @@ import org.springframework.mail.javamail.MimeMessageHelper;
 import org.springframework.stereotype.Component;
 
 /**
- * 계정 메일(가입 인증 코드, 비밀번호 재설정 링크)을 한 통씩 보낸다. 기사 PDF 메일(ActivityReportMailService)과 같은
+ * 계정 메일(가입 인증 코드, 비밀번호 재설정 링크)을 한 통씩 보낸다. 리포트 알림 메일(ActivityReportMailService)과 같은
  * SMTP 설정(SES)을 쓴다. SMTP_HOST가 비어 있으면 available()이 false다. 받는 주소와 코드·링크는 로그에 남기지 않는다.
  * SES_CONFIGURATION_SET이 있으면 헤더로 붙여 반송·수신 거부가 같은 구성 세트로 집계되게 한다.
  * 제목과 본문은 관리자 화면에서 고친 문구를 쓴다(SystemMailTemplates). 저장한 문구가 없으면 SystemMail의 기본 문구다.

@@ -169,6 +169,14 @@ public interface StoryCompletionRepository extends JpaRepository<StoryCompletion
 
     List<StoryCompletion> findByUser_IdAndChild_IdOrderByCompletedAtDesc(UUID userId, UUID childId, Pageable pageable);
 
+    /**
+     * 리포트 알림 메일(ActivityReportMailService)이 독서 회차에 맞는 리포트를 찾을 때. [id, session_id] 최근 순.
+     * 회차 키는 session_id의 해시라 해시를 비교하려고 id와 함께 읽는다.
+     */
+    @Query("select c.id, c.sessionId from StoryCompletion c where c.user.id = :userId and c.storyId = :storyId"
+            + " and c.sessionId is not null order by c.createdAt desc")
+    List<Object[]> findRecentSessionIds(@Param("userId") UUID userId, @Param("storyId") String storyId, Pageable pageable);
+
     /** 멱등 저장 - 같은 세션(conversationId)으로 이미 저장된 기록(053). 호출자 본인 것만. */
     List<StoryCompletion> findBySessionIdAndUser_IdOrderByCreatedAtAsc(UUID sessionId, UUID userId);
 
