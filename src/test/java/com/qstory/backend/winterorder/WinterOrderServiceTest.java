@@ -765,6 +765,61 @@ class WinterOrderServiceTest {
         assertEquals(WinterOrderStatus.PAID, paid.status());
     }
 
+    /** 운영 설정과 같은 마감(1월 12일 0시 KST)으로 만든 서비스. */
+    private WinterOrderService closingAt(Instant now) {
+        WinterOrderService.Settings base = settings("큐스토리은행");
+        WinterOrderService.Settings real = new WinterOrderService.Settings(base.opensAt(),
+                Instant.parse("2027-01-11T15:00:00Z"), base.encoreFrom(), base.regularStartsOn(), LocalDate.of(2027, 2, 3),
+                LocalDate.of(2027, 1, 11), LocalDate.of(2027, 2, 10), 24900, 5000, 24, "큐스토리은행", "000-0000-0000",
+                "(주)큐스토리", 59900, 10000);
+        return new WinterOrderService(repo, users, children, prereg, access, mailer, adventureAt(now), notifications, txManager,
+                real, Clock.fixed(now, ZoneOffset.UTC));
+    }
+
+    @Test
+    void lastMinuteOrderKeepsItsDiscountAndCanBeConfirmedAfterTheSaleCloses() {
+        preregistered();
+        // 1월 11일 23시 59분(KST)에 주문한다. 입금 기한은 마감과 상관없이 24시간 뒤다.
+        Instant lastMinute = Instant.parse("2027-01-11T14:59:00Z");
+        WinterOrderDtos.Order order = closingAt(lastMinute).place(userId, agreed()).order();
+        assertEquals(OffsetDateTime.parse("2027-01-12T23:59+09:00"), order.depositDeadlineAt());
+        assertEquals(19900, order.amount());
+
+        // 1월 12일 0시에 들어온 새 주문은 막힌다. 같은 계정의 입금 대기 주문은 그대로 있다.
+        UUID otherUser = UUID.randomUUID();
+        when(users.findById(otherUser)).thenReturn(Optional.of(
+                AppUser.builder().id(otherUser).role(Role.PARENT).loginId("parent02").email("p2@example.com").build()));
+        ApiException closed = assertThrows(ApiException.class,
+                () -> closingAt(Instant.parse("2027-01-11T15:00:00Z")).place(otherUser, agreed()));
+        assertEquals(1, table.size());
+        assertNotNull(closed.code());
+
+        // 기한 안에 입금했고 관리자가 1월 13일에 확인해도 할인가와 이용권이 그대로 열린다. 1일 차는 확인한 날이다.
+        table.get(0).setStatus(WinterOrderStatus.CHECKING);
+        Instant jan13 = Instant.parse("2027-01-13T01:00:00Z");
+        closingAt(jan13).expireOverdue();
+        assertEquals(WinterOrderStatus.CHECKING, table.get(0).getStatus());
+        WinterOrderDtos.AdminItem paid = closingAt(jan13).adminAct(order.id(),
+                new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.CONFIRM, WinterOrderStatus.CHECKING, null, null));
+        assertEquals(WinterOrderStatus.PAID, paid.status());
+        assertEquals(19900, paid.amount());
+        assertEquals(5000, paid.discount());
+        assertEquals(LocalDate.of(2027, 1, 13), paid.accessStartsOn());
+        assertEquals(LocalDate.of(2027, 2, 12), paid.accessEndsOn());
+        assertTrue(closingAt(jan13).passOpen(userId));
+        verify(mailer, times(1)).sendPaid(any());
+    }
+
+    @Test
+    void confirmBeforeJanuaryFourthRunsFromJanuaryFourthToFebruaryThird() {
+        WinterOrderService service = at(Instant.parse("2026-12-30T03:00:00Z"));
+        UUID id = service.place(userId, agreed()).order().id();
+        WinterOrderDtos.AdminItem paid = service.adminAct(id,
+                new WinterOrderDtos.AdminAction(WinterOrderDtos.AdminActionType.CONFIRM, WinterOrderStatus.PENDING, null, null));
+        assertEquals(LocalDate.of(2027, 1, 4), paid.accessStartsOn());
+        assertEquals(LocalDate.of(2027, 2, 3), paid.accessEndsOn());
+    }
+
     @Test
     void refundRequestKeepsThePassUntilAdminRefunds() {
         WinterOrderService service = at(REGULAR_TIME);

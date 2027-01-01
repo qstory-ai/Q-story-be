@@ -109,7 +109,7 @@ public class WinterOrderMailer {
     }
 
     String link() {
-        return webBaseUrl + "/winter/order";
+        return webBaseUrl + "/winter?step=buy";
     }
 
     static String won(int amount) {
