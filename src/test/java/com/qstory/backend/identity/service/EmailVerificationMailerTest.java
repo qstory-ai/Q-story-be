@@ -83,7 +83,7 @@ class EmailVerificationMailerTest {
 
     @Test
     void winterPreregConfirmedLinksToTheHistoryView() throws Exception {
-        Parts mail = send("https://demo.qstory.ai.kr", m -> m.sendWinterPreregConfirmed("parent@example.com", "BASIC", true));
+        Parts mail = send("https://demo.qstory.ai.kr", m -> m.sendWinterPreregConfirmed("parent@example.com", "BASIC", true, true));
         assertThat(mail.text).contains("신청 내역 보기: https://demo.qstory.ai.kr/winter?view=me\n")
                 .contains("신청 이메일: parent@example.com");
         assertThat(mail.html).contains("href=\"https://demo.qstory.ai.kr/winter?view=me\"")
@@ -91,15 +91,23 @@ class EmailVerificationMailerTest {
     }
 
     @Test
+    void guestPreregConfirmedLinksToTheGuestLookup() throws Exception {
+        Parts mail = send("https://demo.qstory.ai.kr", m -> m.sendWinterPreregConfirmed("guest@example.com", "BASIC", true, false));
+        assertThat(mail.text).contains("신청 내역 보기: https://demo.qstory.ai.kr/winter?view=find\n")
+                .doesNotContain("view=me");
+        assertThat(mail.html).contains("href=\"https://demo.qstory.ai.kr/winter?view=find\"").doesNotContain("view=me");
+    }
+
+    @Test
     void winterPreregLinkFollowsWebBaseUrl() throws Exception {
-        Parts mail = send("https://dev.qstory.ai.kr/", m -> m.sendWinterPreregConfirmed("parent@example.com", null, false));
+        Parts mail = send("https://dev.qstory.ai.kr/", m -> m.sendWinterPreregConfirmed("parent@example.com", null, false, true));
         assertThat(mail.text).contains("신청 내역 보기: https://dev.qstory.ai.kr/winter?view=me\n");
         assertThat(mail.html).contains("https://dev.qstory.ai.kr/winter?view=me");
     }
 
     @Test
     void winterPreregConfirmedIsMultipartWithTextHtmlAndInlineImages() throws Exception {
-        Parts mail = send("https://demo.qstory.ai.kr", m -> m.sendWinterPreregConfirmed("parent@example.com", "PREMIUM", false));
+        Parts mail = send("https://demo.qstory.ai.kr", m -> m.sendWinterPreregConfirmed("parent@example.com", "PREMIUM", false, true));
         assertThat(mail.subject).isEqualTo("[큐스토리] 겨울방학 그림책 모험대 1기 사전신청이 완료됐어요");
         assertThat(mail.text).isNotBlank();
         assertThat(mail.html).contains("cid:system-prereg-header").contains("맞춤 PDF · 실물책 1권")

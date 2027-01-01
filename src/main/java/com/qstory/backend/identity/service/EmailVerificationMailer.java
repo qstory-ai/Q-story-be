@@ -63,17 +63,19 @@ public class EmailVerificationMailer {
 
     /**
      * 겨울방학 사전신청 확인 메일(187). 광고가 아닌 신청 내역 안내다. 실패하면 예외를 던진다.
-     * {링크}는 QSTORY_WEB_BASE_URL/winter?view=me(신청 내역 화면)다. 비밀번호 재설정 링크와 같은 주소 설정을 쓴다.
+     * {링크}는 회원이면 QSTORY_WEB_BASE_URL/winter?view=me(신청 내역 화면)다. 비회원은 이 화면이 로그인을 요구해서
+     * /winter?view=find(이메일 인증으로 신청 내역 찾기)로 보낸다. 거기서 취소와 안내 메일 끄기·켜기를 할 수 있다.
+     * 비밀번호 재설정 링크와 같은 주소 설정을 쓴다.
      * product는 신청할 때 고른 상품(BASIC, PREMIUM, UNDECIDED, 없으면 null)이다. 할인가 줄에만 쓰인다.
      */
-    public void sendWinterPreregConfirmed(String to, String product, boolean purchaseMailOptIn) throws Exception {
+    public void sendWinterPreregConfirmed(String to, String product, boolean purchaseMailOptIn, boolean member) throws Exception {
         sendHtml(to, templates.renderHtml(SystemMail.WINTER_PREREG_CONFIRMED,
                 Map.of("이메일", to, "구매안내", purchaseMailOptIn ? "받기로 하셨어요" : "받지 않기로 하셨어요",
-                        "링크", winterPreregLink()), product, purchaseMailOptIn));
+                        "링크", winterPreregLink(member)), product, purchaseMailOptIn));
     }
 
-    String winterPreregLink() {
-        return webBaseUrl + "/winter?view=me";
+    String winterPreregLink(boolean member) {
+        return webBaseUrl + (member ? "/winter?view=me" : "/winter?view=find");
     }
 
     /** 비밀번호 재설정 링크 메일. 가입 인증번호 메일과 같은 틀의 HTML로 보낸다. 실패하면 예외를 던진다. */
