@@ -1,5 +1,6 @@
 package com.qstory.backend.activity;
 
+import com.qstory.backend.adminmail.MailSendLog;
 import com.qstory.backend.adminmail.SystemMail;
 import com.qstory.backend.adminmail.SystemMailTemplates;
 import com.qstory.backend.common.util.ReadingSessionRef;
@@ -69,6 +70,14 @@ public class ActivityReportMailService {
     private final String host;
     private final String from;
     private final String webBaseUrl;
+    /** 보낸 기록(누구에게 어떤 제목). 없으면(단위 테스트) 남기지 않는다. */
+    private MailSendLog sendLog;
+
+    @Autowired(required = false)
+    void setSendLog(MailSendLog sendLog) {
+        this.sendLog = sendLog;
+    }
+
     /** SES 구성 세트 이름. 비어 있으면 헤더를 붙이지 않는다. 이벤트(반송·수신 거부)를 SNS로 받으려면 필요하다. */
     private String configurationSet = "";
 
@@ -193,22 +202,26 @@ public class ActivityReportMailService {
             log.info("activity-report-mail.skipped reason=mail-disabled");
             return;
         }
+        String subject = null;
         try {
             MimeMessage message = sender.createMimeMessage();
             MimeMessageHelper helper = new MimeMessageHelper(message, false, "UTF-8");
             if (!from.isEmpty()) helper.setFrom(from, "큐스토리");
             helper.setTo(to.email());
             SystemMail.Text text = text(to.childName(), storyTitle(work.getStoryId()), work.getActivity(), work.getTitle(), link);
-            helper.setSubject(text.subject());
+            subject = text.subject();
+            helper.setSubject(subject);
             helper.setText(text.body(), false);
             // SES SMTP가 읽는 헤더. 구성 세트로 이벤트를 SNS에 보내고, 태그로 어느 행의 메일인지 되찾는다(SesEventService).
             if (!configurationSet.isEmpty()) message.setHeader("X-SES-CONFIGURATION-SET", configurationSet);
             message.setHeader("X-SES-MESSAGE-TAGS", SesEventService.MAIL_TAG + "=" + mailId);
             sender.send(message);
+            if (sendLog != null) sendLog.record(to.email(), subject, null);
             finish(mailId, to.userId(), ActivityReportMail.Status.SENT, null);
             log.info("activity-report-mail.sent activity={}", work.getActivity());
         } catch (Exception error) {
             log.warn("activity-report-mail.failed step=send reason={}", error.toString());
+            if (sendLog != null && subject != null) sendLog.record(to.email(), subject, error);
             finish(mailId, to.userId(), ActivityReportMail.Status.FAILED, reason(error));
         }
     }
