@@ -7,6 +7,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.qstory.backend.adminmail.AdminMailRepository;
+import com.qstory.backend.adminmail.MailSendLog;
 import com.qstory.backend.adminmail.SystemMailTemplates;
 import jakarta.mail.BodyPart;
 import jakarta.mail.Multipart;
@@ -79,6 +80,25 @@ class EmailVerificationMailerTest {
                 inlineIds.add(bp.getHeader("Content-ID")[0]);
             }
         }
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void everySentMailIsRecordedWithItsSubject() throws Exception {
+        JavaMailSender sender = mock(JavaMailSender.class);
+        when(sender.createMimeMessage()).thenReturn(new MimeMessage(Session.getInstance(new Properties())));
+        ObjectProvider<JavaMailSender> provider = mock(ObjectProvider.class);
+        when(provider.getObject()).thenReturn(sender);
+        AdminMailRepository repo = mock(AdminMailRepository.class);
+        when(repo.template(anyString())).thenReturn(Optional.empty());
+        EmailVerificationMailer mailer = new EmailVerificationMailer(provider, new SystemMailTemplates(repo),
+                "smtp.test", "noreply@qstory.test", "", "https://demo.qstory.ai.kr");
+        MailSendLog log = mock(MailSendLog.class);
+        mailer.setSendLog(log);
+
+        mailer.sendPlain("parent@example.com", "입금이 확인됐어요", "본문");
+
+        verify(log).record("parent@example.com", "입금이 확인됐어요", null);
     }
 
     @Test
