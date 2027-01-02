@@ -369,7 +369,7 @@ public final class SystemMailHtml {
                 .append(img("purchase-guide-village", "", 640, 164, "")).append("</td></tr>");
 
         // 04 이용권 구성
-        String title = p == null ? "4주 이용권" : p.guideName();
+        String title = p == null ? "모험대 이용권" : p.guideName();
         String tiles = tileRow(tile("새 그림책", "4편", "#ffffff", INK, BRAND), tile("모험 1·2·3 활동", "12회", "#ffffff", INK, BRAND))
                 + spacer(12)
                 + tileRow(tile("독서 리포트", "매주", "#ffffff", INK, BRAND), tile("그림책 모험록", "1권", "#ffffff", INK, BRAND));
