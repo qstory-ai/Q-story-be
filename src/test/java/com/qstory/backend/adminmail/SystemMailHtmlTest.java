@@ -51,11 +51,11 @@ class SystemMailHtmlTest {
     @Test
     void confirmedShowsOnlyTheChosenProductPrice() {
         String basic = confirmed(Map.of(), "p@a.co", "BASIC", true, "https://q.test/winter?view=me").html();
-        assertThat(basic).contains("그림책 모험대 1기 · 4주 기본형").contains("디지털 이용권 · 실물책 미포함")
+        assertThat(basic).contains("그림책 모험대 1기 · 기본형").doesNotContain("4주 기본형").contains("디지털 이용권 · 실물책 미포함")
                 .contains("24,900원").contains("19,900원").doesNotContain("49,900").doesNotContain("오늘 결제한 금액")
                 .doesNotContain("color:#fa5252").doesNotContain("border-top:2px dashed");
         String premium = confirmed(Map.of(), "p@a.co", "PREMIUM", true, "https://q.test/winter?view=me").html();
-        assertThat(premium).contains("4주 프리미엄").contains("맞춤 PDF · 실물책 1권").contains("59,900원").contains("49,900원")
+        assertThat(premium).contains("프리미엄").contains("맞춤 PDF · 실물책 1권").contains("59,900원").contains("49,900원")
                 .doesNotContain("19,900");
 
         String undecided = confirmed(Map.of(), "p@a.co", "UNDECIDED", false, "https://q.test/winter?view=me").html();
@@ -103,7 +103,7 @@ class SystemMailHtmlTest {
         SystemMailHtml.Rendered r = SystemMailHtml.render(k, SystemMailSlots.defaults(k), k.samples(), null, false);
         assertThat(r.html()).contains("cid:system-order-paid-header").contains("W0123").contains("parent@example.com")
                 .contains("2027. 1. 4 – 2. 3").contains("사전 신청 할인").contains("−5,000원").contains("19,900원")
-                .contains("그림책 모험대 1기 · 4주 기본형").contains("그림책 세계로 출발!").contains("이번 주 모험 돌아보기")
+                .contains("그림책 모험대 1기 · 기본형").contains("그림책 세계로 출발!").contains("이번 주 모험 돌아보기")
                 .contains(">4</div>").contains("<a href=\"mailto:qstoryai@gmail.com\"").contains("background:#f1f3f4")
                 .doesNotContain("실물 모험책").doesNotContain("구매 내역 보기")
                 .doesNotContain("16,900").doesNotContainPattern("\\{[^{}\\s]{1,10}}");
@@ -121,7 +121,7 @@ class SystemMailHtmlTest {
         premium.put("상품", "프리미엄");
         premium.put("실물책", "지우 · 1권");
         String html = SystemMailHtml.render(k, SystemMailSlots.defaults(k), premium, "PREMIUM", false).html();
-        assertThat(html).contains("4주 프리미엄").contains("실물 모험책").contains("지우 · 1권").contains("실물 모험책 배송");
+        assertThat(html).contains("프리미엄").contains("실물 모험책").contains("지우 · 1권").contains("실물 모험책 배송");
     }
 
     @Test
@@ -131,7 +131,7 @@ class SystemMailHtmlTest {
         v.put("링크", "https://q.test/winter?step=buy");
         v.put("수신거부", "https://q.test/winter?view=me");
         SystemMailHtml.Rendered basic = SystemMailHtml.render(k, SystemMailSlots.defaults(k), v, "BASIC", true);
-        assertThat(basic.html()).contains("4주 기본형").contains("19,900원").contains("일반 구매가 24,900원에서 5,000원 할인")
+        assertThat(basic.html()).contains("기본형").contains("19,900원").contains("일반 구매가 24,900원에서 5,000원 할인")
                 .contains("href=\"https://q.test/winter?step=buy\"").contains("href=\"https://q.test/winter?view=me\"")
                 .contains("STEP").contains("모험 1·2·3 활동").doesNotContain("맞춤 PDF").doesNotContain(AdminMailRenderer.SENDER_LINE)
                 .doesNotContainPattern("\\{[^{}\\s]{1,10}}");
@@ -145,7 +145,7 @@ class SystemMailHtmlTest {
 
         v.put("가격", "49,900원");
         String premium = SystemMailHtml.render(k, SystemMailSlots.defaults(k), v, "PREMIUM", true).html();
-        assertThat(premium).contains("4주 프리미엄").contains("49,900원").contains("10,000원 할인").contains("모험 1·2·3 활동")
+        assertThat(premium).contains("프리미엄").contains("49,900원").contains("10,000원 할인").contains("모험 1·2·3 활동")
                 .contains("맞춤 PDF").contains("실물 모험책");
     }
 }
