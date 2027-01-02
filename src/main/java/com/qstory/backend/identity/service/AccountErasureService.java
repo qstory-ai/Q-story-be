@@ -79,6 +79,7 @@ public class AccountErasureService {
     static final String DELETE_CLASS_LINK_ATTEMPTS = "delete from public.class_link_attempt where parent_user_id = ?";
     static final String DELETE_CLASS_LINK_REQUESTS = "delete from public.class_link_request where parent_user_id = ?";
     static final String DELETE_LOGIN_LOG = "delete from public.auth_login_log where user_id = ?";
+    static final String DELETE_MAIL_SEND_LOG = "delete from public.mail_send_log where user_id = ?";
     static final String DELETE_CREDENTIAL_ISSUE = "delete from public.credential_issue where user_id = ?";
     static final String DELETE_ACTIVITY_WORK = "delete from public.activity_work where user_id = ?";
     /** 활동 세션(db/schema/109). 턴은 on delete cascade로 함께 지워진다. 메일 기록은 activity_work와 함께 지워진다. */
@@ -200,6 +201,8 @@ public class AccountErasureService {
         jdbc.update(DELETE_CLASS_LINK_REQUESTS, userId);
         // 로그인 기록(095).
         jdbc.update(DELETE_LOGIN_LOG, userId);
+        // 메일 보낸 기록(207).
+        jdbc.update(DELETE_MAIL_SEND_LOG, userId);
         improvementFeedbackRepository.deleteAllByUserId(userId);
         conversationRecordRepository.deleteAllByUserId(userId);
         jdbc.update("delete from qa_screen where user_id = ?", userId);

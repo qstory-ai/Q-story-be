@@ -1,12 +1,14 @@
 package com.qstory.backend.identity.service;
 
 import com.qstory.backend.adminmail.AdminMailSender;
+import com.qstory.backend.adminmail.MailSendLog;
 import com.qstory.backend.adminmail.SystemMail;
 import com.qstory.backend.adminmail.SystemMailHtml;
 import com.qstory.backend.adminmail.SystemMailTemplates;
 import jakarta.mail.internet.MimeMessage;
 import java.util.Map;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.mail.javamail.JavaMailSender;
@@ -30,6 +32,13 @@ public class EmailVerificationMailer {
     private final String configurationSet;
     private final SystemMailTemplates templates;
     private final String webBaseUrl;
+    /** 보낸 기록(누구에게 어떤 제목). 없으면(단위 테스트) 남기지 않는다. */
+    private MailSendLog sendLog;
+
+    @Autowired(required = false)
+    void setSendLog(MailSendLog sendLog) {
+        this.sendLog = sendLog;
+    }
 
     public EmailVerificationMailer(ObjectProvider<JavaMailSender> mailSender, SystemMailTemplates templates,
             @Value("${spring.mail.host:}") String host,
@@ -94,7 +103,7 @@ public class EmailVerificationMailer {
         helper.setSubject(subject);
         helper.setText(text, false);
         if (!configurationSet.isEmpty()) message.setHeader("X-SES-CONFIGURATION-SET", configurationSet);
-        sender.send(message);
+        deliver(sender, message, to, subject);
     }
 
     /** 글자 본문과 HTML을 함께 보낸다. 관리자 화면 시험 메일도 이것을 쓴다. */
@@ -115,6 +124,16 @@ public class EmailVerificationMailer {
             helper.addInline(e.getKey(), new ByteArrayResource(e.getValue().bytes()), e.getValue().contentType());
         }
         if (!configurationSet.isEmpty()) message.setHeader("X-SES-CONFIGURATION-SET", configurationSet);
-        sender.send(message);
+        deliver(sender, message, to, subject);
+    }
+
+    private void deliver(JavaMailSender sender, MimeMessage message, String to, String subject) throws Exception {
+        try {
+            sender.send(message);
+        } catch (Exception e) {
+            if (sendLog != null) sendLog.record(to, subject, e);
+            throw e;
+        }
+        if (sendLog != null) sendLog.record(to, subject, null);
     }
 }
