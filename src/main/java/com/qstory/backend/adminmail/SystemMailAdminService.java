@@ -253,7 +253,7 @@ public class SystemMailAdminService {
         Map<String, String> v = new LinkedHashMap<>();
         v.put("가격", p == null ? "기본형 " + SystemMailSlots.BASIC.sale() + "·프리미엄 " + SystemMailSlots.PREMIUM.sale() : p.sale());
         v.put("상품", p == null ? "기본형·프리미엄" : p.name());
-        v.put("링크", webBaseUrl + "/winter/order");
+        v.put("링크", webBaseUrl + "/winter?step=buy");
         v.put("수신거부", webBaseUrl + "/winter?view=me");
         return v;
     }
