@@ -131,11 +131,11 @@ class SystemMailAdminServiceTest {
     void guidePreviewUsesProductPriceAndAdPrefix() {
         var basic = service.preview(SystemMail.WINTER_PURCHASE_GUIDE.key(), "할인가로 구매하세요", null, Map.of(), "BASIC");
         assertThat(basic.subject()).isEqualTo("(광고) 할인가로 구매하세요");
-        assertThat(basic.html()).contains("4주 기본형").contains("19,900원").doesNotContain("49,900원");
+        assertThat(basic.html()).contains("기본형").contains("19,900원").doesNotContain("49,900원");
         assertThat(basic.text()).contains("수신 거부").contains("https://web.example/winter?view=me")
                 .contains(AdminMailRenderer.SENDER_LINE);
         var premium = service.preview(SystemMail.WINTER_PURCHASE_GUIDE.key(), "할인가로 구매하세요", null, Map.of(), "PREMIUM");
-        assertThat(premium.html()).contains("4주 프리미엄").contains("49,900원").contains("맞춤 PDF");
+        assertThat(premium.html()).contains("프리미엄").contains("49,900원").contains("맞춤 PDF");
         var none = service.preview(SystemMail.WINTER_PURCHASE_GUIDE.key(), "할인가로 구매하세요", null, Map.of(), null);
         assertThat(none.html()).contains("19,900원").contains("49,900원");
     }

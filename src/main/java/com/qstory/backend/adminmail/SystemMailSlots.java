@@ -27,9 +27,9 @@ public final class SystemMailSlots {
     /** 상품별로 정해진 값. 칸이 아니라 코드에 둔다(가격은 사이트 값과 같아야 한다). */
     record Product(String code, String name, String guideName, String list, String sale, String discount, String makeup) {}
 
-    static final Product BASIC = new Product("BASIC", "기본형", "4주 기본형", "24,900원", "19,900원", "5,000원",
+    static final Product BASIC = new Product("BASIC", "기본형", "기본형", "24,900원", "19,900원", "5,000원",
             "디지털 이용권 · 실물책 미포함");
-    static final Product PREMIUM = new Product("PREMIUM", "프리미엄", "4주 프리미엄", "59,900원", "49,900원", "10,000원",
+    static final Product PREMIUM = new Product("PREMIUM", "프리미엄", "프리미엄", "59,900원", "49,900원", "10,000원",
             "디지털 이용권 · 맞춤 PDF · 실물책 1권");
 
     /** BASIC·PREMIUM이면 그 상품, 그 밖(안 고름, null)이면 null. */
@@ -64,7 +64,7 @@ public final class SystemMailSlots {
             multi("intro", "안내 문단", "인사 제목 아래 문단이에요.",
                     "할인 신청이 잘 접수됐어요.\n지금은 결제할 것이 없고, 자동으로 결제되지도 않아요."),
             line("cardTitle", "신청 내역 제목", "회색 카드 맨 위 제목이에요.", "신청 내역"),
-            line("pass", "이용권 이름", "신청 내역 카드의 '이용권' 줄 값이에요. 뒤에 기본형·프리미엄이 붙어요.", "그림책 모험대 1기 · 4주"),
+            line("pass", "이용권 이름", "신청 내역 카드의 '이용권' 줄 값이에요. 뒤에 기본형·프리미엄이 붙어요.", "그림책 모험대 1기 ·"),
             multi("meetTitle", "시작 안내 제목", "하늘색 구역의 큰 제목이에요.", "1월 4일에 첫 모험을\n시작해 봐요!"),
             line("step1Title", "1단계 제목", "순서 1번 굵은 글씨예요.", "1월 이용권은 1월 11일까지 구매할 수 있어요."),
             line("step1Text", "1단계 설명", "순서 1번 아래 줄이에요.", "안내 메일을 신청하셨다면 1월 4일에 보내 드려요."),
@@ -85,7 +85,7 @@ public final class SystemMailSlots {
             line("thanks", "인사 제목", "머리 그림 바로 아래 큰 글씨예요.", "보호자님, 입금을 확인했어요"),
             multi("intro", "안내 문단", "인사 제목 아래 문단이에요.", "구매해 주셔서 고마워요.\n지금 바로 아이와 첫 그림책을 펼쳐 보세요."),
             line("cardTitle", "구매 내역 제목", "회색 카드 맨 위 제목이에요.", "구매 내역"),
-            line("pass", "이용권 이름", "구매 내역 카드의 '이용권' 줄 오른쪽 값이에요.", "그림책 모험대 1기 · 4주 {상품}"),
+            line("pass", "이용권 이름", "구매 내역 카드의 '이용권' 줄 오른쪽 값이에요.", "그림책 모험대 1기 · {상품}"),
             line("payMethod", "결제 방법", "구매 내역 카드의 '결제 방법' 줄 오른쪽 값이에요.", "계좌이체"),
             line("weekTitle", "그림책 소개 제목", "하늘색 구역의 큰 제목이에요.", "이번 주에 만날 그림책"),
             line("bookTitle", "그림책 이름", "표지 아래 글씨예요.", "《눈사람은 여름에 뭘 할까?》"),
@@ -290,9 +290,9 @@ public final class SystemMailSlots {
                     .append(s.get("intro")).append("\n\n");
             if (p == null) {
                 t.append("[사전 신청자 구매가]\n")
-                        .append("4주 기본형 ").append(BASIC.sale()).append(" (일반 구매가 ").append(BASIC.list()).append("에서 ")
+                        .append("기본형 ").append(BASIC.sale()).append(" (일반 구매가 ").append(BASIC.list()).append("에서 ")
                         .append(BASIC.discount()).append(" 할인)\n")
-                        .append("4주 프리미엄 ").append(PREMIUM.sale()).append(" (일반 구매가 ").append(PREMIUM.list()).append("에서 ")
+                        .append("프리미엄 ").append(PREMIUM.sale()).append(" (일반 구매가 ").append(PREMIUM.list()).append("에서 ")
                         .append(PREMIUM.discount()).append(" 할인)\n");
             } else {
                 t.append("[").append(p.guideName()).append("] ").append(p.sale()).append('\n')
@@ -307,7 +307,7 @@ public final class SystemMailSlots {
                 t.append("STEP ").append(i).append(". ").append(s.get("step" + i + "Title")).append(' ').append(text).append('\n');
             }
             t.append("✓ ").append(s.get("doneTitle")).append(' ').append(s.get("doneText")).append("\n\n")
-                    .append("[").append(p == null ? "4주 이용권" : p.guideName()).append("]\n")
+                    .append("[").append(p == null ? "모험대 이용권" : p.guideName()).append("]\n")
                     .append("새 그림책 4편 · 모험 1·2·3 활동 12회 · 독서 리포트 매주 · 그림책 모험록 1권\n");
             if (p == BASIC) {
                 t.append(s.get("basicNote")).append('\n');
